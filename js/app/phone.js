@@ -5,45 +5,43 @@ import { $, canvas, cfg, g, input, save, snd } from './core.js';
 import { pause, point } from './pages.js';
 
 export { isPhone };
-// How to steer (arrows, slide, tilt) and who holds the gas (auto, pedal), as phone racing games offer it. Arrows with automatic gas is
-// what GRID Autosport's touch mode does, and Asphalt steers by pressing the left or right side too.
-cfg.touch ??= 'arrows'; cfg.gas ??= 'auto';
-const REACH = 58, FULL = 24, box = $('touch'), knob = $('knob'), bar = $('steer'), arrows = [$('left'), $('right')], pedals = { gas: $('gas'), brake: $('brake') }, held = new Map(); // held: finger -> what it does. FULL: degrees of tilt for full lock
-const curve = d => { const a = Math.max(0, Math.abs(d) - .06) / .94; return Math.sign(d) * Math.min(1, a ** 1.35 * input.sens); }, mid = e => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; };
-let tilt = 0, tilting = false, braked = 0;
+// How to steer: a joystick, as on a console, or arrows or tilting for who prefers those. The gas is always the player's own (Charitra: easing off it is part of driving).
+cfg.by ??= 'stick'; delete cfg.touch; delete cfg.gas;
+const REACH = 50, FULL = 24, box = $('touch'), knob = $('knob'), base = $('steer'), arrows = [$('left'), $('right')], pedals = { gas: $('gas'), brake: $('brake') }, held = new Map(); // held: finger -> what it does. FULL: degrees of tilt for full lock
+const curve = d => { const a = Math.max(0, Math.abs(d) - .08) / .86; return Math.sign(d) * Math.min(1, Math.min(1, a) ** 1.35 * input.sens); }, mid = e => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; };
+let tilt = 0, tilting = false;
 
 // The whole left half steers and the whole right half works the pedals, so a thumb never has to hit a button exactly.
 function steer() {
   const f = [...held.values()].find(q => q.steer); let on = 0;
-  if (cfg.touch === 'slide') { if (f) { f.mid = Math.max(f.x - REACH, Math.min(f.x + REACH, f.mid)); on = curve((f.x - f.mid) / REACH); knob.style.transform = `translateX(${f.x - f.mid}px)`; } else knob.style.transform = ''; bar.classList.toggle('on', !!f); }
-  else if (cfg.touch === 'tilt') on = curve(tilt / FULL);
+  if (cfg.by === 'stick') { // the stick's middle is where the thumb went down, and comes along when the thumb goes too far; only left and right steer
+    let dx = 0, dy = 0; if (f) { dx = f.x - f.ox; dy = f.y - f.oy; const l = Math.hypot(dx, dy); if (l > REACH) { f.ox += dx * (1 - REACH / l); f.oy += dy * (1 - REACH / l); dx *= REACH / l; dy *= REACH / l; } const r = box.getBoundingClientRect(); base.style.left = f.ox - r.left + 'px'; base.style.top = f.oy - r.top + 'px'; on = curve(dx / REACH); } else base.style.left = base.style.top = '';
+    knob.style.transform = `translate(${dx}px,${dy}px)`; base.classList.toggle('on', !!f);
+  } else if (cfg.by === 'tilt') on = curve(tilt / FULL);
   else { if (f) on = f.x < (mid(arrows[0]) + mid(arrows[1])) / 2 ? -1 : 1; arrows.forEach((a, k) => a.classList.toggle('on', on === (k ? 1 : -1))); }
   input.touch.steer = on;
 }
 function pedal() {
-  const F = [...held.values()].filter(q => !q.steer), auto = cfg.gas === 'auto'; let gas = 0, brake = 0;
-  if (auto) brake = F.length ? 1 : 0; else { const a = mid(pedals.brake), b = mid(pedals.gas); for (const f of F) { const k = (f.x - a) / (b - a); if (k < .62) brake = 1; if (k > .38) gas = 1; } } // a thumb between the two presses both
-  // automatic gas lets go for a real stop, but stays on through a drift, where the brake only starts the slide
-  braked = brake ? braked || performance.now() : 0; if (auto) gas = brake && !g.car?.drift && performance.now() - braked > 250 ? 0 : 1;
+  let gas = 0, brake = 0; const a = mid(pedals.brake), b = mid(pedals.gas); for (const f of held.values()) if (!f.steer) { const k = (f.x - a) / (b - a); if (k < .62) brake = 1; if (k > .38) gas = 1; } // a thumb between the two presses both
   input.touch.gas = gas; input.touch.brake = brake; pedals.gas.classList.toggle('on', !!gas); pedals.brake.classList.toggle('on', !!brake);
 }
-function letGo() { held.clear(); braked = 0; steer(); pedal(); Object.assign(input.touch, { steer: 0, gas: 0, brake: 0 }); }
+function letGo() { held.clear(); steer(); pedal(); input.touch.steer = 0; }
 const down = e => {
   e.preventDefault(); input.mode = 'touch'; const b = e.target.closest('[data-key]'); if (b) { input.pressed.add(b.dataset.key); input.tap('tick'); return; }
-  const left = e.clientX < innerWidth / 2; if (left && (cfg.touch === 'tilt' || [...held.values()].some(o => o.steer))) return; try { box.setPointerCapture(e.pointerId); } catch { /* the finger is gone already */ }
-  held.set(e.pointerId, { x: e.clientX, mid: e.clientX, steer: left }); if (left && cfg.touch === 'slide') { const r = box.getBoundingClientRect(); bar.style.left = Math.max(90, e.clientX - r.left) + 'px'; } if (left) steer(); else { pedal(); input.tap('tick'); }
+  const left = e.clientX < innerWidth / 2; if (left && (cfg.by === 'tilt' || [...held.values()].some(o => o.steer))) return; try { box.setPointerCapture(e.pointerId); } catch { /* the finger is gone already */ }
+  held.set(e.pointerId, { x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY, steer: left }); if (left) steer(); else { pedal(); input.tap('tick'); }
 };
-const move = e => { const f = held.get(e.pointerId); if (!f) return; f.x = e.clientX; if (f.steer) steer(); else pedal(); };
+const move = e => { const f = held.get(e.pointerId); if (!f) return; f.x = e.clientX; f.y = e.clientY; if (f.steer) steer(); else pedal(); };
 const up = e => { const f = held.get(e.pointerId); if (!f) return; held.delete(e.pointerId); if (f.steer) steer(); else pedal(); };
 
 // tilting: how far the phone is turned like a wheel, whatever angle it is held at. iPhones ask the player first, and only on a touch.
 const onTilt = e => { if (e.beta == null) return; const way = screen.orientation?.angle ?? window.orientation ?? 90; tilt = Math.asin(Math.sin(e.beta * Math.PI / 180)) * 180 / Math.PI * (way === 90 ? 1 : -1); };
 async function askTilt() {
-  if (cfg.touch !== 'tilt' || tilting) return; tilting = true;
-  try { const ask = window.DeviceOrientationEvent?.requestPermission; if (ask && await ask.call(DeviceOrientationEvent) !== 'granted') throw new Error('not allowed'); addEventListener('deviceorientation', onTilt); } catch (e) { report.log('tilt', e); cfg.touch = 'arrows'; save(); tilting = false; }
+  if (cfg.by !== 'tilt' || tilting) return; tilting = true;
+  try { const ask = window.DeviceOrientationEvent?.requestPermission; if (ask && await ask.call(DeviceOrientationEvent) !== 'granted') throw new Error('not allowed'); addEventListener('deviceorientation', onTilt); } catch (e) { report.log('tilt', e); cfg.by = 'stick'; save(); tilting = false; }
 }
 const pick = (k, L) => d => { cfg[k] = L[(L.indexOf(cfg[k]) + d + L.length) % L.length]; save(); };
-export const touchRows = () => [{ label: 'Steering', value: { arrows: 'Arrows', slide: 'Slide', tilt: 'Tilt the phone' }[cfg.touch], adj: pick('touch', ['arrows', 'slide', 'tilt']) }, { label: 'Gas', value: cfg.gas === 'auto' ? 'Automatic' : 'Pedal', adj: pick('gas', ['auto', 'pedal']) }];
+export const touchRows = () => [{ label: 'Steering', value: { stick: 'Joystick', arrows: 'Arrows', tilt: 'Tilt the phone' }[cfg.by], adj: pick('by', ['stick', 'arrows', 'tilt']) }];
 
 // Safari on iPhones has no full screen for pages (WebKit bug 206854, still open), but puts its bars away when a page scrolls. So the
 // page gets room to scroll and one swipe up is asked for. Everything on it is position:fixed, so nothing else moves.
@@ -71,7 +69,7 @@ const upright = () => isPhone && innerHeight > innerWidth;
 export function watch() { // once per picture
   const inGame = $('intro').hidden, live = inGame && (g.state === 'race' || g.state === 'count');
   if (inGame && upright() && live) pause();
-  const show = live && input.mode === 'touch' && !upright(); if (show !== shown) { shown = show; box.hidden = !show; box.dataset.steer = cfg.touch; box.dataset.gas = cfg.gas; letGo(); } if (show) { steer(); pedal(); } swipe(inGame); $('turn').hidden = !(inGame && upright());
+  const show = live && input.mode === 'touch' && !upright(); if (show !== shown) { shown = show; box.hidden = !show; box.dataset.steer = cfg.by; letGo(); } if (show) { steer(); pedal(); } swipe(inGame); $('turn').hidden = !(inGame && upright());
   if (!inGame) { // the page before the game: a gamepad's bottom button presses Race
     input.nav.k = '0,0'; if (input.mode === 'pad' && input.pressed.has('ok') && !document.querySelector('dialog[open]') && !$('go').hidden && !$('flat').disabled) $('flat').click(); if (input.mode === 'pad') input.flush();
   }
