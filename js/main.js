@@ -294,7 +294,7 @@ let entering = false;
 async function enter(mode) {
   if (entering || tv.session) return; entering = true; const say = status; let stage = '', drawn = 0, bad = 0, lastX = 0, err = null, s = null;
   // if no picture shows up, leave the headset view and say where it stopped
-  const dog = setTimeout(() => { if (drawn) return; err ??= new Error('nothing was drawn'); report.log('STUCK while', stage); failed(`The headset view got stuck while ${stage}. Try the other button, or reload the page.`); entering = false; s?.end().catch(() => {}); }, 12000);
+  const dog = setTimeout(() => { if (drawn) return; err ??= new Error('nothing was drawn'); report.log('STUCK while', stage); failed(`The headset view got stuck while ${stage}. Reload the page and try again.`); entering = false; s?.end().catch(() => {}); }, 12000);
   try {
     snd.start();
     s = await tv.enter(mode, W, H, () => { clearTimeout(dog); entering = false; report.log('left the headset view after', drawn, 'pictures'); input.session = null; pause(); document.body.classList.remove('xr'); $('intro').hidden = false; if (err) failed(`The headset view stopped while ${stage}: ${err.message}.`); else say(''); atStart(); perf.last = 0; post.scale = 1; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); }, t => { stage = t; report.log('start:', t); say('Starting the headset view'); });
@@ -314,7 +314,7 @@ async function boot() {
   $('poster').style.backgroundImage = `url("${ours[cfg.track] || TRACKS.includes(cfg.track) ? `img/tracks/${cfg.track}.jpg?v=${report.VERSION}` : cardPic(cfg.track) || ''}")`;
   await Promise.all([...['italic 800 40px "Barlow Condensed"', '600 40px "Barlow Condensed"'].map(f => document.fonts.load(f).catch(() => {})), ...TRACKS.map(async id => { ours[id] = await loadTrack(id); })]);
   const s = await TV.support(), vr = s.ar || s.vr; hud = new Hud(); hud.find = k => k === 'controls' ? `img/controls.png?v=${report.VERSION}` : cardPic(k); const bar = $('bar'); await load(cfg.track, p => { g.loadP = p; bar.style.width = p * 100 + '%'; }); toTitle(); [...TRACKS, 'controls'].forEach(k => hud.picture(k, 0, 0, 1, 1)); drawCards();
-  report.log('headset support', s, 'layers', typeof XRWebGLBinding !== 'undefined'); $('room').hidden = !s.ar; $('dark').hidden = !s.vr; $('dark').className = s.ar ? 'quiet' : ''; if (!s.ar) $('dark').textContent = 'Play'; $('flat').hidden = vr; // in a headset the joysticks only reach the game in the headset view
+  report.log('headset support', s, 'layers', typeof XRWebGLBinding !== 'undefined'); $('room').hidden = !s.ar; $('dark').hidden = s.ar || !s.vr; $('flat').hidden = vr; // in a headset the joysticks only reach the game in the headset view
   document.body.classList.toggle('headset', vr);
   if (!vr) status('Made for Meta Quest: open this page in its browser to play with your controllers.'); $('load').hidden = true; $('go').hidden = $('tracks').hidden = false; document.body.classList.add('ready');
   $('room').onclick = () => enter('immersive-ar'); $('dark').onclick = () => enter('immersive-vr'); $('flat').onclick = () => { snd.start(); $('intro').hidden = true; g.pt = 0; canvas.focus(); input.flush(); };

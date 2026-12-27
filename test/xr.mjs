@@ -8,7 +8,7 @@ await p.addInitScript(mode==='quad'?`{const o=XRSession.prototype.updateRenderSt
 await p.goto(`http://localhost:${srv.address().port}/index.html?debug=1${mode==='quad'?'&layer=1':''}`); await p.waitForFunction('window.__game?.ready',null,{timeout:120000});
 console.log('buttons',await p.evaluate(`['room','dark','flat'].map(i=>i+':'+!document.getElementById(i).hidden).join(' ')`));
 await p.evaluate(`{const g=__game;g.manual=true;const P=g.api.post,R=g.api.r,o=R.render;g.fixedDt=1/60;window.skip=true;R.render=function(...a){if(!window.skip)o.apply(R,a)};}`);
-if(process.argv[3]==='hang')await p.evaluate(`XRSession.prototype.updateTargetFrameRate=()=>new Promise(()=>{})`);await p.click(process.argv[4]||'#dark',{force:true,noWaitAfter:true}); await p.waitForFunction('__game.api.tv.session',null,{timeout:20000}); console.log('session',await p.evaluate(`JSON.stringify({layer:!!__game.api.tv.layer,base:!!__game.api.tv.base,hz:__game.api.tv.hz,got:window.gotLayers||0})`));
+if(process.argv[3]==='hang')await p.evaluate(`XRSession.prototype.updateTargetFrameRate=()=>new Promise(()=>{})`);await p.click(process.argv[4]||'#room',{force:true,noWaitAfter:true}); await p.waitForFunction('__game.api.tv.session',null,{timeout:20000}); console.log('session',await p.evaluate(`JSON.stringify({layer:!!__game.api.tv.layer,base:!!__game.api.tv.base,hz:__game.api.tv.hz,got:window.gotLayers||0})`));
 const R=`xrDevice.controllers.right`,L=`xrDevice.controllers.left`; await p.waitForTimeout(400);
 const st=()=>p.evaluate(`JSON.stringify({st:__game.state,page:__game.page,sel:__game.menuSel,t:+__game.time.toFixed(2),v:Math.round(__game.car.speed*3.6),steer:+__game.car.steer.toFixed(2),drift:__game.car.drift,cam:__game.cfg.cam})`);
 const press=async(c,id)=>{await p.evaluate(`${c}.updateButtonValue('${id}',1)`);await p.waitForTimeout(200);await p.evaluate(`${c}.updateButtonValue('${id}',0)`);await p.waitForTimeout(200)};
@@ -41,4 +41,5 @@ const img=await p.evaluate(mode==='quad'?`(()=>{const gl=__game.api.r.getContext
 if(img)fs.writeFileSync('out/x_quad.jpg',Buffer.from(img.split(',')[1],'base64'));else await p.screenshot({path:'out/x_fallback.jpg',type:'jpeg',quality:88});
 await p.evaluate(`window.skip=true`);await press(L,'x-button');console.log('X',await st());await press(L,'y-button');console.log('Y',await st());await press(R,'b-button');console.log('B in pause',await st());await press(R,'b-button');console.log('B in race',await st());
 await p.evaluate('__game.api.tv.session.end()');await p.waitForTimeout(300);console.log('after leaving',await st(),await p.evaluate('__game.api.tv.session'));
-await p.click('[data-open=help]');console.log('report:\n'+await p.evaluate(`document.getElementById('log').textContent`));await b.close();srv.close();process.exit(0);
+// (the emulator puts the canvas back on top of the page, so the button is pressed from code)
+await p.evaluate(`document.querySelector('[data-open=help]').click()`);console.log('report:\n'+await p.evaluate(`document.getElementById('log').textContent`));await b.close();srv.close();process.exit(0);

@@ -91,6 +91,6 @@ Add an entry to `js/themes.js`. It holds the sun, sky, haze, ground colours, sea
 
 ## Putting it online
 
-The page lists its scripts with a version number (`?v=18` in `index.html`) so that no browser mixes old and new files. Raise the number everywhere in `index.html` and in `VERSION` in `js/report.js` whenever you change something, and add a line for a new track file.
+The page lists its scripts with a version number (`?v=19` in `index.html`) so that no browser mixes old and new files. Raise the number everywhere in `index.html` and in `VERSION` in `js/report.js` whenever you change something, and add a line for a new track file.
 
 Each track has a picture on its card in the menus, `img/tracks/<id>.jpg`. `node test/cards.mjs <id>` takes it: `SHOTS` at the top of that file says when and from where. Take it again when the track or its scenery changes.
