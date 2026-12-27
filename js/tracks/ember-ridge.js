@@ -1,7 +1,7 @@
 // Ember Ridge: a short rally stage. Dirt hairpins, a wooden jump and a rounded road that tries to throw you off.
 export default {
   id: 'ember-ridge', name: 'Ember Ridge', theme: 'redisland', seed: 21, blurb: 'Short rally stage with hairpins and a rounded road',
-  medals: [23.8, 25.2, 28, 35],
+  medals: [23.3, 24.8, 27.5, 34],
   points: [
     { x: -290, z: 180, y: 12, on: { surf: 'dirt', w: 18, wl: 1, wr: 1 } },
     { x: -262, z: 180, y: 12, start: 1 },

@@ -1,8 +1,8 @@
-// Tidebreaker: every surface once, about 80 seconds for a good driver.
+// Tidebreaker: every surface once, about 77 seconds for a good driver.
 export default {
   id: 'tidebreaker', name: 'Tidebreaker', theme: 'coast', seed: 7, blurb: 'Every surface, one loop, two big jumps',
   // seconds: author, gold, silver, bronze (measured with test/drive.mjs)
-  medals: [80, 86, 95, 112],
+  medals: [77, 82, 91, 108],
   points: [
   { x: -430, z: 250, y: 8, on: { surf: 'tarmac', w: 18, wl: 1, wr: 1 } },
   { x: -400, z: 250, y: 8, start: 1 },

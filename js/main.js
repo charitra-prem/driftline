@@ -41,7 +41,7 @@ async function load(id, note = () => {}) {
   path = buildPath(def); road = buildRoad(path); col = new Collider(path, road); note(.4); await wait(); land = buildLand(path, def, th); note(.55); await wait(); world = buildWorld(path, road, def, th, land); note(.8); await wait();
   scene = new THREE.Scene(); scene.add(world.group); shS ??= new ShadowMap(4096, U.uShS, U.uMS); shC ??= new ShadowMap(1024, U.uShC, U.uMC); const hide = []; world.group.traverse(o => { if (o.userData.noShadow && o.visible) { hide.push(o); o.visible = false; } }); shS.fit(new THREE.Vector3(land.cx, 12, land.cz), land.half * 1.1, 900); shS.render(r, scene); hide.forEach(o => { o.visible = true; }); note(.88); await wait();
   scene.add(skyMesh()); makeCarViews(); fx = new Fx(scene); fx.flames.forEach(f => carV.root.add(f)); car = new Car(col, (x, z) => land.h(x, z)); pilot = new Autopilot(path, .92);
-  g.def = def; g.car = car; g.fx = fx; g.cpFrac = path.cps.map(i => frac(i * path.DS)); g.rec = store.get('best.' + def.id, null); g.best = g.rec?.t ?? null; g.pace = null; g.target = targetMedal(); paceSim = null; if (cfg.ghost) startPace(); note(1);
+  g.def = def; g.car = car; g.fx = fx; g.cpFrac = path.cps.map(i => frac(i * path.DS)); g.rec = store.get('best2.' + def.id, null); g.best = g.rec?.t ?? null; g.pace = null; g.target = targetMedal(); paceSim = null; if (cfg.ghost) startPace(); note(1);
 }
 const frac = s => clamp((s - path.startI * path.DS) / ((path.finishI - path.startI) * path.DS), 0, 1);
 const medalOf = t => { const i = def.medals.findIndex(m => t <= m); return i < 0 ? 4 : i; };
@@ -69,7 +69,7 @@ function saveState(i) { const { p, v, q, w, steer, drift, driftDir, driftT, slip
 function passGate(k) {
   const last = k >= path.cps.length; g.cpDone = k + 1; g.splits.push(g.time); const ref = g.rec?.s?.[k]; g.split = { t: g.time, d: ref != null ? g.time - ref : null, n: last ? 'Finish' : `Checkpoint ${k + 1} of ${path.cps.length}` }; g.splitT = 2.6;
   if (!last) { saveState(path.cps[k]); snd.checkpoint(ref == null || g.time <= ref); input.tap('checkpoint'); return; }
-  const t = g.time, m = medalOf(t), pb = g.best == null || t < g.best; g.result = { t, m, pb, d: g.best != null ? t - g.best : null, v: g.maxV }; if (pb) { g.rec = { t, s: g.splits, d: g.rec2 }; g.best = t; store.set('best.' + def.id, g.rec); } g.target = targetMedal(); g.state = 'finish'; g.finT = 0; g.menuSel = 0; g.gs = null; snd.finish(3 - m); fx.confetti(path.S[path.finishI + 4], path.S[path.finishI].w / 2 + 1); input.tap('finish'); input.settle();
+  const t = g.time, m = medalOf(t), pb = g.best == null || t < g.best; g.result = { t, m, pb, d: g.best != null ? t - g.best : null, v: g.maxV }; if (pb) { g.rec = { t, s: g.splits, d: g.rec2 }; g.best = t; store.set('best2.' + def.id, g.rec); } g.target = targetMedal(); g.state = 'finish'; g.finT = 0; g.menuSel = 0; g.gs = null; snd.finish(3 - m); fx.confetti(path.S[path.finishI + 4], path.S[path.finishI].w / 2 + 1); input.tap('finish'); input.settle();
 }
 function step() {
   const racing = g.state === 'race'; let c = ctl; if (g.state === 'title') c = pilot.drive(car); else if (g.state === 'finish') c = { steer: ctl.steer * .5, gas: 0, brake: .75 };
@@ -83,7 +83,7 @@ function step() {
 }
 function watchLost(dt) { // off the road, upside down or in the sea
   const o = path.S[clamp(Math.round(car.s / 2), 0, path.N - 1)], wet = car.p[1] < 1.1 && land.h(car.p[0], car.p[2]) < .3, off = car.offroad > .6 || car.flipped > .6 || (car.p[1] < o.y - 9 && !o.loop && !o.gap) || wet;
-  g.lost = off ? g.lost + dt : 0; g.hint = off ? (input.session ? 'Press A to go back to the checkpoint' : 'Press R to go back to the checkpoint') : g.time < 7 && !g.best && g.state === 'race' ? (input.session ? 'Tap the left trigger while turning to drift' : 'Tap down while turning to drift') : null; if (g.lost > (wet ? .7 : 4)) respawn(true);
+  g.lost = off ? g.lost + dt : 0; g.hint = off ? (input.session ? 'Press A to go back to the checkpoint' : 'Press R to go back to the checkpoint') : g.time < 7 && !g.best && g.state === 'race' ? (input.session ? 'Above 190 km/h, tap the left trigger in a turn to drift' : 'Above 190 km/h, tap down in a turn to drift') : null; if (g.lost > (wet ? .7 : 4)) respawn(true);
 }
 
 // ---- camera ----
@@ -154,7 +154,7 @@ function point(e) {
   if (tv.session || !$('intro').hidden) return; const b = canvas.getBoundingClientRect(), k = Math.min(b.width / W, b.height / H), x = (e.clientX - b.left - (b.width - W * k) / 2) / k, y = (e.clientY - b.top - (b.height - H * k) / 2) / k;
   const i = menuAt(x, y); if (i >= 0) { g.menuSel = i; input.pressed.add('ok'); }
 }
-const HELP = () => inVR() ? [['Left stick', 'Steer'], ['Right stick up, or right trigger', 'Accelerate'], ['Right stick down, or left trigger', 'Brake'], ['Tap brake while turning', 'Drift, then keep steering to hold it'], ['A', 'Back to checkpoint. Press twice to start from standstill'], ['B', 'Restart the run'], ['X', 'Change camera'], ['Y', 'Pause'], ['Hold a grip while paused', 'Move the screen. Stick: distance and size']] : [['Left and right arrows', 'Steer'], ['Up arrow', 'Accelerate'], ['Down arrow or Shift', 'Brake'], ['Tap brake while turning', 'Drift, then keep steering to hold it'], ['R', 'Back to checkpoint. Press twice to start from standstill'], ['Backspace', 'Restart the run'], ['C', 'Change camera'], ['Escape', 'Pause']];
+const HELP = () => inVR() ? [['Left stick', 'Steer'], ['Right stick up, or right trigger', 'Accelerate'], ['Right stick down, or left trigger', 'Brake'], ['Tap brake while turning', 'Drift. On tarmac this needs 190 km/h'], ['A', 'Back to checkpoint. Press twice to start from standstill'], ['B', 'Restart the run'], ['X', 'Change camera'], ['Y', 'Pause'], ['Hold a grip while paused', 'Move the screen. Stick: distance and size']] : [['Left and right arrows', 'Steer'], ['Up arrow', 'Accelerate'], ['Down arrow or Shift', 'Brake'], ['Tap brake while turning', 'Drift. On tarmac this needs 190 km/h'], ['R', 'Back to checkpoint. Press twice to start from standstill'], ['Backspace', 'Restart the run'], ['C', 'Change camera'], ['Escape', 'Pause']];
 function drawUi() {
   const h = hud, P = PAL; h.begin(); clearMenu(); if (!tv.session && !$('intro').hidden) return; post.u.dim.value = lerp(post.u.dim.value, g.state === 'pause' || (g.state === 'title' && g.page !== 'main') ? .5 : 0, .2);
   if (g.state === 'load') { h.text('Building track', 960, 520, 72, { f: 0, al: 'c' }); h.rect(660, 560, 600, 12, P.white, .2, 6); h.rect(660, 560, Math.max(12, 600 * (g.loadP || 0)), 12, P.hot, 1, 6); return; }

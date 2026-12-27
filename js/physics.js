@@ -5,22 +5,30 @@ const G = 25;
 export const WHEELS = [[-0.86, -1.42], [0.86, -1.42], [-0.9, 1.3], [0.9, 1.3]]; // x, z (front is -z): FL FR RL RR
 const TOP = 0.35, RIDE = 0.52, TRAVEL = 0.24;
 
-// Per surface: pull = engine multiplier, lat = cornering accel (m/s²) when gripping, dlat = when sliding,
-// scrub = speed lost while sideways, auto = slides without touching the brake, ang = slide angle at full lock (deg),
-// bite = how fast sideways motion is killed, drag = rolling loss, brake
+// Tuned against published measurements of Trackmania's Stadium car (test/handling.mjs prints both side by side).
+// Per surface: pull = engine multiplier, grip = share of the road's cornering limit, slide = cornering accel (m/s²) at full
+// drift angle, scrub = speed lost while sideways, ang = slide angle at full lock (deg), bite = how fast sideways motion
+// is killed, drag = rolling loss, brake. auto = slides by itself when asked for more than its grip.
 const D = Math.PI / 180;
 export const TYRE = [
-  { pull: 1.0, lat: 46, dlat: 66, scrub: 15, auto: 0, ang: 44, bite: 14, drag: 0.4, brake: 44 }, // tarmac
-  { pull: 0.92, lat: 36, dlat: 52, scrub: 9, auto: 1, ang: 38, bite: 6, drag: 1.0, brake: 28 }, // dirt
-  { pull: 0.62, lat: 13, dlat: 25, scrub: 3, auto: 1, ang: 52, bite: 2.2, drag: 0.1, brake: 9 }, // ice
-  { pull: 0.82, lat: 30, dlat: 44, scrub: 8, auto: 1, ang: 32, bite: 5, drag: 1.8, brake: 24 }, // grass
-  { pull: 1.12, lat: 58, dlat: 74, scrub: 12, auto: 0, ang: 38, bite: 18, drag: 0.2, brake: 44 }, // neon
-  { pull: 1.0, lat: 70, dlat: 74, scrub: 24, auto: 0, ang: 26, bite: 24, drag: 0.5, brake: 50 }, // wood
-  { pull: 0.5, lat: 18, dlat: 26, scrub: 9, auto: 1, ang: 30, bite: 4, drag: 7, brake: 22 }, // landscape, off the road
+  { pull: 1.0, grip: 1, slide: 128, scrub: 44, auto: 0, ang: 38, bite: 14, drag: 0, brake: 25 }, // tarmac
+  { pull: 0.9, grip: 0.25, slide: 84, scrub: 16, auto: 1, ang: 32, bite: 7, drag: 0.4, brake: 11 }, // dirt
+  { pull: 0.62, grip: 0.05, slide: 27, scrub: 3, auto: 1, ang: 50, bite: 2.4, drag: 0.1, brake: 7 }, // ice
+  { pull: 0.7, grip: 0.18, slide: 62, scrub: 13, auto: 1, ang: 28, bite: 5, drag: 0.8, brake: 6 }, // grass
+  { pull: 1.1, grip: 1, slide: 130, scrub: 36, auto: 0, ang: 34, bite: 18, drag: 0, brake: 26 }, // neon
+  { pull: 1.0, grip: 1, slide: 130, scrub: 46, auto: 0, ang: 26, bite: 20, drag: 0.2, brake: 28 }, // wood
+  { pull: 0.5, grip: 0.1, slide: 30, scrub: 9, auto: 1, ang: 28, bite: 4, drag: 6, brake: 14 }, // landscape, off the road
 ];
-const ENG = [[0, 25], [14, 23], [28, 18.5], [45, 13.5], [62, 9.5], [80, 6.2], [100, 3.6], [125, 1.6], [160, 0]];
-function engine(v) { v = Math.abs(v); for (let i = 1; i < ENG.length; i++) if (v < ENG[i][0]) { const a = ENG[i - 1], b = ENG[i]; return a[1] + (b[1] - a[1]) * (v - a[0]) / (b[0] - a[0]); } return 0; }
-export const GEARS = [0, 26, 44, 63, 86, 115, 170];
+const curve = (T, v) => { if (v <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (v < T[i][0]) { const a = T[i - 1], b = T[i]; return a[1] + (b[1] - a[1]) * (v - a[0]) / (b[0] - a[0]); } return T[T.length - 1][1]; };
+// all speeds in m/s. Engine: strong, then 11, then a long steady 7 that keeps pulling at the top end
+const ENG = [[0, 16], [27, 16], [30, 11], [54, 11], [58, 7], [109, 7], [114, 5.5], [160, 5.5], [200, 0]], engine = v => curve(ENG, Math.abs(v));
+// fastest turn at full lock (rad/s): the car turns by a steering push, not by its front wheels, so the rate falls slowly with speed
+const TURN = [[0, 2.6], [28, 2.4], [42, 2.15], [56, 1.9], [89, 1.48], [136, 1.39], [166, 1.33]];
+// cornering limit on road (m/s²)
+const LIMIT = [[28, 320], [56, 300], [83, 268], [111, 240], [139, 220]];
+export const cornering = (v, surf) => { const T = TYRE[surf] || TYRE[0]; return Math.max(Math.min(v * curve(TURN, v), curve(LIMIT, v) * T.grip), T.auto ? T.slide * 0.85 : 0); };
+const DRIFT_FROM = 191 / 3.6; // a brake tap on road starts a slide above this speed
+export const GEARS = [0, 28.3, 45, 65.3, 95, 150];
 
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 export class Car {
@@ -49,7 +57,7 @@ export class Car {
   step(input, pads) {
     const dt = DT, p = this.p, v = this.v, w = this.w, R = this.R;
     // steering slew: quick, but not instant
-    const st = clamp(input.steer, -1, 1), rate = (Math.sign(st) !== Math.sign(this.steer) || Math.abs(st) < Math.abs(this.steer)) ? 11 : 7;
+    const st = clamp(input.steer, -1, 1), rate = 20; // full lock in 50 ms
     this.steer += clamp(st - this.steer, -rate * dt, rate * dt); this.gas = input.gas; this.brakeOn = input.brake;
     const rx = R[0], ry = R[1], rz = R[2], ux = R[3], uy = R[4], uz = R[5], bx = R[6], by = R[7], bz = R[8];
     let ax = 0, ay = -G, az = 0, tx = 0, ty = 0, tz = 0, hits = 0, nx = 0, ny = 0, nz = 0, surfVote = null, deep = 0, roadS = -1, roadU = 0, push = 0;
@@ -106,8 +114,8 @@ export class Car {
       let beta = sp > 3 && !rev ? Math.atan2(vs, vf) : 0; this.slip = beta;
       // enter a drift: brake while turning at speed; loose surfaces slide by themselves; so does landing sideways
       if (!this.drift && hits >= 3 && !rev) {
-        if (input.brake > 0.3 && as > 0.25 && sp > 24) { this.drift = true; this.driftDir = Math.sign(s); this.driftT = 0; }
-        else if (T.auto && as > 0.3 && sp > 14) { this.drift = true; this.driftDir = Math.sign(s); this.driftT = 0; }
+        if (input.brake > 0.3 && as > 0.25 && sp > (T.auto ? 14 : DRIFT_FROM)) { this.drift = true; this.driftDir = Math.sign(s); this.driftT = 0; }
+        else if (T.auto && as > 0.3 && sp > 14 && as * sp * curve(TURN, sp) > curve(LIMIT, sp) * T.grip * grip) { this.drift = true; this.driftDir = Math.sign(s); this.driftT = 0; }
         else if (Math.abs(beta) > 0.42) { this.drift = true; this.driftDir = -Math.sign(beta); this.driftT = 0; }
       }
       const ab = Math.abs(beta);
@@ -117,7 +125,7 @@ export class Car {
         if (sp < 12 || rev || (letgo && ab < 0.12 && this.driftT > 0.12)) this.drift = false;
       }
       // how hard the path can bend
-      const Rmin = 7.5 + sp * 0.16, A = (this.drift ? T.dlat : T.lat) * grip;
+      const top = curve(TURN, sp), A = this.drift ? Math.min(T.slide, sp * 2.6) * grip : curve(LIMIT, sp) * T.grip * grip;
       let yaw; // desired yaw rate about the road normal, + = left
       if (this.drift) {
         const same = Math.sign(s) === this.driftDir;
@@ -128,10 +136,9 @@ export class Car {
         // wind-up: slower to start the slide than to hold it
         if (this.driftT < 0.15) yaw *= 0.55 + 3 * this.driftT;
       } else {
-        const kmax = Math.min(1 / Rmin, A * 0.96 / Math.max(sp * sp, 1));
-        yaw = -s * kmax * vf;
+        yaw = -s * Math.min(top, sp / 5.5, A * 0.96 / Math.max(sp, 1)) * Math.sign(vf) * Math.min(1, Math.abs(vf));
       }
-      wu += (yaw - wu) * (1 - Math.exp(-(this.drift ? 15 : 18) * dt));
+      wu += (yaw - wu) * (1 - Math.exp(-(this.drift ? 15 : 22) * dt));
       // turn the velocity towards the nose
       if (sp > 0.3) {
         if (sp < 6 || rev) { const k = Math.exp(-20 * dt); v[0] -= sx * vs * (1 - k); v[1] -= sy * vs * (1 - k); v[2] -= sz * vs * (1 - k); }
@@ -146,11 +153,12 @@ export class Car {
         }
       }
       // engine, brakes, drag
-      let a = 0; const speedslide = this.surf === 0 && sp > 75 && ab > 0.03 && ab < 0.3 ? 1.25 : 1;
-      if (input.gas > 0.02 && vf > -1) { a += engine(sp) * T.pull * input.gas * speedslide * (this.drift ? 1.12 : 1) * (this.shift > 0 ? 0.55 : 1); this.throttle = input.gas; }
+      let a = 0; const slid = this.drift ? clamp(ab / (20 * D), 0, 1) : 0; // the more it slides, the more the engine becomes a flat 10
+      if (input.gas > 0.02 && vf > -1) { a += (engine(sp) * (1 - slid) + 10 * slid) * T.pull * input.gas * (this.shift > 0 ? 0.6 : 1); this.throttle = input.gas; }
       else if (input.gas > 0.02) a += 34;
-      if (input.brake > 0.02) { if (vf > 1) a -= T.brake * input.brake * (this.drift ? 0.34 : 1); else if (input.gas < 0.1 && vf > -16) a -= 13 * input.brake; }
-      a -= Math.sign(vf) * (T.drag + 0.00034 * sp * sp + (input.gas < 0.02 ? 2.2 : 0) + as * sp * 0.012) * Math.min(1, Math.abs(vf));
+      if (input.brake > 0.02) { if (vf > 1) a -= T.brake * input.brake * (this.drift ? 0.4 : 1); else if (input.gas < 0.1 && vf > -16) a -= 13 * input.brake; }
+      const lift = 1 - Math.min(1, input.gas * 1.5); // off the gas the car slows a lot: 1 + 30% of its speed each second
+      a -= Math.sign(vf) * (T.drag + Math.max(0, sp - 95) * 0.03 + lift * (1 + 0.3 * sp * (T.auto && this.surf === 2 ? 0.25 : 1)) + as * sp * 0.012) * Math.min(1, Math.abs(vf));
       ax += fx * a; ay += fy * a; az += fz * a;
       // slope pulls less than reality, so hills stay fun
       const gn = G * ny; ax += (nx * -gn + 0) * 0; ay += 0; const along = -G * fy; ax -= fx * along * 0.35; ay -= fy * along * 0.35; az -= fz * along * 0.35;
@@ -169,11 +177,11 @@ export class Car {
       // gentle self-righting: nose follows the flight path, roll returns to level
       const sp = Math.max(vmag, 1), tyv = clamp(v[1] / sp, -0.7, 0.7);
       const pitchErr = tyv - -by; wr += (pitchErr * 9 - wr * 4) * dt * Math.min(1, this.air * 2.5); wb += (-ry * 16 - wb * 5) * dt * Math.min(1, this.air * 2.5);
-      ax -= vx * 0.004 * vmag * 0.2; az -= vz * 0.004 * vmag * 0.2;
+      ax -= vx * 0.03; az -= vz * 0.03;
     }
     // boost pads
-    if (pads && hits && roadS >= 0) for (const pad of pads) if (Math.abs(roadS - pad.s) < pad.len / 2 && Math.abs(roadU - pad.u) < pad.half + 0.6 && (this.padId !== pad || this.boost < 0.6)) { this.boost = pad.k > 1 ? 1.5 : 1.0; this.boostA = pad.k > 1 ? 32 : 24; this.boostK = pad.k; this.padId = pad; this.padT = 1; }
-    if (this.boost > 0) { this.boost -= dt; const a = this.boostA * clamp(this.boost * 2.5, 0, 1) * clamp((150 - this.speed) / 40, 0, 1); if (hits) { ax -= bx * a; ay -= by * a; az -= bz * a; } }
+    if (pads && hits && roadS >= 0) for (const pad of pads) if (Math.abs(roadS - pad.s) < pad.len / 2 && Math.abs(roadU - pad.u) < pad.half + 0.6 && (this.padId !== pad || this.boost < 0.6)) { this.boost = pad.k > 1 ? 0.9 : 0.65; this.boostA = pad.k > 1 ? 42 : 32; this.boostK = pad.k; this.padId = pad; this.padT = 1; }
+    if (this.boost > 0) { this.boost -= dt; const a = this.boostA * clamp(this.boost * 2.5, 0, 1) * clamp((135 - this.speed) / 40, 0, 1); if (hits) { ax -= bx * a; ay -= by * a; az -= bz * a; } }
 
     v[0] += ax * dt; v[1] += ay * dt; v[2] += az * dt;
     p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt;
@@ -205,7 +213,7 @@ export class Car {
     this.flipped = R[4] < 0.25 && vmag < 6 ? this.flipped + dt : 0;
     // gearbox (sound, HUD and a small dip in drive on each upshift)
     this.shift -= dt; const g = this.gear;
-    if (g < 6 && this.speed > GEARS[g]) { this.gear++; this.shift = 0.09; } else if (g > 1 && this.speed < GEARS[g - 1] * 0.86) this.gear--;
+    if (g < 5 && this.speed > GEARS[g]) { this.gear++; this.shift = 0.09; } else if (g > 1 && this.speed < GEARS[g - 1] * 0.86) this.gear--;
     const lo = this.gear > 1 ? GEARS[this.gear - 1] * 0.62 : 0; const target = clamp((this.speed - lo) / (GEARS[this.gear] - lo), 0, 1.05) * 0.78 + 0.2;
     this.rpm += ((hits ? target : Math.min(1.08, target + 0.2 * input.gas)) - this.rpm) * 0.06; void wasAir;
   }

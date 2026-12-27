@@ -1,5 +1,6 @@
 // A simple driver that follows the middle-ish of the road. Used to check that a track can be finished,
 // to set medal times, and to drive the car behind the title screen.
+import { cornering } from './physics.js';
 export class Autopilot {
   constructor(path, skill = 1) {
     this.path = path; this.skill = skill; const { S, N } = path;
@@ -14,13 +15,13 @@ export class Autopilot {
     }
     this.off = off;
     this.X = S.map((o, i) => [o.x + o.r[0] * off[i], o.y + o.r[1] * off[i], o.z + o.r[2] * off[i]]);
-    const lat = [46, 47, 23, 38, 58, 60], vmax = new Float32Array(N).fill(150);
+    const vmax = new Float32Array(N).fill(150);
     for (let i = 6; i < N - 6; i++) {
       const a = this.X[i - 6], b = this.X[i], c = this.X[i + 6]; const A = Math.hypot(b[0] - a[0], b[2] - a[2]), B = Math.hypot(c[0] - b[0], c[2] - b[2]), C = Math.hypot(c[0] - a[0], c[2] - a[2]);
       const cr = Math.abs((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0])), k = S[i].loop ? 0 : 2 * cr / (A * B * C + 1e-6);
-      if (k > 0.002) vmax[i] = Math.min(150, Math.sqrt(lat[S[i].surf] * skill * (1 + Math.abs(S[i].bank) * 0.9) / k));
+      if (k > 0.002) { let v = 150; while (v > 12 && v * v * k > cornering(v, S[i].surf) * .8 * skill * (1 + Math.abs(S[i].bank) * .5)) v -= 1; vmax[i] = v; }
     }
-    const dec = [26, 17, 7, 15, 28, 30]; for (let i = N - 2; i >= 0; i--) vmax[i] = Math.min(vmax[i], Math.sqrt(vmax[i + 1] ** 2 + 2 * dec[S[i].surf] * 2));
+    const dec = [30, 16, 7, 11, 30, 32]; for (let i = N - 2; i >= 0; i--) vmax[i] = Math.min(vmax[i], Math.sqrt(vmax[i + 1] ** 2 + 2 * dec[S[i].surf] * 2));
     this.vmax = vmax; this.out = { steer: 0, gas: 1, brake: 0 };
   }
   drive(car) {
