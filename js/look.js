@@ -1,10 +1,7 @@
 // The new look's materials: photographed surfaces, scanned trees, lacquered car. Light, shadows and haze stay those of gfx.js.
 import { cv, mat, NOISE, Pass, THREE, U } from './gfx.js';
-<<<<<<< HEAD
 import { LITE } from './quality.js';
-=======
 import { FOOT } from './world/foot.js';
->>>>>>> 777b7db (Shade at the foot of things, mountains with ridges, lit air round lamps, car and gates mirrored in wet roads, sun shafts, flakes in the paint)
 // the sky picture in use: weather.js swaps it
 export const PANO_U = { uPano: { value: null }, uPanoSun: { value: 0 }, uSunAz: { value: 0 }, uPanoPow: { value: 1 } };
 const PANO = /* glsl */`uniform sampler2D uPano;uniform float uPanoSun,uSunAz,uPanoPow;
