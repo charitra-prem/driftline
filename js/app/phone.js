@@ -1,10 +1,10 @@
 // Playing outside the headset on a phone or tablet: the touch controls, full screen, keeping the screen awake, and starting with a paired gamepad.
+import { isPhone } from '../quality.js';
 import * as report from '../report.js';
 import { $, canvas, cfg, g, input, save, snd } from './core.js';
 import { pause, point } from './pages.js';
 
-// Phones that can show things in the room also say they support a headset view, so the browser's name has to decide.
-export const isPhone = matchMedia('(pointer: coarse)').matches && !/OculusBrowser|Quest|\bVR\b|Pico|Wolvic/i.test(navigator.userAgent);
+export { isPhone };
 // How to steer (arrows, slide, tilt) and who holds the gas (auto, pedal), as phone racing games offer it. Arrows with automatic gas is
 // what GRID Autosport's touch mode does, and Asphalt steers by pressing the left or right side too.
 cfg.touch ??= 'arrows'; cfg.gas ??= 'auto';

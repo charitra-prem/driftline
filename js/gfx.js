@@ -1,5 +1,6 @@
 // Shared look: one light model, one tone curve, textures and sky generated on the GPU at load.
 import * as THREE from '../vendor/three.module.min.js';
+import { lite } from './quality.js';
 export { THREE };
 const C = h => new THREE.Color(h); // three converts sRGB hex to linear
 const cv = (h, k = 1) => { const c = C(h); return new THREE.Vector3(c.r * k, c.g * k, c.b * k); };
@@ -22,8 +23,13 @@ uniform vec3 uSun,uSunCol,uAmb,uBounce,uHaze,uHazeSun,uCar,uCarGlow; uniform flo
 float sat(float x){return clamp(x,0.,1.);}
 float hash1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float shadowS(vec3 wp,vec3 n){
-  vec3 s=(uMS*vec4(wp+n*(.2+.3*(1.-sat(dot(n,uSun)))),1.)).xyz; if(s.x<0.||s.y<0.||s.x>1.||s.y>1.) return 1.; const float t=.8/4096.; s.z-=.00035;
+  vec3 s=(uMS*vec4(wp+n*(.2+.3*(1.-sat(dot(n,uSun)))),1.)).xyz; if(s.x<0.||s.y<0.||s.x>1.||s.y>1.) return 1.; s.z-=.00035;
+#ifdef LITE
+  const float t=.6/2048.; return .5*(texture(uShS,s+vec3(-t,-.4*t,0))+texture(uShS,s+vec3(t,.4*t,0)));
+#else
+  const float t=.8/4096.;
   return .25*(texture(uShS,s+vec3(-t,-.4*t,0))+texture(uShS,s+vec3(.4*t,-t,0))+texture(uShS,s+vec3(t,.4*t,0))+texture(uShS,s+vec3(-.4*t,t,0)));
+#endif
 }
 float shadowC(vec3 wp){
   vec3 s=(uMC*vec4(wp,1.)).xyz; if(s.x<.01||s.y<.01||s.x>.99||s.y>.99||s.z>1.) return 1.; const float t=1.3/1024.; s.z-=.004;
@@ -67,7 +73,7 @@ float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+17.1;
 
 export function mat(o) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...U, ...(o.uniforms || {}) }, vertexShader: o.vs, fragmentShader: COMMON + o.fs, defines: o.defines || {}, side: o.side ?? THREE.FrontSide,
+    uniforms: { ...U, ...(o.uniforms || {}) }, vertexShader: o.vs, fragmentShader: COMMON + o.fs, defines: lite(o.defines), side: o.side ?? THREE.FrontSide,
     transparent: !!o.transparent, depthWrite: o.depthWrite ?? !o.transparent, vertexColors: !!o.vertexColors, polygonOffset: !!o.offset, polygonOffsetFactor: o.offset || 0, polygonOffsetUnits: o.offset || 0,
     ...(o.transparent ? { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: o.add ? THREE.SrcAlphaFactor : THREE.SrcAlphaFactor, blendDst: o.add ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: o.glow ? THREE.OneFactor : THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } : { blending: THREE.NoBlending }),
   });
@@ -132,7 +138,7 @@ const quadCam = new THREE.Camera();
 export class Pass {
   constructor(fs, uniforms = {}, opts = {}) {
     this.m = new THREE.ShaderMaterial({ uniforms, depthTest: false, depthWrite: false, blending: opts.add ? THREE.AdditiveBlending : THREE.NoBlending, transparent: !!opts.add,
-      vertexShader: 'varying vec2 vUv;void main(){vUv=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'precision highp float;varying vec2 vUv;\n' + fs, defines: opts.defines || {} });
+      vertexShader: 'varying vec2 vUv;void main(){vUv=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'precision highp float;varying vec2 vUv;\n' + fs, defines: lite(opts.defines) });
     this.mesh = new THREE.Mesh(tri, this.m); this.mesh.frustumCulled = false; this.scene = new THREE.Scene(); this.scene.add(this.mesh); this.u = uniforms;
   }
   render(r, target, layer) { r.setRenderTarget(target, layer); r.render(this.scene, quadCam); }

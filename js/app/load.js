@@ -7,6 +7,7 @@ import { ShadowMap, THREE, U, applyTheme, makeDetail, makeSky, skyMesh } from '.
 import { PANO_U, skyDome } from '../look.js';
 import { getMap } from '../mymaps.js';
 import { Car } from '../physics.js';
+import { LITE } from '../quality.js';
 import { THEMES } from '../themes.js';
 import { Collider, buildPath, buildRoad } from '../track.js';
 import { loadTrack } from '../tracks/index.js';
@@ -24,7 +25,7 @@ export async function load(id, note = () => {}) {
   applyTheme(th); if (!U.uDetail.value) makeDetail(r); note(.12); await loadCar(); await wait(); g.weather = weatherFor(th, def, cfg.weather);
   if (th.look) { surf ??= await surfaces(); note(.22); await applyWeather(r, g.weather, th); } else { noWeather(); skyT = await makeSky(r, th, wait); } note(.3);
   path = buildPath(def); road = buildRoad(path); col = new Collider(path, road); note(.4); await wait(); land = buildLand(path, def, th); land.surf = th.look ? surf : null; note(.55); await wait(); const kit = await trackside(th, def.theme); world = buildWorld(path, road, def, th, land, kit); note(.8); await wait();
-  scene = new THREE.Scene(); scene.add(world.group); shS ??= new ShadowMap(4096, U.uShS, U.uMS); shC ??= new ShadowMap(1024, U.uShC, U.uMC); shadows(th); note(.88); await wait();
+  scene = new THREE.Scene(); scene.add(world.group); shS ??= new ShadowMap(LITE ? 2048 : 4096, U.uShS, U.uMS); shC ??= new ShadowMap(1024, U.uShC, U.uMC); shadows(th); note(.88); await wait();
   scene.add(th.look ? skyDome(PANO_U) : skyMesh()); makeCarViews(); fx = new Fx(scene); fx.flames.forEach(f => carV.root.add(f)); car = new Car(col, (x, z) => land.h(x, z)); pilot = new Autopilot(path, .92);
   g.def = def; g.car = car; g.fx = fx; g.cpFrac = path.cps.map(i => frac(i * path.DS)); g.rec = store.get('best2.' + def.id, null); g.best = g.rec?.t ?? null; g.pace = null; g.target = targetMedal(); stopPace(); if (cfg.ghost) startPace(); note(1);
 }
