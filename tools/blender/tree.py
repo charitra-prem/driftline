@@ -84,7 +84,8 @@ parts = [(LF[LM == q], LU[LM == q], fcl[LM == q], me.materials[q]) for q in np.u
 rad = np.array([np.percentile(np.linalg.norm(co[LF[fcl == i]].reshape(-1, 3) - cen[i], axis=1), 98) if (fcl == i).any() else .1 for i in range(K)])
 thin = []
 if opt.trunk:
-    BF, BU = lv[sel([opt.trunk])], uv[sel([opt.trunk])]; bu, bf, bn, bl = loose(BF); hi = np.full(bn, -1e9); lo = -hi; np.maximum.at(hi, bl, co[bu][:, 2]); np.minimum.at(lo, bl, co[bu][:, 2]); big = (hi - lo) > .3 * co[np.unique(lv)][:, 2].max(); keep = big[bl[bf[:, 0]]]  # loose thin branches go onto the cards
+    BF, BU = lv[sel([opt.trunk])], uv[sel([opt.trunk])]; same = np.unique(np.round(co * 2000).astype(np.int64) @ np.array([1, 1 << 20, 1 << 40]), return_index=True, return_inverse=True); weld = same[1][same[2]].astype(np.int32)  # the scan is cut along the seams of its picture
+    bu, bf, bn, bl = loose(weld[BF]); hi = np.full(bn, -1e9); lo = -hi; np.maximum.at(hi, bl, co[bu][:, 2]); np.minimum.at(lo, bl, co[bu][:, 2]); big = (hi - lo) > .3 * co[np.unique(lv)][:, 2].max(); keep = big[bl[bf[:, 0]]]  # loose thin branches go onto the cards
     if not keep.any(): keep[:] = True
     thin = [(BF[~keep], BU[~keep], opt.trunk)] if (~keep).any() else []; BF, BU = BF[keep], BU[keep]
 for TF, TU, tw in thin + [(lv[sel([q])], uv[sel([q])], q) for q in names(opt.twig)]:
