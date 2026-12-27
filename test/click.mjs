@@ -5,4 +5,4 @@ const b=await chromium.launch(); const p=await b.newPage({viewport:{width:1280,h
 await p.evaluate('__game.manual=true;document.getElementById("flat").click();__n=0;__f=k=>{while(k--)__game.frame(__n+=16.7);return __game.state+" "+__game.page}'); await p.evaluate('__f(2)');
 await p.mouse.click(200,466); console.log('settings:',await p.evaluate('__f(2)')); await p.mouse.click(200,20); console.log('outside:',await p.evaluate('__f(2)')); 
 const back=await p.evaluate('(()=>{__game.page="main";return __f(1)})()'); await p.mouse.click(200,368); console.log('race:',back,'->',await p.evaluate('__f(2)'));
-console.log('unversioned scripts:',seen.filter(u=>u.startsWith('/js')&&!u.includes('v=2')).join(' ')||'none'); process.exit(0);
+console.log('unversioned scripts:',seen.filter(u=>u.startsWith('/js')&&!u.includes('v=')).join(' ')||'none'); process.exit(0);

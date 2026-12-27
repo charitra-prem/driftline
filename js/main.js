@@ -13,13 +13,15 @@ import * as report from './report.js';
 import { Hud, raceHud, menu, menuAt, clearMenu, panel, fmt, PAL, MEDAL } from './hud.js';
 import { TV } from './xr.js';
 import { TRACKS, loadTrack } from './tracks/index.js';
+import { mapIds, getMap, removeMap, addMap } from './mymaps.js';
 
 const $ = id => document.getElementById(id), clamp = (x, a, b) => x < a ? a : x > b ? b : x, lerp = (a, b, t) => a + (b - a) * t;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('driftline.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('driftline.' + k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const W = 1920, H = 1080;
 const cfg = Object.assign({ cam: 0, music: 35, sfx: 80, sens: 100, ghost: 1, livery: 'ember', size: 3.4, dist: 2.7, lift: 0, haptic: 75, track: TRACKS[0] }, store.get('cfg', {})); const save = () => store.set('cfg', cfg);
 { const t = new URLSearchParams(location.search).get('track'); if (t) cfg.track = t; }
-if (!TRACKS.includes(cfg.track)) cfg.track = TRACKS[0];
+const allTracks = () => [...TRACKS, ...mapIds()]; // ours first, then the player's own maps
+if (!allTracks().includes(cfg.track)) cfg.track = TRACKS[0];
 
 const canvas = $('view'), gl = canvas.getContext('webgl2', { xrCompatible: true, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
 if (!gl) { $('status').textContent = 'This browser has no WebGL 2, which the game needs.'; throw new Error('no webgl2'); }
@@ -35,7 +37,7 @@ window.__game = g;
 // ---- loading a track ----
 const wait = () => new Promise(f => setTimeout(f, 0));
 async function load(id, note = () => {}) {
-  g.state = 'load'; def = await loadTrack(id); cfg.track = id; save(); const th = THEMES[def.theme];
+  g.state = 'load'; def = getMap(id) || await loadTrack(id); cfg.track = id; save(); const th = THEMES[def.theme];
   if (world) { world.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); if (o.isInstancedMesh) o.dispose(); }); skyT.env.dispose(); skyT.sky.dispose(); }
   applyTheme(th); if (!U.uDetail.value) makeDetail(r); note(.12); await wait(); skyT = await makeSky(r, th, wait); note(.3);
   path = buildPath(def); road = buildRoad(path); col = new Collider(path, road); note(.4); await wait(); land = buildLand(path, def, th); note(.55); await wait(); world = buildWorld(path, road, def, th, land); note(.8); await wait();
@@ -87,7 +89,7 @@ function watchLost(dt) { // off the road, upside down or in the sea
 }
 
 // ---- camera ----
-const camS = { init: false, y: 0, vy: 0, t: new THREE.Vector3(), d: new THREE.Vector3(), u: new THREE.Vector3(0, 1, 0), p: new THREE.Vector3(), fov: 70, calm: 0, h: 0 }; const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), v5 = new THREE.Vector3(), mL = new THREE.Matrix4();
+const camS = { side: new THREE.Vector3(), init: false, y: 0, vy: 0, t: new THREE.Vector3(), d: new THREE.Vector3(), u: new THREE.Vector3(0, 1, 0), p: new THREE.Vector3(), fov: 70, calm: 0, h: 0 }; const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), v5 = new THREE.Vector3(), mL = new THREE.Matrix4();
 // The same three views as Trackmania: 1 is farther back and does not swing when the car slides, 2 is low and close and turns with the car, 3 sits at the front.
 const CAMS = [{ n: '1 Steady', d: 6.9, h: 2.1, look: 1.1, fov: 66, nose: 0 }, { n: '2 Close', d: 5.4, h: 1.6, look: .95, fov: 70, nose: 1 }, { n: '3 Front', d: 0, h: .74, fov: 80 }];
 const TRACK = 7, ACC = 6; // how quickly the view follows, and how fast its turning may build up (rad/s²)
@@ -112,7 +114,7 @@ function camera(dt, P, Q) {
   }
   // The picture is a screen in someone's room, so it stays steady: no shake, a level horizon, gentle zoom, bumps filtered out.
   if (!loop) up.set(0, 1, 0);
-  if (!camS.init) { camS.t.copy(dir); camS.d.copy(dir); camS.u.copy(up); camS.init = true; camS.fov = C.fov; camS.back = 0; camS.y = P.y; camS.vy = 0; camS.yaw = camS.aim = Math.atan2(dir.x, dir.z); camS.vyaw = camS.rate = 0; camS.loop = false; }
+  if (!camS.init) { camS.side.set(0, 0, 0); camS.t.copy(dir); camS.d.copy(dir); camS.u.copy(up); camS.init = true; camS.fov = C.fov; camS.back = 0; camS.y = P.y; camS.vy = 0; camS.yaw = camS.aim = Math.atan2(dir.x, dir.z); camS.vyaw = camS.rate = 0; camS.loop = false; }
   const slow = 1 - .6 * camS.calm, ease = (v, to, rate) => v.lerp(to, 1 - Math.exp(-rate * dt)).normalize();
   if (loop) { camS.t.copy(dir); ease(camS.d, dir, 16); ease(camS.u, up, 14); } else {
     // left and right: keeps pace with a steady corner instead of trailing behind it, but starts and stops turning softly
@@ -129,7 +131,9 @@ function camera(dt, P, Q) {
   // height: follows slopes and jumps without lag but irons out bumps, kerbs and landings
   if (dt > 0) { const th = Math.exp(-(loop ? 60 : 11) * dt), e = P.y - (camS.y + camS.vy * dt); if (Math.abs(e) > 2) { camS.y = P.y; camS.vy = 0; } else { camS.y += camS.vy * dt + (1 - th * th) * e; camS.vy += (1 - th) * (1 - th) * e / dt; } }
   const y = P.y + clamp(camS.y - P.y, -.45, .45);
-  if (C.d) { const D = C.d + camS.back; camS.p.set(P.x - camS.d.x * D + camS.u.x * C.h, y - camS.d.y * D + camS.u.y * C.h, P.z - camS.d.z * D + camS.u.z * C.h); const floor = land.h(camS.p.x, camS.p.z) + .5; if (camS.p.y < floor) camS.p.y = floor; cam.position.copy(camS.p); v1.set(P.x + camS.u.x * C.look + camS.d.x * 5, y + camS.u.y * C.look + camS.d.y * 5, P.z + camS.u.z * C.look + camS.d.z * 5); mL.lookAt(cam.position, v1, camS.u); cam.quaternion.setFromRotationMatrix(mL); }
+  // tall curved walls: the horizon stays level, so the camera slides out from the wall instead of leaning with the car
+  if (path.lip || camS.side.lengthSq() > 1e-6) { const m = Math.hypot(car.n[0], car.n[2]), k = path.lip && car.grounded ? clamp((m - .45) / .2, 0, 1) : 0; v4.set(car.n[0] * k, 0, car.n[2] * k); camS.side.lerp(v4, 1 - Math.exp(-4 * dt)); }
+  if (C.d) { const D = C.d + camS.back; camS.p.set(P.x - camS.d.x * D + camS.u.x * C.h, y - camS.d.y * D + camS.u.y * C.h, P.z - camS.d.z * D + camS.u.z * C.h); camS.p.addScaledVector(camS.side, 2.2); const floor = land.h(camS.p.x, camS.p.z) + .5; if (camS.p.y < floor) camS.p.y = floor; cam.position.copy(camS.p); v1.set(P.x + camS.u.x * C.look + camS.d.x * 5, y + camS.u.y * C.look + camS.d.y * 5, P.z + camS.u.z * C.look + camS.d.z * 5); v1.addScaledVector(camS.side, .9); mL.lookAt(cam.position, v1, camS.u); cam.quaternion.setFromRotationMatrix(mL); }
   else { cam.position.copy(P).addScaledVector(up, C.h).addScaledVector(v1.set(0, 0, -1).applyQuaternion(Q), -.15); camS.p.copy(cam.position); qa.copy(Q); if (cam.quaternion.dot(qa) < 0) qa.set(-qa.x, -qa.y, -qa.z, -qa.w); cam.quaternion.slerp(qa, 1 - Math.exp(-(loop ? 30 : 14) * dt)); }
   cam.fov = camS.fov; cam.updateProjectionMatrix();
 }
@@ -148,7 +152,7 @@ function poseCar(dt, al) {
 const pct = v => v + '%'; const adj = (k, d, a, b, s = 1) => { cfg[k] = clamp(Math.round((cfg[k] + d * s) * 100) / 100, a, b); save(); };
 const inVR = () => !!tv.session;
 const PAGES = {
-  main: () => [{ label: 'Race', go: () => startRun(true) }, ...(TRACKS.length > 1 ? [{ label: 'Track', value: def.name, adj: d => switchTrack(d) }] : []), { label: 'Settings', go: () => { g.page = 'settings'; g.menuSel = 0; } }, { label: 'Controls', go: () => { g.page = 'controls'; g.menuSel = 0; } }, ...(inVR() ? [{ label: 'Leave headset view', go: () => tv.session?.end() }] : [])],
+  main: () => [{ label: 'Race', go: () => startRun(true) }, { label: 'Track', value: def.name, adj: d => switchTrack(d) }, ...(getMap(cfg.track) ? [{ label: g.sure ? 'Press again to remove it' : 'Remove this map', go: dropMap }] : []), { label: 'Settings', go: () => { g.page = 'settings'; g.menuSel = 0; } }, { label: 'Controls', go: () => { g.page = 'controls'; g.menuSel = 0; } }, ...(inVR() ? [{ label: 'Leave headset view', go: () => tv.session?.end() }] : [])],
   settings: () => [
     { label: 'Camera', value: CAMS[cfg.cam].n, adj: d => { cfg.cam = (cfg.cam + d + CAMS.length) % CAMS.length; save(); } },
     { label: 'Ghost', value: ['Off', 'Your best run', 'Pace car'][cfg.ghost], adj: d => { cfg.ghost = (cfg.ghost + d + 3) % 3; save(); if (cfg.ghost && !g.pace && !paceSim) startPace(); } },
@@ -164,7 +168,9 @@ const PAGES = {
 function pause() { if (g.state !== 'race' && g.state !== 'count') return; g.resumeTo = g.state; g.state = 'pause'; g.page = g.pausedPage = 'pause'; g.menuSel = 0; input.settle(); }
 function resume() { g.state = g.resumeTo; g.pausedPage = null; input.flush(); }
 function toTitle() { g.state = 'title'; g.page = 'main'; g.pausedPage = null; g.menuSel = 0; place(car, path.startI); syncPrev(); fx.clear(); ghostV.root.visible = false; g.t = 0; }
-async function switchTrack(d) { const i = (TRACKS.indexOf(cfg.track) + d + TRACKS.length) % TRACKS.length; g.loadP = 0; await load(TRACKS[i], p => { g.loadP = p; }); toTitle(); g.menuSel = 1; }
+async function openTrack(id, row = 1) { g.loadP = 0; g.sure = false; await load(id, p => { g.loadP = p; }); toTitle(); g.menuSel = row; }
+const switchTrack = d => { const T = allTracks(); return openTrack(T[(T.indexOf(cfg.track) + d + T.length) % T.length]); };
+function dropMap() { if (!g.sure) { g.sure = true; return; } const id = cfg.track; try { localStorage.removeItem('driftline.best2.' + id); removeMap(id); } catch { /* storage is off */ } openTrack(TRACKS[0]); }
 const uiTick = k => { snd.ui(k); input.tap('tick'); };
 function menus() {
   const L = PAGES[g.state === 'finish' ? 'finish' : g.page](), n = L.length; if (input.take('up')) { g.menuSel = (g.menuSel + n - 1) % n; uiTick(0); } if (input.take('down')) { g.menuSel = (g.menuSel + 1) % n; uiTick(0); } g.menuSel = clamp(g.menuSel, 0, n - 1); const it = L[g.menuSel], ok = input.take('ok') | input.take('trig'), lf = input.take('left'), rt = input.take('right');
@@ -244,7 +250,10 @@ async function boot() {
   size(); addEventListener('resize', size); canvas.addEventListener('pointerdown', point); await Promise.all(['italic 800 40px "Barlow Condensed"', '600 40px "Barlow Condensed"'].map(f => document.fonts.load(f).catch(() => {}))); hud = new Hud(); const bar = $('bar'); await load(cfg.track, p => { g.loadP = p; bar.style.width = p * 100 + '%'; }); toTitle(); $('load').hidden = true; $('go').hidden = false;
   const s = await TV.support(); report.log('headset support', s, 'layers', typeof XRWebGLBinding !== 'undefined'); if (s.ar || s.vr) showReport(); $('room').hidden = !s.ar; $('dark').hidden = !s.vr; $('flat').hidden = s.ar || s.vr; // in a headset the joysticks only reach the game in the headset view
   $('status').textContent = s.ar || s.vr ? '' : 'Open this page in the Meta Quest browser to play on the big screen with your controllers.';
-  $('room').onclick = () => enter('immersive-ar'); $('dark').onclick = () => enter('immersive-vr'); $('flat').onclick = () => { snd.start(); $('intro').hidden = true; canvas.focus(); input.flush(); }; raf = requestAnimationFrame(loop); g.ready = true; report.log('ready');
+  $('room').onclick = () => enter('immersive-ar'); $('dark').onclick = () => enter('immersive-vr'); $('flat').onclick = () => { snd.start(); $('intro').hidden = true; canvas.focus(); input.flush(); }; 
+  const file = $('file'), say = t => { $('status').textContent = t; }; $('map').onclick = () => file.click();
+  file.onchange = async () => { const f = file.files[0]; file.value = ''; if (!f || g.adding) return; g.adding = true; const B = [...document.querySelectorAll('#go button')]; B.forEach(b => { b.disabled = true; }); try { const a = await addMap(f, say); report.log('map file', a.note); if (a.ok) { say('Building the track'); await openTrack(a.id); } say(a.text); } catch (e) { report.log('ERROR with a map file', e); say('Something went wrong with this map: ' + e.message); } B.forEach(b => { b.disabled = false; }); g.adding = false; };
+  raf = requestAnimationFrame(loop); g.ready = true; report.log('ready');
 }
 Object.assign(g, { frame, input, cfg, store, api: { cam, startRun, enter, pause, get car() { return car; }, post, tv, r, out, get path() { return path; } } });
 boot().catch(e => { console.error(e); report.log('ERROR while loading', e); showReport(); $('status').textContent = 'Something failed while loading: ' + e.message; });

@@ -18,7 +18,7 @@ h1+p{margin:0 0 10px;max-width:15em;font-size:clamp(22px,2.4vw,30px)}
 #go{display:flex;flex-wrap:wrap;gap:14px}
 button{font:italic 800 32px/1 "Barlow Condensed","Arial Narrow",sans-serif;color:#fff;background:#e8431a;border:0;border-radius:12px;padding:20px 30px;cursor:pointer;min-height:64px}
 button.quiet{background:#ffffff26}
-button:hover{filter:brightness(1.12)}button:focus-visible{outline:4px solid #2fd0ff;outline-offset:3px}
+button:disabled{opacity:.45;cursor:default}button:hover{filter:brightness(1.12)}button:focus-visible{outline:4px solid #2fd0ff;outline-offset:3px}
 #load{width:min(460px,80vw)}#load div{height:12px;border-radius:6px;background:#ffffff2e;overflow:hidden}#bar{height:100%;width:3%;background:#e8431a;border-radius:6px}
 #status{margin:0;min-height:1.4em;max-width:34em}
 #report{max-width:min(900px,88vw)}#report summary{cursor:pointer;padding:8px 0}#report p{margin:0 0 8px}#report a{color:#ffb199}#log{max-height:32vh;overflow:auto;margin:10px 0 0;padding:12px;border-radius:8px;background:#000a;font:15px/1.4 monospace;white-space:pre-wrap}
@@ -34,12 +34,13 @@ button:hover{filter:brightness(1.12)}button:focus-visible{outline:4px solid #2fd
     <button id="room">Play on a screen in my room</button>
     <button id="dark">Play in the dark</button>
     <button id="flat">Play in this window</button>
+    <button id="map" class="quiet">Load a Trackmania map</button><input id="file" type="file" hidden>
   </div>
   <p id="status" role="status"></p>
   <details id="report" hidden><summary>Report</summary><p>What happened on this device: steps, errors and frame rate. It is only sent if you send it.</p><a id="send" target="_blank" rel="noopener">Send it as a GitHub issue</a><pre id="log"></pre></details>
 </main>
 <!-- new files after an update: raise v everywhere so no browser mixes old and new ones -->
-<script type="importmap">{"imports":{"./js/audio.js":"./js/audio.js?v=9","./js/autopilot.js":"./js/autopilot.js?v=9","./js/carmodel.js":"./js/carmodel.js?v=9","./js/fx.js":"./js/fx.js?v=9","./js/gfx.js":"./js/gfx.js?v=9","./js/hud.js":"./js/hud.js?v=9","./js/input.js":"./js/input.js?v=9","./js/physics.js":"./js/physics.js?v=9","./js/post.js":"./js/post.js?v=9","./js/report.js":"./js/report.js?v=9","./js/themes.js":"./js/themes.js?v=9","./js/track.js":"./js/track.js?v=9","./js/world.js":"./js/world.js?v=9","./js/xr.js":"./js/xr.js?v=9","./js/tracks/ember-ridge.js":"./js/tracks/ember-ridge.js?v=9","./js/tracks/index.js":"./js/tracks/index.js?v=9","./js/tracks/tidebreaker.js":"./js/tracks/tidebreaker.js?v=9","./js/tracks/whiteout.js":"./js/tracks/whiteout.js?v=9"}}</script>
-<script type="module" src="js/main.js?v=9"></script>
+<script type="importmap">{"imports":{"./js/audio.js":"./js/audio.js?v=10","./js/autopilot.js":"./js/autopilot.js?v=10","./js/carmodel.js":"./js/carmodel.js?v=10","./js/fx.js":"./js/fx.js?v=10","./js/gfx.js":"./js/gfx.js?v=10","./js/hud.js":"./js/hud.js?v=10","./js/input.js":"./js/input.js?v=10","./js/physics.js":"./js/physics.js?v=10","./js/post.js":"./js/post.js?v=10","./js/report.js":"./js/report.js?v=10","./js/themes.js":"./js/themes.js?v=10","./js/tmmap.js":"./js/tmmap.js?v=10","./js/mymaps.js":"./js/mymaps.js?v=10","./vendor/gbx.js":"./vendor/gbx.js?v=10","./js/track.js":"./js/track.js?v=10","./js/world.js":"./js/world.js?v=10","./js/xr.js":"./js/xr.js?v=10","./js/tracks/ember-ridge.js":"./js/tracks/ember-ridge.js?v=10","./js/tracks/index.js":"./js/tracks/index.js?v=10","./js/tracks/tidebreaker.js":"./js/tracks/tidebreaker.js?v=10","./js/tracks/whiteout.js":"./js/tracks/whiteout.js?v=10"}}</script>
+<script type="module" src="js/main.js?v=10"></script>
 </body>
 </html>

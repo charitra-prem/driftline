@@ -11,3 +11,4 @@ It is a plain static website with no build step. Any HTTPS web host can serve th
 - `vendor/` holds three.js and the Barlow Condensed font with their licences.
 
 `view.html` is a viewer for looking at tracks and the car while building.
+- `js/tmmap.js` and `js/mymaps.js` are the "Load a Trackmania map" button. The file is read in the browser and never uploaded. Only the rebuilt road is kept, in the browser's own storage. Please don't add Trackmania maps to this repository: they belong to their authors and to Ubisoft Nadeo. `node test/tmmap.mjs` checks the block shapes with made-up maps, and `node test/mapfile.mjs` tries the button in a browser. `vendor/gbx.js` reads the file format (from gbx-ts, MIT).
