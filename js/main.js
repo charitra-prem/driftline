@@ -3,6 +3,7 @@ import { $, cam, canvas, cfg, g, input, out, post, r, snd, store, tv } from './a
 import { frame, photo, size, startLoop } from './app/frame.js';
 import { enter } from './app/headset.js';
 import { car, changeWeather, load, path } from './app/load.js';
+import { startFriends } from './app/friendspage.js';
 import { cardPic, hover, hud, ours, pause, setHud, toTitle } from './app/pages.js';
 import { fill, fullScreenTip, isPhone, playing, setupPhone } from './app/phone.js';
 import { setupPad } from './app/padsetup.js';
@@ -25,7 +26,7 @@ async function boot() {
   $('room').onclick = () => enter('immersive-ar'); $('dark').onclick = () => enter('immersive-vr'); $('flat').onclick = () => { snd.start(); $('intro').hidden = true; g.pt = 0; fill(); playing(true); canvas.focus(); input.flush(); };
   const file = $('file'); $('pick').onclick = () => file.click(); file.onchange = () => { const f = file.files[0]; file.value = ''; readMap(f); };
   addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); if (!$('intro').hidden) readMap(e.dataTransfer.files[0]); });
-  startLoop(); g.ready = true; report.log('ready');
+  startFriends(); startLoop(); g.ready = true; report.log('ready');
 }
 Object.assign(g, { frame, input, cfg, store, api: { cam, photo, changeWeather, startRun, enter, pause, get car() { return car; }, post, tv, r, out, get path() { return path; } } });
 boot().catch(e => { console.error(e); report.log('ERROR while loading', e); $('load').hidden = true; failed('Something failed while loading: ' + e.message + '.'); });

@@ -2,7 +2,7 @@
 import { DT } from '../physics.js';
 import { lostTime, through } from '../track.js';
 import { camS } from './camera.js';
-import { g, input, snd, store } from './core.js';
+import { cfg, g, input, snd, store } from './core.js';
 import { GR, lapDone, snap } from './ghosts.js';
 import { car, def, fx, land, medalOf, path, pilot, targetMedal } from './load.js';
 
@@ -13,7 +13,7 @@ export function startRun(first) { g.intro = first; place(car, path.startI); sync
 export function respawn(standing) { const s = g.saved; if (!s) { startRun(false); return; } if (standing) place(car, s.i); else { car.reset([0, 0, 0], [0, 0, -1], [0, 1, 0]); Object.assign(car, structuredClone(s.state)); car.axes(); } syncPrev(); fx.breakMarks(); g.lost = 0; g.hint = null; camS.init = false; g.lastResp = g.time; snd.ui(1); }
 function saveState(i) { const { p, v, q, w, steer, drift, driftDir, driftT, slip, speed, surf, rpm, gear, s, u, load } = car; g.saved = { i, state: structuredClone({ p, v, q, w, steer, drift, driftDir, driftT, slip, speed, surf, rpm, gear, s, u, load, boost: 0, air: 0, offroad: 0, flipped: 0 }) }; }
 function passGate(k) {
-  const last = k >= path.cps.length; g.cpDone = k + 1; g.splits.push(g.time); const ref = g.rec?.s?.[k]; g.split = { t: g.time, d: ref != null ? g.time - ref : null, n: last ? 'Finish' : `Checkpoint ${k + 1} of ${path.cps.length}` }; g.splitT = 2.6;
+  const last = k >= path.cps.length; g.cpDone = k + 1; g.splits.push(g.time); const ref = g.rec?.s?.[k], f = cfg.ghost ? g.rival : null; g.split = { f: f?.s[k] != null ? { n: f.name, d: g.time - f.s[k] } : null, t: g.time, d: ref != null ? g.time - ref : null, n: last ? 'Finish' : `Checkpoint ${k + 1} of ${path.cps.length}` }; g.splitT = 2.6;
   if (!last) { saveState(path.cps[k]); snd.checkpoint(ref == null || g.time <= ref); input.tap('checkpoint'); return; }
   const t = g.time, m = medalOf(t), pb = g.best == null || t < g.best; g.result = { s: g.splits.slice(), old: g.rec?.s, t, m, pb, d: g.best != null ? t - g.best : null, v: g.maxV }; lapDone(t); if (pb) { g.rec = { t, s: g.splits, d: g.rec2 }; g.best = t; store.set('best2.' + def.id, g.rec); } g.target = targetMedal(); g.state = 'finish'; g.finT = 0; g.menuSel = 0; g.gs = null; snd.finish(3 - m); fx.confetti(path.S[path.finishI + 4], path.S[path.finishI].w / 2 + 1); input.tap('finish'); input.settle();
 }

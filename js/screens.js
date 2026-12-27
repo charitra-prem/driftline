@@ -1,5 +1,5 @@
 // The menus and the results, drawn on the 1920x1080 page. What a row does is decided in main.js; this file is only looks.
-import { fmt, PAL as P, MEDAL, menu, addHit } from './hud.js';
+import { fmt, gap, PAL as P, MEDAL, menu, addHit } from './hud.js';
 const ease = t => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
 
 export function logo(h, x, y, s) { // y = baseline
@@ -17,7 +17,7 @@ const medalRow = (h, def, best, x, y, gap, D = 34, s = 34) => { [3, 2, 1, 0].for
 export function title(h, d) {
   const k = ease(d.pt / .35); h.k = k; h.fade(0, 0, 1180, 1080, P.ink, .88, 0); h.fade(0, 780, 1920, 300, P.ink, 0, .75, true); h.ox = -50 * (1 - k);
   logo(h, 104, 262, 184); menu(h, d.items, d.sel, 110, 372, 640, { step: Math.min(88, 510 / d.items.length), s: 50 });
-  h.ox = 50 * (1 - k); const x = 1140, y = 690; h.rect(x, y, 670, 258, P.ink, .8, 20); h.text(d.def.name, x + 34, y + 70, 60, { f: 0 }); h.text(d.def.blurb, x + 34, y + 118, Math.min(34, 34 * 600 / h.width(d.def.blurb, 34)), { c: P.dim, sh: 0 }); medalRow(h, d.def, d.best, x + 34, y + 142, 156, 26, 32);
+  h.ox = 50 * (1 - k); const x = 1140, y = 690; if (d.next) { h.rect(x, y - 84, 670, 72, P.hot, .95, 16); h.text('Beat ' + d.next.name, x + 34, y - 34, 42, { f: 0, sh: 0 }); h.text(fmt(d.next.t), x + 636, y - 33, 44, { f: 0, al: 'r', mono: 1, sh: 0 }); } h.rect(x, y, 670, 258, P.ink, .8, 20); h.text(d.def.name, x + 34, y + 70, 60, { f: 0 }); h.text(d.def.blurb, x + 34, y + 118, Math.min(34, 34 * 600 / h.width(d.def.blurb, 34)), { c: P.dim, sh: 0 }); medalRow(h, d.def, d.best, x + 34, y + 142, 156, 26, 32);
   h.rect(x + 34, y + 186, 602, 2, P.white, .16); if (d.best != null) { h.text('Your best', x + 34, y + 232, 36, { c: P.dim, sh: 0 }); h.text(fmt(d.best), x + 636, y + 235, 46, { f: 0, al: 'r', mono: 1, c: P.yel }); } else h.text('No time set yet', x + 34, y + 232, 36, { c: P.dim, sh: 0 });
   hints(h, d.hints); h.ox = 0; h.k = 1;
 }
@@ -65,10 +65,34 @@ export function results(h, d) {
   h.text(Math.round(R.v * 3.6) + ' km/h top speed', x + w - 48, y + 258, 34, { al: 'r', c: P.dim, sh: 0 });
   // medals arrive one after the other
   [3, 2, 1, 0].forEach((m, i) => { const X = x + 48 + i * 166, got = R.m <= m, q = ease((t - 1.1 - i * .22) / .25), D = 84 * (got ? 1 + .35 * Math.sin(Math.PI * q) : 1), cx = X + 73, cy = y + 350; h.rect(cx - 42, cy - 42, 84, 84, P.white, .1, 42); if (got && q > 0) disc(h, m, cx - D / 2, cy - D / 2, D, q); h.text(MEDAL[m][0], cx, y + 436, 34, { al: 'c', a: got ? 1 : .6, sh: 0 }); h.text(fmt(d.def.medals[m]), cx, y + 472, 32, { al: 'c', mono: 1, c: P.dim, a: got ? 1 : .8, sh: 0 }); });
-  menu(h, d.items, d.sel, x + 44, y + 510, w - 98, { step: 78, s: 46 }); hints(h, d.hints, x + w - 48, y + 850); h.ox = 0;
+  menu(h, d.items, d.sel, x + 44, y + 510, w - 98, d.items.length > 4 ? { step: 65, s: 42 } : { step: 78, s: 46 }); hints(h, d.hints, x + w - 48, y + 850); h.ox = 0;
   // time at each checkpoint, next to the best run before this one
-  const S = R.s.slice(0, -1), n = Math.min(9, S.length); if (n) { const X = 90, W = R.old?.length ? 560 : 330, H = 104 + n * 62, Y = 984 - H; h.ox = -80 * (1 - k); h.rect(X, Y, W, H, P.ink, .84, 24); h.text('Checkpoints', X + 36, Y + 64, 46, { f: 0, sh: 0 }); S.slice(-n).forEach((v, j) => { const i = S.length - n + j, yy = Y + 122 + j * 62, o = R.old?.[i]; h.text(String(i + 1), X + 40, yy, 38, { c: P.dim, sh: 0 }); h.text(fmt(v), X + 110, yy, 42, { mono: 1, sh: 0 }); if (o != null) h.text(fmt(v - o, 1), X + W - 36, yy, 42, { al: 'r', mono: 1, c: v <= o ? P.good : P.bad, sh: 0 }); }); h.ox = 0; }
+  const S = R.s.slice(0, -1), n = Math.min(d.friends ? 5 : 9, S.length); if (d.friends) finishBoard(h, d.friends, 90, 96, 560, 80 * (1 - k)); if (n) { const X = 90, W = R.old?.length ? 560 : 330, H = 104 + n * 62, Y = 984 - H; h.ox = -80 * (1 - k); h.rect(X, Y, W, H, P.ink, .84, 24); h.text('Checkpoints', X + 36, Y + 64, 46, { f: 0, sh: 0 }); S.slice(-n).forEach((v, j) => { const i = S.length - n + j, yy = Y + 122 + j * 62, o = R.old?.[i]; h.text(String(i + 1), X + 40, yy, 38, { c: P.dim, sh: 0 }); h.text(fmt(v), X + 110, yy, 42, { mono: 1, sh: 0 }); if (o != null) h.text(fmt(v - o, 1), X + W - 36, yy, 42, { al: 'r', mono: 1, c: v <= o ? P.good : P.bad, sh: 0 }); }); h.ox = 0; }
   h.k = 1;
+}
+
+// a line of a board: place, name, time. The player's own line is marked
+const cut = (h, t, s, w) => { if (h.width(t, s) <= w) return t; let u = [...t]; while (u.length > 1 && h.width(u.join('') + '...', s) > w) u.pop(); return u.join('') + '...'; };
+function boardLine(h, r, x, y, w, H, { on = false, s = 42 } = {}) {
+  const b = y + H / 2 + s * .35; h.rect(x, y, w, H, on ? P.hot : P.white, on ? 1 : r.me ? .2 : .05, 10); h.text(r.n ? String(r.n) : '-', x + 44, b, s, { f: 0, al: 'c', c: on || r.n !== 1 ? P.white : P.yel, a: r.n ? 1 : .5, sh: 0 });
+  const t = r.t != null ? fmt(r.t) : 'No time yet', tw = h.width(t, s) + 24; h.text(cut(h, r.me ? r.name + ' (you)' : r.name, s, w - 92 - 28 - tw - (r.gap ? 190 : 0)), x + 92, b, s, { a: r.t != null ? 1 : .6, sh: 0 });
+  if (r.gap) h.text(r.gap, x + w - 28 - tw, b, s * .86, { al: 'r', c: on ? P.white : P.dim, sh: 0 }); h.text(t, x + w - 28, b, s, { al: 'r', mono: r.t != null ? 1 : 0, a: r.t != null ? 1 : .6, sh: 0 });
+}
+function finishBoard(h, d, x, y, w, slide) { // the lines around the player
+  h.ox = -slide; h.rect(x, y, w, 146 + Math.min(5, d.lines.length) * 58, P.ink, .88, 24); h.text(cut(h, d.group, 46, w - 72), x + 36, y + 64, 46, { f: 0, sh: 0 }); h.text(d.say, x + 36, y + 106, 34, { c: d.at ? P.dim : P.good, sh: 0 });
+  const first = Math.max(0, Math.min(d.lines.length - 5, d.at - 2)); d.lines.slice(first, first + 5).forEach((r, i) => boardLine(h, r, x + 20, y + 126 + i * 58, w - 40, 52, { s: 38 })); h.ox = 0;
+}
+
+// friends: the board of one track, and what is new
+export function friends(h, d) {
+  const k = ease(d.pt / .3), y0 = 190 + 24 * (1 - k); h.k = k; h.fade(0, 0, 1920, 1080, P.ink, .86, .86); h.text('Friends', 86, 128, 92, { f: 0 }); if (d.group) h.text(d.group, 1834, 120, 46, { al: 'r', c: P.dim, sh: 0 });
+  if (!d.ready) { const L = d.named ? ['Make a group, or open the link a friend sent you.', 'That happens on the start page.'] : ['Race the ghosts of your friends, whenever you like.', 'First choose a name on the start page. You can type there.']; L.forEach((t, i) => h.text(t, 960, 480 + i * 64, 50, { al: 'c', c: i ? P.dim : P.white, sh: 0 })); hints(h, d.hints, 1834, 1008); h.k = 1; return; }
+  const W = 1130, wide = d.news.length ? W : 1748; // the track, with arrows
+  h.rect(86, y0, wide, 116, P.ink, .9, 18); h.picture(d.id, 94, y0 + 8, 178, 100, { r: 12 }); h.text(d.track, 300, y0 + 76, 60, { f: 0, sh: 0 }); h.text(`${d.n + 1} of ${d.of}`, 86 + wide - 190, y0 + 72, 38, { al: 'r', c: P.dim, sh: 0 }); for (const [t, x, key] of [['<', 86 + wide - 130, 'left'], ['>', 86 + wide - 60, 'right']]) { h.rect(x - 28, y0 + 28, 56, 60, P.white, .12, 10); h.text(t, x, y0 + 74, 48, { f: 0, al: 'c', sh: 0 }); addHit(x - 34, y0 + 14, 68, 88, { k: key }); }
+  const top = d.lines[0]?.ms, rows = 9, first = Math.max(0, Math.min(d.lines.length - rows, d.sel - 4)); d.lines.slice(first, first + rows).forEach((r, j) => { const i = first + j, y = y0 + 134 + j * 72; addHit(86, y, wide, 64, { i }); boardLine(h, { ...r, n: r.ms != null ? i + 1 : 0, t: r.ms != null ? r.ms / 1000 : null, gap: i && r.ms != null ? fmt((r.ms - top) / 1000, 1) : '' }, 86, y, wide, 64, { on: i === d.sel }); });
+  if (!d.lines.length) h.text(d.loading ? 'Loading the times' : d.error || 'Nobody is here yet', 86, y0 + 190, 42, { c: P.dim, sh: 0 }); else if (d.lines.length === 1) h.text('Only you so far. Copy the invite link on the start page and send it to a friend.', 86, y0 + 260, 40, { c: P.dim, sh: 0 }); else if (d.error) h.text(cut(h, d.error, 34, 1100), 86, 1012, 34, { c: P.dim, sh: 0 });
+  if (d.news.length) { const x = 86 + W + 28, w = 1748 - W - 28; h.text('Since you were here', x, y0 + 40, 46, { f: 0, sh: 0 }); d.news.slice(0, 6).forEach((n, i) => { const y = y0 + 66 + i * 112; h.rect(x, y, w, 100, P.white, .07, 14); h.text(cut(h, n.name, 40, w - 170), x + 24, y + 45, 40, { sh: 0 }); h.text(gap(n.by / 1000), x + w - 24, y + 45, 38, { al: 'r', c: P.bad, sh: 0 }); h.text('beat you on ' + n.on, x + 24, y + 82, 32, { c: P.dim, sh: 0 }); }); }
+  hints(h, d.hints, 1834, 1008); h.k = 1;
 }
 
 export function loading(h, d) {

@@ -11,6 +11,7 @@ import { CAMS } from './camera.js';
 import { ghostV, makeCarViews } from './carview.js';
 import { $, H, W, allTracks, canvas, cfg, clamp, g, input, lerp, post, save, snd, store, tv } from './core.js';
 import { photo } from './frame.js';
+import * as friends from './friends.js';
 import { pacing, startPace } from './ghosts.js';
 import { car, changeWeather, def, fx, load, path } from './load.js';
 import { place, startRun, syncPrev } from './race.js';
@@ -21,6 +22,7 @@ const pct = v => v + '%'; const adj = (k, d, a, b, s = 1) => { cfg[k] = clamp(Ma
 const inVR = () => !!tv.session;
 const go = (page, sel = 0) => { g.page = page; g.menuSel = sel; g.pt = 0; g.sure = null; }, back = () => go(g.pausedPage || 'main');
 const openTracks = () => { cards = null; go('tracks', Math.max(0, allTracks().indexOf(cfg.track))); g.top = Math.max(0, Math.floor(g.menuSel / screens.COLS) - 1); };
+const openFriends = () => go('friends', friends.open());
 const TABS = {
   Driving: () => [
     { label: 'Camera', value: CAMS[cfg.cam].n, adj: d => { cfg.cam = (cfg.cam + d + CAMS.length) % CAMS.length; save(); } },
@@ -38,11 +40,11 @@ const tabs = () => Object.keys(TABS).filter(t => t !== 'Screen' || inVR());
 const skies = () => ['track', ...(THEMES[def.theme].weathers || []), 'surprise'], skyName = () => { const w = WEATHER[g.weather].name; return cfg.weather === 'surprise' ? 'Surprise me' : skies().includes(cfg.weather) && cfg.weather !== 'track' ? w : `Auto: ${w}`; };
 const weatherRow = () => THEMES[def?.theme]?.weathers && g.weather ? [{ label: 'Weather', value: skyName(), adj: d => { const L = skies(), i = Math.max(0, L.indexOf(cfg.weather)); changeWeather(L[(i + d + L.length) % L.length]); } }] : [];
 const PAGES = {
-  main: () => [{ label: 'Race', go: () => startRun(true) }, { label: 'Tracks', go: openTracks }, ...weatherRow(), { label: 'Settings', go: () => go('settings') }, { label: 'How to drive', go: () => go('controls') }, { label: inVR() ? 'Leave the headset view' : 'Start page', go: () => startPage() }],
+  main: () => [{ label: 'Race', go: () => startRun(true) }, { label: 'Tracks', go: openTracks }, ...(friends.online ? [{ label: 'Friends', value: friends.teaser(), go: openFriends }] : []), ...weatherRow(), { label: 'Settings', go: () => go('settings') }, { label: 'How to drive', go: () => go('controls') }, { label: inVR() ? 'Leave the headset view' : 'Start page', go: () => startPage() }],
   settings: () => [{ adj: d => { g.tab = (g.tab + d + tabs().length) % tabs().length; }, go: () => { g.menuSel = 1; } }, ...TABS[tabs()[Math.min(g.tab, tabs().length - 1)]](), { label: 'Back', go: back }],
   controls: () => [{ label: 'Back', go: back }],
   pause: () => [{ label: 'Resume', go: resume }, { label: 'Restart', go: () => { g.pausedPage = null; startRun(false); } }, { label: 'Settings', go: () => go('settings') }, { label: 'How to drive', go: () => go('controls') }, { label: 'Quit to menu', go: toTitle }],
-  finish: () => [{ label: 'Race again', go: () => startRun(false) }, { label: 'Next track', value: info(nextTrack())?.name, go: () => race(nextTrack()) }, { label: 'All tracks', go: () => { toTitle(); openTracks(); } }, { label: 'Main menu', go: toTitle }],
+  finish: () => [{ label: 'Race again', go: () => startRun(false) }, { label: 'Next track', value: info(nextTrack())?.name, go: () => race(nextTrack()) }, { label: 'All tracks', go: () => { toTitle(); openTracks(); } }, ...(friends.online && !friends.named() ? [{ label: 'Race your friends', go: () => startPage('friends') }] : []), { label: 'Main menu', go: toTitle }],
 };
 export function pause() { if (g.state !== 'race' && g.state !== 'count') return; g.resumeTo = g.state; g.state = 'pause'; g.pausedPage = 'pause'; go('pause'); input.settle(); }
 function resume() { g.state = g.resumeTo; g.pausedPage = null; input.flush(); }
@@ -67,7 +69,7 @@ function trackMenu() {
   else if (input.take('back') | input.take('menu')) { uiTick(0); back(); }
 }
 export function menus() {
-  if (g.state === 'title' && g.page === 'tracks') trackMenu(); else {
+  if (g.state === 'title' && g.page === 'tracks') trackMenu(); else if (g.state === 'title' && g.page === 'friends') friends.control({ tick: uiTick, race, back, page: () => startPage('friends') }); else {
     const L = PAGES[g.state === 'finish' ? 'finish' : g.page](), n = L.length, move = d => { do g.menuSel = (g.menuSel + d + n) % n; while (L[g.menuSel].info); uiTick(0); }; g.menuSel = clamp(g.menuSel, 0, n - 1); if (input.take('up')) move(-1); if (input.take('down')) move(1);
     const it = L[g.menuSel], ok = input.take('ok') | input.take('trig'), lf = input.take('left'), rt = input.take('right');
     if (it.adj && (lf || rt || (ok && !it.go))) { it.adj(lf ? -1 : 1); uiTick(1); } else if (ok && it.go) { uiTick(1); it.go(); }
@@ -89,12 +91,13 @@ export function drawUi() {
   const vr = inVR(), OK = input.names.ok, NO = input.names.back, both = [[OK, 'Select', 'ok'], [NO, 'Back', 'menu']], base = { def, best: g.best, sel: g.menuSel, pt: g.pt };
   if (g.state === 'count' && g.intro) screens.starting(h, { def, a: clamp(g.count * 2, 0, 1) });
   if (g.state === 'race' || g.state === 'count' || (g.state === 'pause' && g.page === 'pause')) raceHud(h, g, input.mode === 'touch' && !vr);
-  if (g.state === 'finish') screens.results(h, { ...base, result: g.result, t: g.finT, items: PAGES.finish(), hints: [both[0]] });
+  if (g.state === 'finish') screens.results(h, { ...base, result: g.result, friends: friends.finish(def.id, g.result.t), t: g.finT, items: PAGES.finish(), hints: [both[0]] });
   else if (g.state === 'title' || g.state === 'pause') {
-    if (g.page === 'main') screens.title(h, { ...base, items: PAGES.main(), hints: [both[0]] });
+    if (g.page === 'main') screens.title(h, { ...base, next: friends.target(def.id), items: PAGES.main(), hints: [both[0]] });
     if (g.page === 'pause') screens.paused(h, { ...base, time: g.time, items: PAGES.pause() });
     if (g.page === 'settings') screens.settings(h, { ...base, items: PAGES.settings(), tabs: tabs(), tab: Math.min(g.tab, tabs().length - 1), hints: both });
     if (g.page === 'controls') screens.controls(h, { ...base, vr, keys: input.mode === 'touch' ? TOUCH_KEYS : input.mode === 'pad' ? padKeys() : KEYS, hints: [both[1]] });
+    if (g.page === 'friends') { const v = friends.view(ours); screens.friends(h, { ...base, ...v, hints: v.ready ? [...(input.mode === 'touch' && !vr ? [] : [[vr || input.mode === 'pad' ? 'Stick' : '< >', 'Track']]), [OK, v.lines[g.menuSel]?.run && !v.lines[g.menuSel].me ? 'Race this ghost' : 'Race', 'ok'], both[1]] : [[OK, 'Open the start page', 'ok'], both[1]] }); }
     if (g.page === 'tracks') { const L = [...cardList(), { add: 1, name: 'Add a Trackmania map', blurb: 'Opens the start page' }], c = L[Math.min(g.menuSel, L.length - 1)]; screens.tracks(h, { ...base, cards: L, top: g.top || 0, addText: vr ? 'Leaves the headset view, so you can pick a map file on the start page' : 'Pick a map file on the start page', hints: [[OK, c.add ? 'Open' : 'Race', 'ok'], ...(c.mine ? [[input.names.cam, g.sure === c.id ? 'Press again to remove' : 'Remove', 'cam']] : []), [NO, 'Back', 'menu']] }); }
   }
   if (vr && (tv.held || (g.state === 'title' && g.page === 'main') || (g.state === 'pause' && g.page === 'pause'))) {

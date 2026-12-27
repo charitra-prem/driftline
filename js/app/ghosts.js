@@ -30,7 +30,7 @@ export function showGhost(t) { const G = cfg.ghost === 0 ? null : cfg.ghost === 
 let rivalV = null, tag = null, pick = null, want = '', stale = true; net.onChange(() => { stale = true; });
 export function race(track, line) { pick = line ? { track, line } : null; stale = true; } // line: a row of net.times(track). Without one: the next friend up again
 function choose() { // who to race, looked up while the countdown runs so that a ghost never changes during a lap
-  const track = g.def.id, r = pick?.track === track ? pick.line : net.nextUp(track), key = track + ' ' + (r?.run || ''); stale = false; if (key === want) return; want = key; g.rival = null; if (r) net.lapOf(r).then(l => { if (want === key) { g.rival = l; if (!l) want = ''; } });
+  const track = g.def.id, r = pick?.track === track ? net.times(track).find(r => r.player === pick.line.player) || pick.line : net.nextUp(track), key = track + ' ' + (r?.run || ''); stale = false; if (key === want) return; want = key; g.rival = null; if (r) net.lapOf(r).then(l => { if (want === key) { g.rival = l; if (!l) { want = ''; pick = null; } } });
 }
 const rival = () => net.online && want.startsWith(g.def.id + ' ') ? g.rival : null;
 function showRival(t) {
