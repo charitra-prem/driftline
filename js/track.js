@@ -137,7 +137,7 @@ function linePath(l) {
   for (let i = 0; i < N; i++) { const a = S[clampI(i - 3)], b = S[clampI(i + 3)]; let d = b.h - a.h; d = Math.atan2(Math.sin(d), Math.cos(d)); S[i].k = S[i].loop ? 0 : d / (Math.max(1, b.s - a.s)); }
   rails(S);
   const pads = (l.pads || []).map(([i, k, to, time]) => ({ s: i * DS, i, u: 0, k, to, time, len: 14, half: Math.min(6, S[i].w / 2 - 2) }));
-  return { S, N, DS, length: (N - 1) * DS, startI: l.start, finishI: l.finish, cps: l.cps, pads, loopRange: null, lip: false, lat: LAT, flat: true };
+  return { S, N, DS, length: (N - 1) * DS, startI: l.start, finishI: l.finish, cps: l.cps, pads, loopRange: null, lip: false, lat: LAT, flat: true, v: l.v };
 }
 
 // Tall lips: beyond its flat part the road can curl up into a wall you ride, like a quarter pipe. `lipL` and `lipR` are the height

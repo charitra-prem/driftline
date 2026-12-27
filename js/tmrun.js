@@ -114,7 +114,7 @@ export function fromRun(map, run) {
   const holes = []; for (let i = 0; i < M; i++) if (L[i].gap && !L[i - 1]?.gap) { let k = i; while (L[k]?.gap) k++; holes.push([i, k]); }
   const top = Object.entries(tally).sort((a, b) => b[1] - a[1])[0][0], cm = x => Math.round(x * 100), name = (map.name || 'My map').replace(/\$([0-9a-fA-F]{3}|[a-zA-Z<>])/g, '').replace(/\$\$/g, '$').replace(/[^\x20-\x7e]/g, '').trim().slice(0, 26) || 'My map';
   const def = { id: 'tm-' + (map.uid || name).replace(/[^\w-]/g, '').slice(0, 40), name, theme: THEME[top] || 'coast', seed: 5, blurb: 'From your Trackmania map', medals: [], points: [], pads: [],
-    line: { p: L.flatMap((o, i) => [cm(o.x - cx), cm(o.y - low + 9), cm(o.z - cz)]), u: L.flatMap(o => o.u.map(x => Math.round(x * 1000))), w: L.map((_, i) => Math.round(ws[i] * 10)), on, gaps: holes, cps, start: first, finish: stop, pads } };
+    line: { p: L.flatMap((o, i) => [cm(o.x - cx), cm(o.y - low + 9), cm(o.z - cz)]), u: L.flatMap(o => o.u.map(x => Math.round(x * 1000))), w: L.map((_, i) => Math.round(ws[i] * 10)), v: L.map(o => Math.round(o.v)), on, gaps: holes, cps, start: first, finish: stop, pads } };
   return { def, checkpoints: cps.length, author: run.cps.at(-1) || run.t.at(-1), gaps: holes.length, pads: pads.length, speeds: L.map(o => o.v) };
 }
 const o3 = o => o.gap;
