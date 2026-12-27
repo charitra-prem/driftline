@@ -122,24 +122,41 @@ void main(){vec3 gn=normalize(vN),n=gn;float dist=length(vW-cameraPosition);vec2
  float sn=uSnow*smoothstep(.50,.78,gn.y+(mac.g-.45)*.7)*mix(1.,.45,verge)*smoothstep(.2,1.4,vW.y);if(sn>0.){vec3 w=mix(col(p*.23,6.),col(p.yx*.041,6.),.35+.4*far)*1.32*vec3(.94,1.,1.08);w*=.86+.28*mac.g;w=mix(w,vec3(.10,.14,.13),wood*uCfg.z*.7);c=mix(c,w,sn);gl=mix(gl,.20,sn);q=mix(q,(texture(uSurfN,vec3(p*.23,6.)).rg-.5)*(1.-far)*1.1,sn);}
  n=normalize(n+vec3(q.x,0.,-q.y));vec3 o=lit0(c,n,vW,gl,f0,ao,shadowS(vW,gn)*shadowC(vW));gl_FragColor=vec4(enc(haze(o,vW)),0.);}` }); };
 
-const TREE_VS = /* glsl */`attribute float aAo;varying vec2 vU;varying vec3 vW,vN,vC;varying float vA;uniform float uTime;
-void main(){vec4 p=instanceMatrix*vec4(position,1.);vec3 o=instanceMatrix[3].xyz;float k=smoothstep(1.,9.,position.y);p.x+=k*(.05*sin(uTime*1.1+o.x)+.025*sin(uTime*3.1+position.x*1.7+position.z));p.z+=k*.035*sin(uTime*1.3+o.z);
- vW=p.xyz;vN=normalize(mat3(instanceMatrix)*normal);vU=uv;vA=aAo;
- #ifdef USE_INSTANCING_COLOR
- vC=instanceColor;
- #else
- vC=vec3(1.);
- #endif
- gl_Position=projectionMatrix*viewMatrix*p;}`;
-export function leafMat(t) {
-  const m = mat({ uniforms: { uCards: { value: t.cards } }, side: THREE.DoubleSide, vs: TREE_VS, fs: /* glsl */`uniform sampler2D uCards;varying vec2 vU;varying vec3 vW,vN,vC;varying float vA;
-  void main(){vec4 t=texture2D(uCards,vU,-.6);vec2 dx=dFdx(vU)*2048.,dy=dFdy(vU)*2048.;float lod=max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy))));float a=t.a*(1.+lod*.20);a=sat((a-.42)/max(fwidth(a),.08)+.5);if(a<.04)discard;
-   vec3 c=t.rgb*t.rgb;float leaf=smoothstep(-.02,.03,c.g-c.r*.93);c=mix(c,c*vC*vec3(.60,.82,.80),leaf);vec3 n=normalize(vN),v=normalize(vW-cameraPosition);float sh=shadowS(vW,n);
-   vec3 o=lit(c,n,vW,.12,.03,vA,sh*mix(.55,1.,vA));o+=c*vec3(.95,1.1,.35)*uSunCol*(.10+.55*pow(sat(dot(v,uSun)),3.))*sh*vA*leaf;gl_FragColor=vec4(enc(haze(o,vW)),a);}` });
-  // the picture's alpha says how much of the pixel a leaf covers; what is written is 0, because alpha in the scene means glow
-  Object.assign(m, { alphaToCoverage: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor }); return m;
-}
+// Trees. aTint is colour, and how much of the tree is shown: near and far version swap by fading through each other.
+const TINT = `
+#ifdef TINT
+attribute vec4 aTint;
+#define SETTINT vC=aTint.rgb;vF=aTint.a;
+#elif defined(USE_INSTANCING_COLOR)
+#define SETTINT vC=instanceColor;vF=1.;
+#else
+#define SETTINT vC=vec3(1.);vF=1.;
+#endif
+varying vec3 vC;varying float vF;uniform float uTime,uWind;`;
+const TREE_VS = /* glsl */`attribute float aAo;varying vec2 vU;varying vec3 vW,vN;varying float vA;${TINT}
+void main(){vec4 p=instanceMatrix*vec4(position,1.);vec3 o=instanceMatrix[3].xyz;float k=smoothstep(1.,9.,position.y)*uWind,gust=.7+.5*sin(uTime*.37+o.x*.02+o.z*.013);p.x+=k*gust*(.05*sin(uTime*1.1+o.x)+.02*(uWind-1.)+.025*sin(uTime*3.1+position.x*1.7+position.z));p.z+=k*gust*.035*sin(uTime*1.3+o.z);
+ vW=p.xyz;vN=normalize(mat3(instanceMatrix)*normal);vU=uv;vA=aAo;SETTINT gl_Position=projectionMatrix*viewMatrix*p;}`;
+// a fine fixed pattern decides which pixels go first while a tree fades
+const FADE = 'float thin(){if(vF>=.999)return 1.;float h=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));return vF>0.?step(h,vF):step(1.+vF,h);}';
+// what every leaf shows: the picture's own colour, tinted where it is green, with the sun shining through it from behind; snow settles on the upper leaves
+const LEAF = `vec3 foliage(vec3 t,vec3 n,float ao,float lf){vec3 c=t*t;float leaf=smoothstep(-.02,.03,c.g-c.r*.93)*lf;c=mix(c,c*vC,leaf);vec3 v=normalize(vW-cameraPosition);float sh=shadowS(vW,n);
+   vec3 o=lit(c,n,vW,.12,.03,ao,sh*mix(.55,1.,ao));o+=c*vec3(.95,1.1,.35)*uSunCol*(.10+.55*pow(sat(dot(v,uSun)),3.))*sh*ao*leaf*(1.-.8*snowOn(n,vW));return o;}`;
+// the picture's alpha says how much of the pixel a leaf covers; what is written is 0, because alpha in the scene means glow
+const cutout = m => Object.assign(m, { alphaToCoverage: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor });
+export const leafMat = (t, defines = {}) => cutout(mat({ defines, uniforms: { uCards: { value: t.cards } }, side: THREE.DoubleSide, vs: TREE_VS, fs: /* glsl */`uniform sampler2D uCards;varying vec2 vU;varying vec3 vW,vN,vC;varying float vA,vF;${FADE}${LEAF}
+  void main(){vec4 t=texture2D(uCards,vU,-.6);vec2 dx=dFdx(vU)*2048.,dy=dFdy(vU)*2048.;float lod=max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy))));float a=t.a*(1.+lod*.20);a=sat((a-.42)/max(fwidth(a),.08)+.5)*thin();if(a<.04)discard;
+   gl_FragColor=vec4(enc(haze(foliage(t.rgb,normalize(vN),vA,1.),vW)),a);}` }));
+// The whole tree as one picture that turns to the camera. It holds eight sides, and which way each spot faces, so sun and weather work on it as on a real one.
+export const farMat = (t, defines = {}) => cutout(mat({ defines, uniforms: { uCards: { value: t.cards }, uSides: { value: t.sides }, uStrip: { value: t.strip } }, side: THREE.DoubleSide, vs: /* glsl */`
+  varying vec2 vU,vS;varying vec3 vW,vR,vT;varying float vM;uniform float uSides;${TINT}
+  void main(){vec3 o=instanceMatrix[3].xyz,d=cameraPosition-o;d.y=0.;vT=normalize(d);vR=vec3(vT.z,0.,-vT.x);float s=length(instanceMatrix[0].xyz),h=length(instanceMatrix[1].xyz),yaw=atan(instanceMatrix[2].x,instanceMatrix[2].z),a=(atan(vT.x,vT.z)-yaw)/6.2831853*uSides;a=mod(a,uSides);vS=vec2(floor(a),mod(floor(a)+1.,uSides));vM=smoothstep(.3,.7,fract(a));
+   vW=o+vR*position.x*s+vec3(0.,position.y*h,0.);vW+=vR*smoothstep(1.,9.,position.y)*uWind*.05*sin(uTime*1.1+o.x);vU=uv;SETTINT gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`, fs: /* glsl */`
+  uniform sampler2D uCards;uniform float uSides,uStrip;varying vec2 vU,vS;varying vec3 vW,vR,vT,vC;varying float vM,vF;${FADE}${LEAF}
+  void main(){vec2 u=clamp(vU,.004,.996),k=vec2(1./uSides,uStrip),dx=dFdx(vU)*k*.75,dy=dFdy(vU)*k*.75;vec2 p=(vec2(vS.x,1.)+u)*k,q=(vec2(vS.y,1.)+u)*k;vec4 A=textureGrad(uCards,p,dx,dy),B=textureGrad(uCards,q,dx,dy);float m=sat(vM*B.a/max(mix(A.a,B.a,vM),.02));
+   float al=mix(A.a,B.a,vM);vec2 g=dx*2048.;float lod=max(0.,log2(length(g)+1e-5));float a=sat((al*(1.+.22*lod)-.38)/max(fwidth(al),.10)+.5)*thin();if(a<.04)discard;
+   vec3 w=mix(textureGrad(uCards,p-vec2(0.,k.y),dx,dy).rgb,textureGrad(uCards,q-vec2(0.,k.y),dx,dy).rgb,m);vec2 e=w.rg*2.-1.;vec3 n=normalize(vR*e.x+vec3(0.,1.,0.)*e.y+vT*sqrt(max(.04,1.-dot(e,e))));
+   gl_FragColor=vec4(enc(haze(foliage(mix(A.rgb,B.rgb,m),n,w.b,1.),vW)),a);}` }));
 export const leafShadow = t => new THREE.ShaderMaterial({ uniforms: { uCards: { value: t.cards } }, side: THREE.DoubleSide, colorWrite: false, vertexShader: 'varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);}', fragmentShader: 'uniform sampler2D uCards;varying vec2 vU;void main(){if(texture2D(uCards,vU).a<.4)discard;gl_FragColor=vec4(1.);}' });
-export const barkMat = t => mat({ uniforms: { uBark: { value: t.bark } }, vs: TREE_VS, fs: 'uniform sampler2D uBark;varying vec2 vU;varying vec3 vW,vN,vC;varying float vA;void main(){vec3 c=texture2D(uBark,vU).rgb;c*=c*1.15;vec3 n=normalize(vN);gl_FragColor=vec4(enc(haze(lit(c,n,vW,.12,.03,vA,shadowS(vW,n)),vW)),0.);}' });
+export const barkMat = (t, defines = {}) => mat({ defines, uniforms: { uBark: { value: t.bark } }, vs: TREE_VS, fs: `uniform sampler2D uBark;varying vec2 vU;varying vec3 vW,vN,vC;varying float vA,vF;${FADE}void main(){if(thin()<.5)discard;vec3 c=texture2D(uBark,vU).rgb;c*=c*1.15;vec3 n=normalize(vN);gl_FragColor=vec4(enc(haze(lit(c,n,vW,.12,.03,vA,shadowS(vW,n)),vW)),0.);}` });
 
 export { NOISE };

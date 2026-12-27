@@ -3,8 +3,11 @@ import { Geo, THREE, cv, lin, mat, solidFS, solidVS } from '../gfx.js';
 import { SURF } from '../track.js';
 import { mix } from './util.js';
 
-export function structures(path, road, land, th, group) {
+export function structures(path, road, land, th, group, place) {
   const { S, N } = path, { pos, nor, C } = road, LAT = C - 1, wht = lin(th.structure), acc = lin(th.accent), red = lin(th.accent2), dark = lin('#2a2f3a'), steel = lin('#7d8794'), conc = lin('#b9bcc0');
+  // gates stand where the track says, so they claim their feet first; each stands outside a tall wall and above it
+  const gateSize = i => { const o = S[i], tall = Math.max(0, ...[-1, 1].map(q => { const l = o.lip?.[q]; return l ? l.R * (1 - Math.cos(l.len / l.R)) : 0; })), side = Math.max(0, ...[-1, 1].map(q => { const l = o.lip?.[q]; return l ? l.R * Math.sin(Math.min(1.57, l.len / l.R)) : 0; })), hw = o.w / 2 + 1.5 + side, H = 8.6 + tall; return { o, hw, H }; };
+  for (const i of [path.startI + 5, ...path.cps, path.finishI]) { const { o, hw, H } = gateSize(i); for (const sd of [-1, 1]) { const u = sd * (hw + .5), y = o.y + o.r[1] * u; place.take('gate', o.x + o.r[0] * u, o.z + o.r[2] * u, 1.2, y - 2, y + H); } }
   const wood = lin('#a5703f'), wood2 = lin('#7b4e2a'), ice = lin('#bfe6f7'), snow = lin('#f4f9ff'), dirtA = lin('#d8d3c8'), nd = lin('#1a1d2b');
   const sm = mat({ vs: solidVS, fs: solidFS, vertexColors: true, defines: { CARSH: 1 } }); const CH = 120, PL = [0.3, 0.04, 0];
   const E = (i, side, out, up) => { const o = S[i], k = (i * C + (side < 0 ? 0 : LAT)) * 3; if (o.lip?.[side]) { const m = k - side * 3, t = [0, 1, 2].map(a => pos[k + a] - pos[m + a]), l = Math.hypot(...t); return [0, 1, 2].map(a => pos[k + a] + t[a] / l * out + nor[k + a] * up); } return [0, 1, 2].map(a => pos[k + a] + o.r[a] * side * out + o.u[a] * up); };
@@ -36,7 +39,7 @@ export function structures(path, road, land, th, group) {
         if (i % 4 === 0) for (const sd of [-1, 1]) { const l = o.lip?.[sd]; if (!l || l.len < 2) continue; const c0 = sd < 0 ? 0 : LAT, rib = []; for (let c = 0; c <= 14; c += 2) rib.push(bk(i, c0 - sd * c, th2 + 0.25)); g.tube(rib, 0.26, wood2, PL, 5);
           const top = bk(i, c0, th2 + 0.5), foot = [top[0] + o.r[0] * sd * 1.2, 0, top[2] + o.r[2] * sd * 1.2]; let b = land.h(foot[0], foot[2]) - 1, blocked = false;
           for (let q = 0; q < N; q += 2) { const v = S[q]; if (v.y > o.y - 3 || v.gap) continue; const d = Math.hypot(v.x - foot[0], v.z - foot[2]); if (d < v.w / 2 + 2) blocked = true; else if (v.lip && d < v.w / 2 + 22) { const e = v.lip[sd]; if (e) b = Math.max(b, v.y + e.R * (1 - Math.cos(e.len / e.R))); } }
-          if (!blocked && top[1] - b > 2) { foot[1] = b; g.tube([top, foot], 0.3, wood, PL, 6); const mid = bk(i, c0 - sd * 8, th2 + 0.4); if (mid[1] - b > 3) g.tube([mid, [foot[0], Math.max(b + 1, mid[1] - 9), foot[2]]], 0.18, wood2, PL, 5); g.tube([[mix(top[0], foot[0], 0.35), mix(top[1], b, 0.35), mix(top[2], foot[2], 0.35)], bk(i, c0 - sd * 6, th2 + 0.4)], 0.16, wood2, PL, 5); } }
+          if (!blocked && top[1] - b > 2 && place.free(foot[0], foot[2], .3, b, Math.min(top[1], o.y) - 2.5, { set: 'wall' })) { place.take('wall support', foot[0], foot[2], .35, b, top[1], { set: 'wall' }); foot[1] = b; g.tube([top, foot], 0.3, wood, PL, 6); const mid = bk(i, c0 - sd * 8, th2 + 0.4); if (mid[1] - b > 3) { const low = [foot[0], Math.max(b + 1, mid[1] - 9), foot[2]]; if (place.airLine(mid, low, .3)) g.tube([mid, low], 0.18, wood2, PL, 5); } g.tube([[mix(top[0], foot[0], 0.35), mix(top[1], b, 0.35), mix(top[2], foot[2], 0.35)], bk(i, c0 - sd * 6, th2 + 0.4)], 0.16, wood2, PL, 5); } }
         if (S[j].lip) continue;
       }
       // underside
@@ -53,16 +56,16 @@ export function structures(path, road, land, th, group) {
   for (let i = 6; i < N - 2; i += 12) {
     const o = S[i]; if (o.gap || o.loop) continue; const F = [o.f[0], 0, o.f[2]], R = [-F[2], 0, F[0]], tim = o.surf === SURF.wood || o.surf === SURF.dirt;
     const off = o.w * 0.28; for (const sd of tim ? [-1, 1] : [-1, 1]) {
-      const x = o.x + o.r[0] * off * sd, z = o.z + o.r[2] * off * sd, top = o.y + o.r[1] * off * sd - (tim ? 0.8 : 1.3), b = land.h(x, z) - 1; if (top - b < 2 || !clear(x, z, o.y)) continue;
-      if (tim) { sg.box([x, (top + b) / 2, z], 0.28, (top - b) / 2, 0.28, wood2, PL, R, F); if (sd > 0) for (let y = top - 1; y > b + 3; y -= 5) { const l = [o.x - o.r[0] * off, y - 3, o.z - o.r[2] * off], r = [x, y, z]; sg.tube([l, r], 0.14, wood, PL, 5); } }
+      const x = o.x + o.r[0] * off * sd, z = o.z + o.r[2] * off * sd, top = o.y + o.r[1] * off * sd - (tim ? 0.8 : 1.3), b = land.h(x, z) - 1; if (top - b < 2 || !clear(x, z, o.y) || !place.free(x, z, tim ? .3 : 1.25, b, top - 2.5)) continue; place.take('support', x, z, tim ? .3 : 1.25, b, top);
+      if (tim) { sg.box([x, (top + b) / 2, z], 0.28, (top - b) / 2, 0.28, wood2, PL, R, F); if (sd > 0) for (let y = top - 1; y > b + 3; y -= 5) { const l = [o.x - o.r[0] * off, y - 3, o.z - o.r[2] * off], r = [x, y, z]; if (place.airLine(l, r, .3)) sg.tube([l, r], 0.14, wood, PL, 5); } }
       else { sg.box([x, (top + b) / 2, z], 0.75, (top - b) / 2, 0.55, wht, PL, R, F, 1); sg.box([x, top - 0.7, z], 1.25, 0.35, 0.75, acc, PL, R, F); sg.box([x, Math.max(b + 1.2, 0.6), z], 1.15, 0.8, 0.95, conc, PL, R, F); }
     }
   }
   // loop frame
   if (path.loopRange) {
     const li = S.map((o, i) => i).filter(i => S[i].loop), top = li.reduce((a, b) => S[a].u[1] < S[b].u[1] ? a : b), o = S[top];
-    for (const i of li) if (i % 6 === 0) { const q = S[i], e = q.w / 2 + 0.6, A = [0, 1, 2].map(k => q.x * (k === 0) + q.y * (k === 1) + q.z * (k === 2) - q.r[k] * e - q.u[k] * 1.5), B = A.map((v, k) => v + q.r[k] * e * 2); sg.tube([A, B], 0.3, acc, [0.5, 0.05, 0], 6); }
-    for (const sd of [-1, 1]) for (const dx of [-1, 1]) { const zz = o.z + o.r[2] * sd * 23.5, xx = o.x, gy = land.h(xx + dx * 16, zz) - 1; sg.tube([[xx + dx * 16, gy, zz], [xx + dx * 6, o.y - 8, zz], [xx, o.y + 1.4, o.z + o.r[2] * sd * 9]], 0.7, wht, PL, 10); }
+    for (const i of li) if (i % 6 === 0) { const q = S[i], end = sd => { for (let e = q.w / 2 + 0.6; ; e -= .4) { const p = [q.x, q.y, q.z].map((v, k) => v + q.r[k] * e * sd - q.u[k] * 1.5); if (e < q.w / 4 || place.airLine(p, p, .5)) return p; } }, A = end(-1), B = end(1); sg.tube([A, B], 0.3, acc, [0.5, 0.05, 0], 6); }
+    for (const sd of [-1, 1]) for (const dx of [-1, 1]) { const zz = o.z + o.r[2] * sd * 23.5, xx = o.x, gy = land.h(xx + dx * 16, zz) - 1; place.take('loop frame', xx + dx * 16, zz, .8, gy, o.y, { set: 'loop' }); sg.tube([[xx + dx * 16, gy, zz], [xx + dx * 6, o.y - 8, zz], [xx, o.y + 1.4, o.z + o.r[2] * sd * 9]], 0.7, wht, PL, 10); }
   }
   // gates
   const labels = document.createElement('canvas'); labels.width = 1024; labels.height = 512; const x = labels.getContext('2d'); x.fillStyle = '#05070c'; x.fillRect(0, 0, 1024, 512); x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = 'italic 800 118px "Barlow Condensed", sans-serif';
@@ -71,7 +74,7 @@ export function structures(path, road, land, th, group) {
   const scr = mat({ uniforms: { uT: { value: lt } }, side: THREE.DoubleSide, vs: 'attribute vec2 aUv;varying vec2 vT;varying vec3 vW;void main(){vT=aUv;vW=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fs: 'varying vec2 vT;varying vec3 vW;uniform sampler2D uT;void main(){vec3 c=texture2D(uT,vT).rgb;c=pow(c,vec3(2.2))*1.5+vec3(.004);float g=max(c.r,max(c.g,c.b));gl_FragColor=vec4(enc(haze(c,vW)),sat(g*.35));}' });
   const sp = [], suv = [], six = []; const gg = new Geo();
   const gate = (i, row) => {
-    const o = S[i], tall = Math.max(0, ...[-1, 1].map(q => { const l = o.lip?.[q]; return l ? l.R * (1 - Math.cos(l.len / l.R)) : 0; })), side = Math.max(0, ...[-1, 1].map(q => { const l = o.lip?.[q]; return l ? l.R * Math.sin(Math.min(1.57, l.len / l.R)) : 0; })), hw = o.w / 2 + 1.5 + side, H = 8.6 + tall, // stands outside a tall wall and above it
+    const { o, hw, H } = gateSize(i),
       base = (u, h, d = 0) => [0, 1, 2].map(k => [o.x, o.y, o.z][k] + o.r[k] * u + o.u[k] * h + o.f[k] * d), col = row === 1 ? lin('#39cfff') : lin('#ffffff'), body = row === 1 ? lin('#e9eef2') : wht, R = o.r, F = o.f, Up = o.u;
     for (const sd of [-1, 1]) { gg.box(base(sd * (hw + 0.5), H / 2 - 1), 0.7, H / 2 + 1, 1.0, body, [0.55, 0.05, 0], R, F, 1, Up); gg.box(base(sd * (hw - 0.24), H / 2 - 0.2), 0.06, H / 2 - 0.6, 0.28, row === 1 ? lin('#22b8ff') : row === 2 ? red : acc, [0.3, 0.04, 1], R, F, 1, Up); }
     gg.box(base(0, H + 0.95), hw + 1.6, 1.25, 1.05, dark, [0.55, 0.05, 0], R, F, 1, Up); gg.box(base(0, H + 2.35), hw + 1.6, 0.16, 1.12, col, [0.3, 0.04, row === 1 ? 1 : 0.3], R, F, 1, Up); gg.box(base(0, H - 0.4), hw + 1.2, 0.1, 0.3, col, [0.3, 0.04, 0.9], R, F, 1, Up);
@@ -82,10 +85,11 @@ export function structures(path, road, land, th, group) {
   // corner boards: arrows on the outside of tight bends
   const bp = [], bu = [], bix = []; let last = -99;
   for (let i = 8; i < N - 8; i++) {
-    const o = S[i]; if (o.gap || o.loop || Math.abs(o.k) < 1 / 78 || i - last < 13 || o.lip?.[-Math.sign(o.k)]) continue; last = i; const sd = -Math.sign(o.k), d = o.w / 2 + 2.6, c = [o.x + o.r[0] * sd * d, o.y + o.r[1] * sd * d, o.z + o.r[2] * sd * d]; let f = [-(o.r[0] * sd * 0.75 + o.f[0] * 0.66), 0, -(o.r[2] * sd * 0.75 + o.f[2] * 0.66)]; const l = Math.hypot(f[0], f[2]); f = f.map(v => v / l); const r = [f[2], 0, -f[0]], W = 2.6, y0 = 0.9, y1 = 3.3; // face normal f
+    const o = S[i]; if (o.gap || o.loop || Math.abs(o.k) < 1 / 78 || i - last < 13 || o.lip?.[-Math.sign(o.k)]) continue; const sd = -Math.sign(o.k), d = o.w / 2 + 2.6, c = [o.x + o.r[0] * sd * d, o.y + o.r[1] * sd * d, o.z + o.r[2] * sd * d]; let f = [-(o.r[0] * sd * 0.75 + o.f[0] * 0.66), 0, -(o.r[2] * sd * 0.75 + o.f[2] * 0.66)]; const l = Math.hypot(f[0], f[2]); f = f.map(v => v / l); const r = [f[2], 0, -f[0]], W = 2.6, y0 = 0.9, y1 = 3.3; // face normal f
+    if (!place.tryBox(place.box('corner board', c[0], c[2], r[0], r[2], W + .2, .3, c[1] - 1, c[1] + y1 + .2))) continue; last = i; // the next sample is tried instead
     const P = (a, y, e = 0) => [c[0] + r[0] * a + f[0] * e, c[1] + y, c[2] + r[2] * a + f[2] * e]; const k = bp.length / 3; bp.push(...P(-W, y0, 0.14), ...P(W, y0, 0.14), ...P(W, y1, 0.14), ...P(-W, y1, 0.14)); const s = Math.sign(o.k); bu.push(0, 0, s, 1, 0, s, 1, 1, s, 0, 1, s); bix.push(k, k + 1, k + 2, k, k + 2, k + 3);
     gg.box(P(0, (y0 + y1) / 2), W + 0.18, (y1 - y0) / 2 + 0.18, 0.12, dark, PL, r, f); for (const a of [-1.7, 1.7]) gg.box(P(a, y0 - 1.4, -0.05), 0.12, 1.5, 0.12, steel, PL, r, f);
   }
   if (bix.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); g.setAttribute('aB', new THREE.Float32BufferAttribute(bu, 3)); g.setIndex(bix); const me = new THREE.Mesh(g, mat({ uniforms: { uA: { value: cv('#ffb400') } }, vs: 'attribute vec3 aB;varying vec3 vB,vW;void main(){vB=aB;vW=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fs: 'varying vec3 vB,vW;uniform vec3 uA;void main(){float x=vB.x*3.*vB.z,y=abs(vB.y-.5);float t=fract(x-uTime*1.4+y*1.1*vB.z*vB.z);float w=fwidth(x+y)*1.2;float a=smoothstep(0.,w,t)*smoothstep(.5+w,.5,t)*step(y,.43)*step(.03,vB.x)*step(vB.x,.97);vec3 c=mix(vec3(.012,.012,.02),uA*1.15,a);gl_FragColor=vec4(enc(haze(c,vW)),a*.45);}' })); me.renderOrder = 7; group.add(me); }
-  for (const g of [sg, gg]) if (g.count) { const me = new THREE.Mesh(g.build(), sm); me.renderOrder = 8; me.frustumCulled = false; group.add(me); }
+  for (const g of [sg, gg]) if (g.count) { const me = new THREE.Mesh(g.build(), sm); me.userData.solid = g === sg ? 'support' : 'gate or board'; me.renderOrder = 8; me.frustumCulled = false; group.add(me); }
 }

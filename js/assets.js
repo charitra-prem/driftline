@@ -16,16 +16,16 @@ export async function surfaces(size = 1024) {
   const [col, nor] = await Promise.all([stack(''), stack('-n')]); return { uSurf: { value: col }, uSurfN: { value: nor } };
 }
 
-// A tree made by tools/blender/tree.py: `near` is the trunk plus the leaf cards, `far` two crossed pictures of the whole tree.
+// A tree made by tools/blender/tree.py: the trunk (null for a bush) and the leaf cards for close by, and `far`, one picture that turns to the camera.
 export async function tree(name) {
-  const [d, cards, bark] = await Promise.all([fetch(url(`trees/${name}.json`)).then(q => q.json()), texture(`trees/${name}.webp`, { aniso: 2 }), texture(`trees/${name}-bark.webp`, { repeat: true })]);
+  const [d, cards] = await Promise.all([fetch(url(`trees/${name}.json`)).then(q => q.json()), texture(`trees/${name}.webp`, { aniso: 2 })]), bark = d.trunk.i.length ? await texture(`trees/${name}-bark.webp`, { repeat: true }) : null;
   const geo = (p, n, uv, i, ao) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('aAo', new THREE.Float32BufferAttribute(ao, 1)); g.setIndex(i); return g; };
-  const trunk = geo(d.trunk.p, d.trunk.n, d.trunk.uv, d.trunk.i, d.trunk.p.filter((_, i) => i % 3 === 1).map(y => y < d.crown[1] ? 1 - .45 * Math.min(1, y / d.crown[1]) ** 3 : .5));
-  // leaves are lit as if the crown were one soft ball, and get darker towards its middle and underside
-  const dir = q => { const v = q.map((a, k) => a - d.crown[k] + (k === 1 ? d.crownR * .35 : 0)), l = Math.hypot(...v) || 1; return v.map(a => a / l); };
-  const p = [], n = [], uv = [], ix = [], ao = []; for (const c of d.cards) { const k = p.length / 3; c.p.forEach((q, j) => { p.push(...q); n.push(...dir(q)); uv.push(c.uv[j === 1 || j === 2 ? 2 : 0], c.uv[j > 1 ? 3 : 1]); const o = Math.min(1, Math.hypot(...c.c.map((a, t) => a - d.crown[t])) / d.crownR); ao.push(Math.min(1, .42 + .42 * o + .22 * (c.c[1] - d.crown[1]) / d.crownR)); }); ix.push(k, k + 1, k + 2, k, k + 2, k + 3); }
-  const fp = [], fn = [], fu = [], fi = [], fa = [], h = d.farHalf; for (const [view, a] of [[0, 0], [2, Math.PI / 2]]) { const k = fp.length / 3, X = Math.cos(a), Z = Math.sin(a), t = d.far[view]; for (const [u, v] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { const y = v * h * 2 - (h - d.height / 2), q = [X * u * h, y, Z * u * h]; fp.push(...q); fn.push(...dir(q)); fu.push(u < 0 ? t[0] : t[2], t[1] + (t[3] - t[1]) * v); fa.push(.55 + .4 * v); } fi.push(k, k + 1, k + 2, k, k + 2, k + 3); }
-  return { name, height: d.height, radius: d.crownR, cards, bark, trunk, leaves: geo(p, n, uv, ix, ao), far: geo(fp, fn, fu, fi, fa) };
+  const trunk = bark && geo(d.trunk.p, d.trunk.n, d.trunk.uv, d.trunk.i, d.trunk.p.filter((_, i) => i % 3 === 1).map(y => y < d.crown[1] ? 1 - .45 * Math.min(1, y / d.crown[1]) ** 3 : .5));
+  // leaves are lit as if the crown were one soft egg, and get darker towards its middle and underside
+  const E = d.egg, off = q => q.map((a, k) => (a - d.crown[k]) / E[k]), dir = q => { const v = off(q).map((a, k) => a / E[k] + (k === 1 ? .3 / E[1] : 0)), l = Math.hypot(...v) || 1; return v.map(a => a / l); };
+  const p = [], n = [], uv = [], ix = [], ao = []; for (const c of d.cards) { const k = p.length / 3, w = off(c.c); c.p.forEach((q, j) => { p.push(...q); n.push(...dir(q)); uv.push(c.uv[j === 1 || j === 2 ? 2 : 0], c.uv[j > 1 ? 3 : 1]); ao.push(Math.min(1, .42 + .42 * Math.min(1, Math.hypot(...w)) + .22 * w[1])); }); ix.push(k, k + 1, k + 2, k, k + 2, k + 3); }
+  const h = d.farHalf, y0 = d.height / 2 - h, far = geo([-h, y0, 0, h, y0, 0, h, y0 + 2 * h, 0, -h, y0 + 2 * h, 0], [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], [0, 1, 2, 0, 2, 3], [1, 1, 1, 1]);
+  return { name, height: d.height, wide: 1.12 * Math.max(Math.abs(d.crown[0]) + E[0], Math.abs(d.crown[2]) + E[2]), low: Math.max(0, d.crown[1] - E[1]), sides: d.far[0], strip: d.far[1], cards, bark, trunk, leaves: geo(p, n, uv, ix, ao), far };
 }
 
 // The car from tools/blender/car.py: only its right half is stored, and mirrored here.

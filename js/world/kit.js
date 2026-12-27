@@ -1,0 +1,26 @@
+// Loads the scanned trees and rocks a place needs, before its world is built. Returns null for places still in the old look.
+import { texture, tree } from '../assets.js';
+import { mat, THREE } from '../gfx.js';
+import { barkMat, farMat, leafMat, leafShadow } from '../look.js';
+
+// What grows where: share of all trees, size range, colour range (multiplies the green), how thick the wood is. `under` are bushes between and beside the trees.
+const WOODS = {
+  green: { n: 2500, trees: { tall: [.22, .75, 1.05], ash: [.40, .8, 1.35], oak: [.38, .85, 1.45] }, under: { bush: [1100, .55, 1.15] }, tint: [[.62, .84, .60], [.98, 1.02, .70]] },
+  dry: { n: 420, trees: { quiver: [.55, .7, 1.25], oak: [.45, .55, .95] }, under: { bush: [1300, .5, 1.1] }, tint: [[.95, .86, .60], [1.25, 1.05, .70]] },
+  cold: { n: 1500, trees: { spruce: [.62, .75, 1.45], fir: [.38, .8, 1.2] }, under: {}, tint: [[.42, .66, .62], [.62, .84, .74]] },
+  fair: { n: 620, trees: { ash: [.55, .8, 1.3], oak: [.45, .8, 1.3] }, under: { bush: [500, .5, 1] }, tint: [[.80, .84, .55], [1.1, 1, .66]] },
+};
+const PLACES = { coast: 'green', redisland: 'dry', whiteshore: 'cold', snowday: 'cold', christmas: 'cold', mela: 'fair' };
+const kept = new Map(), T = { TINT: 1 }; let rocks;
+async function kind(name) { const t = await tree(name), lf = leafMat(t, T), shadow = leafShadow(t); return { ...t, near: [...(t.trunk ? [{ geo: t.trunk, mat: barkMat(t, T) }] : []), { geo: t.leaves, mat: lf, shadow }], farther: [{ geo: t.far, mat: farMat(t, T) }] }; }
+async function stones() {
+  const [list, pic] = await Promise.all([fetch(new URL('../../assets/rocks/rocks.json', import.meta.url)).then(q => q.json()), texture('rocks/rocks.webp', { aniso: 4 })]);
+  const m = mat({ uniforms: { uPic: { value: pic } }, vs: 'attribute vec4 aTint;varying vec3 vW,vN,vC;varying vec2 vU;varying float vF,vY;void main(){vec4 p=instanceMatrix*vec4(position,1.);vW=p.xyz;vN=mat3(instanceMatrix)*normal;vC=aTint.rgb;vF=aTint.a;vY=position.y;vU=uv;gl_Position=projectionMatrix*viewMatrix*p;}', fs: `uniform sampler2D uPic;varying vec3 vW,vN,vC;varying vec2 vU;varying float vF,vY;
+    void main(){float h=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));if(vF>0.?vF<h:h<1.+vF)discard;vec3 c=texture2D(uPic,vU).rgb;c*=c*vC;vec3 n=normalize(vN);gl_FragColor=vec4(enc(haze(lit(c,n,vW,.16,.03,.55+.45*smoothstep(.0,.5,vY),shadowS(vW,n)),vW)),0.);}` });
+  return list.map(lods => { const [near, farther] = lods.map(d => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(d.uv, 2)); g.setIndex(d.i); return [{ geo: g, mat: m }]; }); near[0].geo.computeBoundingBox(); const b = near[0].geo.boundingBox; return { near, farther, height: b.max.y, wide: Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z) }; });
+}
+export async function trackside(th, place) {
+  if (!th.look) return null; const w = WOODS[PLACES[place] || 'green'], names = [...Object.keys(w.trees), ...Object.keys(w.under)];
+  for (const [k, p] of kept) if (!names.includes(k)) { kept.delete(k); p.then(t => { t.cards.dispose(); t.bark?.dispose(); }); } // a headset has little memory: keep only this place's trees
+  for (const k of names) if (!kept.has(k)) kept.set(k, kind(k)); rocks ??= stones(); const out = {}; for (const k of names) out[k] = await kept.get(k); return { woods: w, trees: out, rocks: await rocks };
+}

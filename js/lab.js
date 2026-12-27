@@ -2,7 +2,7 @@
 import { sky, surfaces, tree } from './assets.js';
 import { cv, Geo, lin, mat, rng, ShadowMap, solidFS, solidVS, THREE, U } from './gfx.js';
 import { buildCar, loadCar } from './carmodel.js';
-import { barkMat, carF, landMat, leafMat, leafShadow, roadMat, skyDome, skyEnv } from './look.js';
+import { barkMat, carF, farMat, landMat, leafMat, leafShadow, roadMat, skyDome, skyEnv } from './look.js';
 import { Post } from './post.js';
 import { TV } from './xr.js';
 
@@ -70,7 +70,7 @@ export async function build(say = () => {}) {
   const z = rng(11), lists = [[], []], taken = []; let tries = 0; const far = [];
   while (lists[0].length + lists[1].length < 1500 && tries++ < 60000) { const R = 25 + 360 * Math.sqrt(z()), a = z() * 6.2832, x = Math.cos(a) * R, y = Math.sin(a) * R, q = near(x, y); if (q && q.d < 15.5) continue; if (fbm(x * .011 + 20, y * .011, 3) < -.04 + (q ? -.14 : 0) + z() * .16) continue; const s = .72 + z() * .62; if (taken.some(t => (t[0] - x) ** 2 + (t[1] - y) ** 2 < (2.9 * (s + t[2])) ** 2)) continue; const h = land(x, y), sl = Math.abs(land(x + 2, y) - h) + Math.abs(land(x, y + 2) - h); if (sl > 2.6) continue; taken.push([x, y, s]); const k = fbm(x * .006, y * .006 + 40, 2) + z() * .5 > .12 ? 0 : 1, t = z(), b = .85 + z() * .4; lists[k].push(inst(x, h - .12, y, z() * 6.28, s, kinds[k].height, k ? [b * mix(.82, 1.12, t), b * mix(.90, .98, t), b * .78] : [b * mix(.85, 1.25, t), b * mix(.98, 1.12, t), b * 1.05], s * (.9 + z() * .25))); }
   tries = 0; while (far.length < 900 && tries++ < 20000) { const R = 400 + 900 * z() ** 1.3, a = z() * 6.2832, x = Math.cos(a) * R, y = Math.sin(a) * R; if (fbm(x * .004 + 20, y * .004, 3) < -.05 + z() * .1) continue; const s = 1 + z() * .8, k = z() < .6 ? 0 : 1, b = .8 + z() * .4; far.push([k, inst(x, land(x, y) - .3, y, z() * 6.28, s, kinds[k].height, k ? [b * .85, b * .92, b * .78] : [b, b * 1.05, b])]); }
-  kinds.forEach((t, k) => { const lf = leafMat(t), sh = leafShadow(t); lists[k].forEach((q, i) => { q.o = i; }); woods.push(new Many([...lists[k], ...far.filter(f => f[0] === k).map(f => f[1])], [[t.trunk, barkMat(t)], [t.leaves, lf, sh]], [[t.far, lf, sh]], 95, 2000)); });
+  kinds.forEach((t, k) => { const lf = leafMat(t), sh = leafShadow(t); lists[k].forEach((q, i) => { q.o = i; }); woods.push(new Many([...lists[k], ...far.filter(f => f[0] === k).map(f => f[1])], [[t.trunk, barkMat(t)], [t.leaves, lf, sh]], [[t.far, farMat(t)]], 95, 2000)); });
   const ti = []; for (let i = 0; i < 64000; i++) { const s = i / 64000 * P.len, sd = z() < .5 ? -1 : 1, u = sd * (8.2 + 15 * z() ** 1.8), v = pt(s, u).v; if (fbm(v.x * .09, v.z * .09, 2) < -.22 + z() * .2) continue; const b = .42 + z() * .3, d = z(); ti.push(inst(v.x, land(v.x, v.z), v.z, z() * 6.28, .7 + z() * .9, .4, [b * mix(.20, .36, d), b * mix(.25, .31, d), b * mix(.09, .13, d)])); }
   grassy = new Many(ti, [[tufts(), mat({ vs: solidVS, fs: solidFS, vertexColors: true, defines: { SWAY: '.05' }, side: THREE.DoubleSide })]], [], 1e9, 48, 70); grassy.sets.flat().forEach(o => { o.userData.noShadow = true; });
   shS = new ShadowMap(4096, U.uShS, U.uMS); shC = new ShadowMap(1024, U.uShC, U.uMC); woods.forEach(w => w.update(cam.position, true)); shadows(); r.setRenderTarget(null);

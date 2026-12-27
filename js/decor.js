@@ -46,7 +46,7 @@ function snowfall(group) {
 }
 
 // Builds everything and returns the tiled instances for the distance culling in world.js, plus a tick for moving parts
-export function decorate(path, land, th, def, group, Scatter) {
+export function decorate(path, land, th, def, group, Scatter, place) {
   if (!th.decor) return { scat: [], tick() {} };
   const { S, N } = path, xmas = th.decor === 'christmas', r = rng((def.seed || 7) * 77 + 3), scat = [], ticks = [];
   const solid = mat({ vs: solidVS, fs: solidFS, vertexColors: true, defines: { TWOSIDE: 1 }, side: THREE.DoubleSide });
@@ -56,8 +56,12 @@ export function decorate(path, land, th, def, group, Scatter) {
   const at = (o, x, y) => [0, 1, 2].map(k => [o.x, o.y, o.z][k] + o.r[k] * x + (k === 1 ? y : 0) + o.u[k] * 0), sag = (a, b, n, drop, size, f) => { for (let i = 0; i <= n; i++) { const t = i / n, c = 1 - (2 * t - 1) ** 2; f(mix(a[0], b[0], t), mix(a[1], b[1], t) - drop * c, mix(a[2], b[2], t), i); } };
   const lampOff = 1.1, tops = {};
   const { rows } = lampRows(path, th); let kc = 0;
+  const lampTop = (o, sd) => { const l = o.lip?.[sd]; if (!(l && l.len > 0.5)) return [o.x + o.r[0] * sd * (o.w / 2 + lampOff), o.y + 7.4, o.z + o.r[2] * sd * (o.w / 2 + lampOff)]; const [x, y] = section(o, sd * reach(o, sd)); return [0, 1, 2].map(k => [o.x, o.y, o.z][k] + o.r[k] * (x + sd * 0.9) + o.u[k] * y + (k === 1 ? 2.6 : 0)); };
   for (const i of rows) {
-    const o = S[i], e = {}; for (const sd of [-1, 1]) {
+    const o = S[i], e = {}, feet = [-1, 1].filter(sd => !(o.lip?.[sd]?.len > 0.5)).map(sd => at(o, sd * (o.w / 2 + lampOff), 0));
+    if (feet.some(b => !place.free(b[0], b[2], .2, b[1] - 1.2, b[1] + 7.6)) || (feet.length === 2 && [.15, .3, .5, .7, .85].some(t => !place.offRoad(mix(feet[0][0], feet[1][0], t), mix(feet[0][2], feet[1][2], t), .1, o.y + 5.9, o.y + 7.4)))) continue;
+    { const a = lampTop(o, -1), b = lampTop(o, 1); let ok = place.airLine([a[0], a[1] - 2.4, a[2]], a, .2) && place.airLine([b[0], b[1] - 2.4, b[2]], b, .2); sag(a, b, 16, 1.6, 0, (x, y, z) => { ok &&= place.air(x, y - .3, z); }); if (!ok) continue; } // another road or a gate is in the way
+    for (const b of feet) place.take('light pole', b[0], b[2], .2, b[1] - 1.2, b[1] + 7.6); for (const sd of [-1, 1]) {
       const l = o.lip?.[sd]; if (l && l.len > 0.5) { const [x, y] = section(o, sd * reach(o, sd)), h = [0, 1, 2].map(k => [o.x, o.y, o.z][k] + o.r[k] * (x + sd * 0.9) + o.u[k] * y); poles.tube([h, [h[0], h[1] + 2.6, h[2]]], 0.12, poleC, PL, 6); e[sd] = [h[0], h[1] + 2.6, h[2]]; }
       else { const b = at(o, sd * (o.w / 2 + lampOff), -1.2), t = [b[0], o.y + 7.4, b[2]]; poles.tube([b, t], [0.17, 0.11], poleC, [0.5, 0.05, 0], 7); e[sd] = t; }
       ball(poles, e[sd], 0.34, warm, [0.5, 0.05, 1], 8);
@@ -65,30 +69,34 @@ export function decorate(path, land, th, def, group, Scatter) {
     const wide = Math.hypot(e[1][0] - e[-1][0], e[1][2] - e[-1][2]), n = Math.round(wide / 1.5);
     let pr; sag(e[-1], e[1], n, 1.3, 0, (x, y, z, q) => { bulbs.add(x, y - 0.18, z, 0, 0.17, pal[(q + kc) % 5]); if (pr) poles.tube([pr, [x, y, z]], 0.025, wire, PL, 3); pr = [x, y, z]; });
     for (const sd of [-1, 1]) { const p = tops[sd]; if (p && p.i === i - LAMP_GAP && !S.slice(p.i, i).some(q => q.gap)) { const len = Math.hypot(p.e[0] - e[sd][0], p.e[2] - e[sd][2]); // follow the road between two poles so no string cuts across a bend
-      const nn = Math.max(4, Math.round(len / 2)); let q0; for (let q = 0; q <= nn; q++) { const f = p.i + (i - p.i) * q / nn, a = S[Math.floor(f)], b = S[Math.min(N - 1, Math.floor(f) + 1)], t = f % 1, spot = s => { const ll = s.lip?.[sd]; const [x, y] = section(s, sd * reach(s, sd)); return ll ? [s.x + s.r[0] * (x + sd * 0.9) + s.u[0] * y, s.y + s.r[1] * x + s.u[1] * y + 2.6, s.z + s.r[2] * (x + sd * 0.9) + s.u[2] * y] : [s.x + s.r[0] * sd * (s.w / 2 + lampOff), s.y + 7.4, s.z + s.r[2] * sd * (s.w / 2 + lampOff)]; }, A = spot(a), B = spot(b), y = mix(A[1], B[1], t), c = 1 - (2 * q / nn - 1) ** 2, P = [mix(A[0], B[0], t), y - c * 1.1, mix(A[2], B[2], t)]; if (q === 0) P.splice(0, 3, ...p.e); if (q === nn) P.splice(0, 3, ...e[sd]); if (q && q < nn) bulbs.add(P[0], P[1] - 0.18, P[2], 0, 0.17, pal[(q + kc) % 5]); if (q0) poles.tube([q0, P], 0.025, wire, PL, 3); q0 = P; } } tops[sd] = { i, e: e[sd] }; }
+      const nn = Math.max(4, Math.round(len / 2)); let q0; const line = []; for (let q = 0; q <= nn; q++) { const f = p.i + (i - p.i) * q / nn, a = S[Math.floor(f)], b = S[Math.min(N - 1, Math.floor(f) + 1)], t = f % 1, spot = s => { const ll = s.lip?.[sd]; const [x, y] = section(s, sd * reach(s, sd)); return ll ? [s.x + s.r[0] * (x + sd * 0.9) + s.u[0] * y, s.y + s.r[1] * x + s.u[1] * y + 2.6, s.z + s.r[2] * (x + sd * 0.9) + s.u[2] * y] : [s.x + s.r[0] * sd * (s.w / 2 + lampOff), s.y + 7.4, s.z + s.r[2] * sd * (s.w / 2 + lampOff)]; }, A = spot(a), B = spot(b), y = mix(A[1], B[1], t), c = 1 - (2 * q / nn - 1) ** 2, P = [mix(A[0], B[0], t), y - c * 1.1, mix(A[2], B[2], t)]; if (q === 0) P.splice(0, 3, ...p.e); if (q === nn) P.splice(0, 3, ...e[sd]); line.push(P); } if (line.every(P => place.air(P[0], P[1] - .4, P[2]))) line.forEach((P, q) => { if (q && q < nn) bulbs.add(P[0], P[1] - 0.18, P[2], 0, 0.17, pal[(q + kc) % 5]); if (q0) poles.tube([q0, P], 0.025, wire, PL, 3); q0 = P; }); } tops[sd] = { i, e: e[sd] }; }
     kc += 2;
   }
   // canes or lanterns on the inside of open corners and beside the start
   const canes = xmas ? new Scatter([cane()], solid, 120, 0, 500) : null; let last = -9;
-  if (canes) for (let i = path.startI; i < N - 2; i++) { const o = S[i]; if (o.gap || o.loop || i - last < 4 || (Math.abs(o.k) < 1 / 90 && i > path.startI + 40)) continue; last = i; for (const sd of o.k ? [Math.sign(o.k)] : [-1, 1]) { if (o.lip?.[sd]) continue; const p = at(o, sd * (o.w / 2 + 0.95), -0.2); canes.add(p[0], p[1], p[2], Math.atan2(-o.f[2] , o.f[0]) + (sd > 0 ? 1.5708 : -1.5708), 1, [1, 1, 1]); } }
-  if (canes) { canes.build(group, 10); scat.push(canes); }
+  if (canes) for (let i = path.startI; i < N - 2; i++) { const o = S[i]; if (o.gap || o.loop || i - last < 4 || (Math.abs(o.k) < 1 / 90 && i > path.startI + 40)) continue; last = i; for (const sd of o.k ? [Math.sign(o.k)] : [-1, 1]) { if (o.lip?.[sd]) continue; const p = at(o, sd * (o.w / 2 + 0.95), -0.2); if ([0, .75, 1.5].some(q => !place.air(p[0] + o.f[0] * q, p[1] + 3.8, p[2] + o.f[2] * q) || !place.air(p[0] - o.f[0] * q, p[1] + 3.8, p[2] - o.f[2] * q)) || !place.try('candy cane', p[0], p[2], .3, p[1], p[1] + 4.2)) continue; canes.add(p[0], p[1], p[2], Math.atan2(-o.f[2], o.f[0]), 1, [1, 1, 1]); } }
+  if (canes) { canes.build(group, 10, 'candy cane'); scat.push(canes); }
   // things on the ground
-  const place = (n, near, far, slope, f) => { let c = 0, t = 0; while (c < n && t++ < n * 60) { const o = S[(r() * N) | 0], a = r() * 6.283, d = near + r() * (far - near), x = o.x + Math.cos(a) * (d + o.w / 2), z = o.z + Math.sin(a) * (d + o.w / 2), h = land.h(x, z); if (land.nearRoad(x, z) < near * 0.8 || h < 3) continue; if (Math.abs(land.h(x + 3, z) - h) + Math.abs(land.h(x, z + 3) - h) > slope) continue; f(x, h, z, o); c++; } };
+  const spread = (n, near, far, slope, f) => { let c = 0, t = 0; while (c < n && t++ < n * 60) { const o = S[(r() * N) | 0], a = r() * 6.283, d = near + r() * (far - near), x = o.x + Math.cos(a) * (d + o.w / 2), z = o.z + Math.sin(a) * (d + o.w / 2), h = land.h(x, z); if (land.nearRoad(x, z) < near * 0.8 || h < 3) continue; if (Math.abs(land.h(x + 3, z) - h) + Math.abs(land.h(x, z + 3) - h) > slope) continue; if (f(x, h, z, o)) c++; } };
   const face = (x, z, o) => Math.atan2(o.x - x, o.z - z);
+  // `size` is the footprint's radius and `tall` the height at scale 1
+  const put = (set, name, x, h, z, turn, s, size, tall, col, soft) => { if (!place.try(name, x, z, size * s, h - .5, h + tall * s, { keep: 1, soft: soft && soft * s })) return false; set.add(x, h, z, turn, s, col); return true; };
   if (xmas) {
     const trees = new Scatter([xmasTree(0), xmasTree(1)], solid, 110, 75, 1100), gifts = new Scatter([present()], solid, 100, 0, 230), men = new Scatter([snowman()], solid, 100, 0, 230), huts = new Scatter([cabin()], solid, 200, 0, 1300);
-    place(150, 9, 46, 3.4, (x, h, z) => trees.add(x, h - 0.3, z, r() * 6, 0.8 + r() * 0.9, [1, 1, 1])); place(26, 16, 70, 1.6, (x, h, z, o) => huts.add(x, h - 0.3, z, face(x, z, o), 1.15 + r() * 0.3, [1, 1, 1])); place(110, 7, 26, 3, (x, h, z) => gifts.add(x, h - 0.2, z, r() * 6, 0.7 + r() * 1.5, BULBS[(r() * 5) | 0].map(v => v * 0.75))); place(34, 7, 24, 2.4, (x, h, z, o) => men.add(x, h - 0.2, z, face(x, z, o), 0.9 + r() * 0.8, [1, 1, 1]));
-    if (def.landmark) { const [x, z, s] = def.landmark; trees.add(x, land.h(x, z) - 1, z, 0.4, s, [1, 1, 1]); }
-    for (const t of [trees, gifts, men, huts]) { t.build(group, 10); scat.push(t); }
+    if (def.landmark) { const [x, z, s] = def.landmark, h = land.h(x, z) - 1; place.take('giant tree', x, z, 3.2 * s, h, h + 12.6 * s, { soft: 2.6 * s }); trees.add(x, h, z, 0.4, s, [1, 1, 1]); }
+    spread(150, 9, 46, 3.4, (x, h, z) => put(trees, 'decorated tree', x, h - 0.3, z, r() * 6, 0.8 + r() * 0.9, 3.2, 12.6, [1, 1, 1], 2.4)); spread(26, 16, 70, 1.6, (x, h, z, o) => put(huts, 'cabin', x, h - 0.3, z, face(x, z, o), 1.15 + r() * 0.3, 5.4, 7.2, [1, 1, 1])); spread(110, 7, 26, 3, (x, h, z) => put(gifts, 'present', x, h - 0.2, z, r() * 6, 0.7 + r() * 1.5, 1.6, 2.6, BULBS[(r() * 5) | 0].map(v => v * 0.75))); spread(34, 7, 24, 2.4, (x, h, z, o) => put(men, 'snowman', x, h - 0.2, z, face(x, z, o), 0.9 + r() * 0.8, 1.2, 4.2, [1, 1, 1]));
+    for (const [t, name] of [[trees, 'decorated tree'], [gifts, 'present'], [men, 'snowman'], [huts, 'cabin']]) { t.build(group, 10, name); scat.push(t); }
     if (!th.look) snowfall(quiet); // the new look has its own, in world/air.js
   } else {
-    const cols = [['#e0312f', '#fff2d8'], ['#f39a1c', '#7a2fb0'], ['#1d8f8a', '#fff2d8'], ['#d92f7c', '#ffd23a']].map(([a, b]) => new Scatter([tent(lin(a), lin(b))], solid, 200, 0, 1300)); place(90, 12, 75, 2.2, (x, h, z) => cols[(r() * 4) | 0].add(x, h - 0.3, z, r() * 6, 0.9 + r() * 0.9, [1, 1, 1])); for (const t of cols) { t.build(group, 10); scat.push(t); }
+    const cols = [['#e0312f', '#fff2d8'], ['#f39a1c', '#7a2fb0'], ['#1d8f8a', '#fff2d8'], ['#d92f7c', '#ffd23a']].map(([a, b]) => new Scatter([tent(lin(a), lin(b))], solid, 200, 0, 1300));
+    for (const [x, z, s = 1, a = 0] of def.wheels || []) { const h = land.h(x, z), c = Math.cos(a), d = -Math.sin(a); place.put(place.box('big wheel', x, z, c, d, 28 * s, 5 * s, h + 3 * s, h + 60 * s, { set: 'wheel' })); place.put(place.box('big wheel', x, z, c, d, 14 * s, 7 * s, h - 8, h + 30 * s, { set: 'wheel' })); }
+    spread(90, 12, 75, 2.2, (x, h, z) => put(cols[(r() * 4) | 0], 'tent', x, h - 0.3, z, r() * 6, 0.9 + r() * 0.9, 5.1, 8.3, [1, 1, 1])); for (const t of cols) { t.build(group, 10, 'tent'); scat.push(t); }
     for (const [x, z, s = 1, a = 0] of def.wheels || []) { // big wheels
       const w = new Geo(), f = new Geo(), R = 26, st = lin('#f2e6ff'), y = R + 5; for (const q of [-2.2, 2.2]) { const ring = []; for (let k = 0; k <= 40; k++) ring.push([Math.cos(k / 40 * 6.2832) * R, Math.sin(k / 40 * 6.2832) * R, q]); w.tube(ring, 0.28, st, PL, 5); for (let k = 0; k < 12; k++) { const b = k / 12 * 6.2832; w.tube([[0, 0, q], [Math.cos(b) * R, Math.sin(b) * R, q]], 0.16, st, PL, 4); } for (let k = 0; k < 96; k++) { const b = k / 96 * 6.2832; ball(w, [Math.cos(b) * R, Math.sin(b) * R, q * 1.2], 0.42, pal[k % 5], [0.5, 0.05, 1], 4); } for (let k = 0; k < 12; k++) for (let j = 1; j < 7; j++) { const b = k / 12 * 6.2832; ball(w, [Math.cos(b) * R * j / 7, Math.sin(b) * R * j / 7, q * 1.12], 0.3, pal[(j + k) % 5], [0.5, 0.05, 1], 4); } } for (let k = 0; k < 12; k++) { const b = (k + 0.5) / 12 * 6.2832; ball(w, [Math.cos(b) * R, Math.sin(b) * R, 0], 1.7, BULBS[k % 5].map(v => v * 0.8), [0.5, 0.05, 0.15], 10); }
       for (const q of [-4, 4]) for (const x0 of [-13, 13]) f.tube([[x0, -8, q * 1.5], [0, y, q]], 0.6, lin('#7a2fb0'), PL, 7); f.tube([[0, y, -4.4], [0, y, 4.4]], 0.9, lin('#ffd23a'), PL, 8);
-      const g = new THREE.Group(), wm = new THREE.Mesh(w.build(), solid), fm = new THREE.Mesh(f.build(), solid); g.position.set(x, land.h(x, z), z); g.rotation.y = a; g.scale.setScalar(s); wm.position.y = y; wm.renderOrder = fm.renderOrder = 10; g.add(wm, fm); quiet.add(g); g.updateMatrixWorld(true); wm.userData.y = 1; ticks.push(t => { wm.rotation.z = t * 0.12; wm.updateMatrix(); }); }
+      const g = new THREE.Group(), wm = new THREE.Mesh(w.build(), solid), fm = new THREE.Mesh(f.build(), solid); g.position.set(x, land.h(x, z), z); g.rotation.y = a; g.scale.setScalar(s); wm.position.y = y; wm.renderOrder = fm.renderOrder = 10; wm.userData.solid = fm.userData.solid = 'big wheel'; g.add(wm, fm); quiet.add(g); g.updateMatrixWorld(true); wm.userData.y = 1; ticks.push(t => { wm.rotation.z = t * 0.12; wm.updateMatrix(); }); }
   }
-  const pm = new THREE.Mesh(poles.build(), solid); pm.renderOrder = 9; pm.frustumCulled = false; group.add(pm);
-  bulbs.build(quiet, 15); scat.push(bulbs);
+  const pm = new THREE.Mesh(poles.build(), solid); pm.userData.solid = 'light pole'; pm.renderOrder = 9; pm.frustumCulled = false; group.add(pm);
+  bulbs.build(quiet, 15, 'light bulb'); scat.push(bulbs);
   return { scat, tick: t => { for (const f of ticks) f(t); } };
 }
