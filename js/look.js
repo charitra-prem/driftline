@@ -136,28 +136,33 @@ void main(){float u=vS.x,s=vS.y,hw=vS.z,au=abs(u),edge=hw-au;vec3 gn=normalize(v
  }
  gl_FragColor=vec4(mix(enc(haze(o,vW)),mc,mk),glow);}` });
 
+// The colour of a meadow, from a few metres to a hundred: fresh and dry stretches, hollows, the pattern of a real hillside seen from the air. The land and the blades of grass (world/lawn.js) both use it, so the blades grow out of ground of their own colour.
+export const MEADOW = /* glsl */`uniform vec3 uT0,uT1;
+vec3 meadow(vec2 p){vec3 a=TX(p*.0061,1.).rgb,b=TX(p.yx*.0017+.2,3.).rgb,h=TX(p*.0137+.3,10.).rgb,m=TX(p.yx*.047,1.).rgb;h*=h;float dry=sat((a.r-.50)*2.4+(b.g-.40)*2.+(m.r-.56)*1.1+.28);return mix(uT0,uT1,dry)*mix(.70,1.12,smoothstep(.36,.66,a.g))*mix(.74,1.16,smoothstep(.035,.13,h.g))*mix(.86,1.12,smoothstep(.40,.64,m.g));}
+`;
 // The land. aN: metres to the nearest road edge. A theme's `ground` sets the two tints of what grows there, which picture it is and how much bare earth shows.
-export const groundMat = (s, th) => { const g = th.ground || {}; return mat({ uniforms: { ...s, ...FOOT, uT0: { value: new THREE.Vector3(...(g.t0 || [.60, .80, .36])) }, uT1: { value: new THREE.Vector3(...(g.t1 || [1, .94, .50])) }, uRk: { value: new THREE.Vector3(...(g.rock || [.98, .95, .92])) }, uEarth: { value: new THREE.Vector3(...(g.earth || [1.05, .98, .86])) }, uCfg: { value: new THREE.Vector4(g.layer ?? 1, g.bare ?? 0, g.woods ?? .75, th.snow ? 1 : 0) } },
-  vs: 'attribute float aN;varying float vR;varying vec3 vW,vN;void main(){vW=position;vN=normal;vR=aN;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fs: SURF + WATER + /* glsl */`
-varying vec3 vW,vN;varying float vR;uniform vec3 uT0,uT1,uRk,uEarth,uFootB;uniform vec4 uCfg;uniform sampler2D uFoot;
+export const groundMat = (s, th) => { const g = th.ground || {}; return mat({ uniforms: { ...s, ...FOOT, uT0: { value: new THREE.Vector3(...(g.t0 || [.60, .80, .36])) }, uT1: { value: new THREE.Vector3(...(g.t1 || [1, .94, .50])) }, uRk: { value: new THREE.Vector3(...(g.rock || [.98, .95, .92])) }, uEarth: { value: new THREE.Vector3(...(g.earth || [1.05, .98, .86])) }, uCfg: { value: new THREE.Vector4(g.layer ?? 8, g.bare ?? 0, g.woods ?? .75, th.snow ? 1 : 0) } },
+  vs: 'attribute float aN;varying float vR;varying vec3 vW,vN;void main(){vW=position;vN=normal;vR=aN;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fs: SURF + WATER + '#define TX(u,l) texture(uSurf,vec3(u,l))\n' + MEADOW + /* glsl */`
+varying vec3 vW,vN;varying float vR;uniform vec3 uRk,uEarth,uFootB;uniform vec4 uCfg;uniform sampler2D uFoot;
 void main(){vec3 gn=normalize(vN),n=gn;float dist=length(vW-cameraPosition);vec2 p=vW.xz;float far=smoothstep(25.,140.,dist),L=uCfg.x;
- vec3 g1=col(p*.31,L),g2=col(p.yx*.043+.4,L),d1=col(p*.27,2.),mac=texture(uSurf,vec3(p*.0061,1.)).rgb,mc2=texture(uSurf,vec3(p.yx*.0017+.2,3.)).rgb;
-
-#ifdef LITE
- vec3 cl=mc2,cm=mac;
-#else
- vec3 cl=texture(uSurf,vec3(p.yx*.027+.13,2.)).rgb,cm=texture(uSurf,vec3(p*.083,3.)).rgb;
+ bool lush=L>7.5;vec3 mac=texture(uSurf,vec3(p*.0061,1.)).rgb,mc2=texture(uSurf,vec3(p.yx*.0017+.2,3.)).rgb,cl=mc2,cm=mac,g2=lush?col(p.yx*.079+.4,8.):col(p.yx*.043+.4,L);
+#ifndef LITE
+ cl=texture(uSurf,vec3(p.yx*.027+.13,2.)).rgb;cm=texture(uSurf,vec3(p*.083,3.)).rgb;
 #endif
- // patches of some 10 m, clumps of some 3 m
- vec3 g=mix(g1,g2*1.02,.35+.45*far);float l=dot(g,vec3(.3,.55,.15));
- vec3 grass=l*mix(uT0,uT1,sat((mac.r-.42)*2.6+(mc2.g-.36)*1.6))*.80;grass*=.50+1.15*mac.g;
- if(L<1.5){float tall=smoothstep(3.5,8.,vR+(cm.r-.4)*9.),pt=sat((cl.g-.30)*3.4),kl=sat((cm.g-.30)*3.);grass*=mix(1.04,mix(.60,1.02,kl),tall)*(.72+1.25*l);grass=mix(grass,grass*vec3(.70,.86,.62),pt*.75);grass=mix(grass,vec3(dot(grass,vec3(.4,.5,.1)))*vec3(1.30,1.06,.56),sat((mc2.r-.40)*3.+(cl.r-.42)*2.4-.1)*.62);}
+ float steep=smoothstep(lush?.70:.84,lush?.44:.56,gn.y+(mac.g-.5)*.34+(cm.g-.45)*.35);
+ // on a slope the picture is laid on from the side, so that it is not pulled into stripes
+ vec3 sw=abs(gn);float side=smoothstep(.86,.72,gn.y);vec2 pv=sw.x>sw.z?vW.zy:vW.xy;vec3 g1=col(p*(lush?.36:.31),L);if(side>0.)g1=mix(g1,col(pv*.36,L),side);
+ vec3 g=mix(g1,g2*1.02,.30+.40*far);float l=dot(g,vec3(.3,.55,.15));vec3 grass;
+ if(lush){float k=l/.157;k=mix(k,k*k,.35*(1.-far));vec3 md=meadow(p);grass=md*.235*k;grass=mix(grass,g*dot(md,vec3(.42))*1.5,.30);l=.22*k;}
+ else grass=l*mix(uT0,uT1,sat((mac.r-.42)*2.6+(mc2.g-.36)*1.6))*.80*(.50+1.15*mac.g);
  float wood=smoothstep(260.,620.,dist)*smoothstep(.40,.50,mac.g*.5+mc2.r*.5);grass=mix(grass,vec3(.045,.075,.032),wood*uCfg.z);
- float verge=.85*smoothstep(mix(1.9,3.0,smoothstep(.80,.96,gn.y)),.1,vR+(cm.r-.4)*1.6);float bare=sat(verge+uCfg.y+(mc2.r-.52)*1.5+(l-.22)*.9-.18);vec3 c=mix(grass,d1*uEarth,smoothstep(.25,.62,bare));
- float steep=smoothstep(.84,.56,gn.y+(mac.g-.5)*.34+(g2.g-.3)*.3+(l-.22)*.35);if(steep>0.){vec3 w=abs(gn);w/=w.x+w.z+1e-3;vec3 r=w.x*col(vW.zy*.09,3.)+w.z*col(vW.xy*.09,3.);vec3 r2=w.x*col(vW.zy*.017,3.)+w.z*col(vW.xy*.017,3.);r=mix(r,r2*1.1,.35+.35*far);c=mix(c,r*uRk,steep);}
- float beach=smoothstep(3.3,1.7,vW.y+(mac.g-.45)*4.)*(1.-steep*.7);if(beach>0.){vec3 sd=mix(col(p*.23,4.),col(p.yx*.037,4.),.4*far+.2);c=mix(c,sd*vec3(1.5,1.36,1.12),beach);c*=mix(1.,.55,smoothstep(.75,.1,vW.y));}
+ // the edge of the road: gravel that gives way to grass in tongues, no ruled line
+ float ed=vR+(cm.r-.5)*2.2+(g2.g-.19)*6.,verge=lush?smoothstep(1.5,.35,ed):.85*smoothstep(mix(1.9,3.0,smoothstep(.80,.96,gn.y)),.1,vR+(cm.r-.4)*1.6);
+ float bare=sat(verge+uCfg.y+(mc2.r-.52)*1.5+(l-.22)*.9-.18);vec3 c=grass;if(bare>.2){vec3 d1=lush?mix(col(p*.42,9.)*vec3(.62,.60,.60),col(p*.27,2.)*uEarth,sat(uCfg.y*5.+.25)):col(p*.27,2.)*uEarth;c=mix(grass,d1,smoothstep(.25,.62,bare));}
+ if(steep>0.){vec3 w=sw/(sw.x+sw.z+1e-3);vec3 r=w.x*col(vW.zy*.09,3.)+w.z*col(vW.xy*.09,3.);vec3 r2=w.x*col(vW.zy*.017,3.)+w.z*col(vW.xy*.017,3.);r=mix(r,r2*1.1,.35+.35*far);c=mix(c,r*uRk,steep);}
+ float beach=smoothstep(3.3,1.7,vW.y+(mac.g-.45)*4.)*(1.-steep*.7);if(beach>0.){vec3 sd=mix(col(p*.23,4.),col(p.yx*.037,4.),.4*far+.2);c=mix(c,sd*vec3(1.12,1.32,1.46),beach);c*=mix(1.,.55,smoothstep(.75,.1,vW.y));}
  float hill=smoothstep(330.,900.,dist);if(hill>0.){vec3 hn=mix(texture(uSurfN,vec3(p*.0031,3.)).rgb,texture(uSurfN,vec3(p.yx*.0093+.3,3.)).rgb,.4);float gu=smoothstep(.30,.62,mc2.g*.6+cl.g*.5);c=mix(c,mix(c*vec3(.55,.68,.50),mix(c,uRk*vec3(.30,.27,.23),smoothstep(.93,.72,gn.y+(gu-.5)*.2)),gu),hill);n=normalize(gn+vec3(hn.r-.5,0.,.5-hn.g)*hill*1.5);} // far hills: gullies, scree and woods in the folds
- vec2 q=mix(texture(uSurfN,vec3(p*.31,L)).rg,texture(uSurfN,vec3(p*.09,3.)).rg,steep)-.5;q*=(1.-far)*1.5;float gl=.08,f0=.02,un=under(vW),ao=un*(.72+.5*sat(l*3.))*mix(.6,1.,smoothstep(-7.,1.,vR));
+ vec2 q=mix(texture(uSurfN,vec3(p*(lush?.36:.31),L)).rg,texture(uSurfN,vec3(p*.09,3.)).rg,steep)-.5;q*=(1.-far)*1.5;float gl=.08,f0=.02,un=under(vW),ao=un*(.72+.5*sat(l*3.))*mix(.6,1.,smoothstep(-7.,1.,vR));
  vec2 fq=(p-uFootB.xy)*uFootB.z;float ft=max(abs(fq.x-.5),abs(fq.y-.5))<.5?texture(uFoot,fq).r:1.;ao*=ft;c*=mix(1.,ft,.45); // shade at the foot of trees, masts and stands
  if(uWet>0.){float pd=puddle(vW,gn,.35)*(1.-steep)*(1.-far)*(.35+.65*smoothstep(.25,.62,bare));c*=1.-.32*uWet;gl=mix(.08,.24,uWet);c*=1.-.45*pd;gl=mix(gl,.96,pd);f0=mix(f0,.03,pd);q=mix(q,rings(vW,dist),pd);}
  float sn=uSnow*smoothstep(.50,.78,gn.y+(mac.g-.45)*.7)*mix(1.,.45,verge)*smoothstep(.2,1.4,vW.y);if(sn>0.){vec3 w=mix(col(p*.23,6.),col(p.yx*.041,6.),.35+.4*far)*1.32*vec3(.94,1.,1.08);w*=.86+.28*mac.g;w=mix(w,vec3(.10,.14,.13),wood*uCfg.z*.7);c=mix(c,w,sn);gl=mix(gl,.20,sn);q=mix(q,(texture(uSurfN,vec3(p*.23,6.)).rg-.5)*(1.-far)*1.1,sn);}

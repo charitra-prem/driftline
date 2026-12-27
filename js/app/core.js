@@ -22,7 +22,7 @@ if (!gl) { $('status').textContent = 'This browser has no WebGL 2, which the gam
 export const r = new THREE.WebGLRenderer({ canvas, context: gl }); r.autoClear = false; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.setClearColor(0, 1); r.info.autoReset = false; r.debug.checkShaderErrors = !!new URLSearchParams(location.search).get('debug');
 export const input = new Input(), snd = new Sound(), tv = new TV(r, gl); tv.size = cfg.size; tv.dist = cfg.dist; tv.lift = cfg.lift;
 snd.vol = { sfx: cfg.sfx / 100, music: cfg.music / 100 }; input.sens = cfg.sens / 100; input.haptic = cfg.haptic / 100;
-export const post = LITE ? new Post(r, W * .75, H * .75) : new Post(r, W, H), out = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
+export const post = LITE ? new Post(r, W * .85, H * .85) : new Post(r, W, H), out = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
 export const cam = new THREE.PerspectiveCamera(70, W / H, .25, 7000); cam.matrixAutoUpdate = true;
 export const g = { state: 'load', time: 0, menuSel: 0, page: 'main', tab: 0, pt: 0, t: 0, best: null, cpDone: 0, cpFrac: [], split: null, splitT: 0, count: null, goT: 0, hint: null, progress: 0, target: 0 };
 window.__game = g;

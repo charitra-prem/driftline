@@ -1,15 +1,15 @@
 // Loading of pictures and shapes from assets/. Where each one came from is written in ASSETS.md.
 import { THREE, U } from './gfx.js';
 import { LITE } from './quality.js';
-// phones load half-size copies (tools/half.py); bark is small already
-const half = f => LITE && f.endsWith('.webp') && !f.endsWith('-bark.webp') ? 'half/' + f : f;
+// phones load half-size copies (tools/half.py) of what covers small parts of the picture; sky and leaves stay whole, because there the difference shows
+const half = f => LITE && /^(ground|rocks|car)/.test(f) ? 'half/' + f : f;
 const url = f => new URL('../assets/' + f, import.meta.url).href;
 const picture = async f => { const q = await fetch(url(half(f))); if (!q.ok) throw new Error('missing ' + f); return createImageBitmap(await q.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'flipY' }); };
 const finish = (t, o) => { t.generateMipmaps = o.mip !== false; t.minFilter = o.mip === false ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.wrapS = o.repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.wrapT = o.repeat === 'x' ? THREE.ClampToEdgeWrapping : t.wrapS; t.anisotropy = LITE ? Math.min(4, o.aniso ?? 2) : o.aniso ?? 4; t.flipY = false; t.needsUpdate = true; return t; };
 export async function texture(f, o = {}) { return finish(new THREE.Texture(await picture(f)), o); }
 
 // The ground surfaces, one layer each, so one draw can mix them: colour in one stack, normal and roughness in the other.
-export const SURFACES = ['asphalt', 'grass', 'dirt', 'rock', 'sand', 'wood', 'snow', 'ice'];
+export const SURFACES = ['asphalt', 'grass', 'dirt', 'rock', 'sand', 'wood', 'snow', 'ice', 'lawn', 'gravel', 'hill'];
 export async function surfaces(size = LITE ? 512 : 1024) {
   const stack = async end => {
     const im = await Promise.all(SURFACES.map(n => picture(`ground/${n}${end}.webp`))), c = new OffscreenCanvas(size, size), x = c.getContext('2d', { willReadFrequently: true }), all = new Uint8Array(size * size * 4 * im.length);
@@ -26,7 +26,9 @@ export async function tree(name) {
   const trunk = bark && geo(d.trunk.p, d.trunk.n, d.trunk.uv, d.trunk.i, d.trunk.p.filter((_, i) => i % 3 === 1).map(y => y < d.crown[1] ? 1 - .45 * Math.min(1, y / d.crown[1]) ** 3 : .5));
   // leaves are lit as if the crown were one soft egg, and get darker towards its middle and underside
   const E = d.egg, off = q => q.map((a, k) => (a - d.crown[k]) / E[k]), dir = q => { const v = off(q).map((a, k) => a / E[k] + (k === 1 ? .3 / E[1] : 0)), l = Math.hypot(...v) || 1; return v.map(a => a / l); };
-  const p = [], n = [], uv = [], ix = [], ao = []; for (const c of d.cards) { const k = p.length / 3, w = off(c.c); c.p.forEach((q, j) => { p.push(...q); n.push(...dir(q)); uv.push(c.uv[j === 1 || j === 2 ? 2 : 0], c.uv[j > 1 ? 3 : 1]); ao.push(Math.min(1, .42 + .42 * Math.min(1, Math.hypot(...w)) + .22 * w[1])); }); ix.push(k, k + 1, k + 2, k, k + 2, k + 3); }
+  const p = [], n = [], uv = [], ix = [], ao = []; // every branch is there twice, the second time a third of a turn further round the crown and a little smaller: a full crown from the same picture
+  const again = q => { const x = (q[0] - d.crown[0]) * .9, z = (q[2] - d.crown[2]) * .9; return [d.crown[0] - .42 * x - .907 * z, q[1] - .03 * E[1], d.crown[2] + .907 * x - .42 * z]; };
+  for (const c of [...d.cards, ...d.cards.map(c => ({ ...c, c: again(c.c), p: c.p.map(again) }))]) { const k = p.length / 3, w = off(c.c); c.p.forEach((q, j) => { p.push(...q); n.push(...dir(q)); uv.push(c.uv[j === 1 || j === 2 ? 2 : 0], c.uv[j > 1 ? 3 : 1]); ao.push(Math.min(1, .42 + .42 * Math.min(1, Math.hypot(...w)) + .22 * w[1])); }); ix.push(k, k + 1, k + 2, k, k + 2, k + 3); }
   const h = d.farHalf, y0 = d.height / 2 - h, far = geo([-h, y0, 0, h, y0, 0, h, y0 + 2 * h, 0, -h, y0 + 2 * h, 0], [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], [0, 1, 2, 0, 2, 3], [1, 1, 1, 1]);
   return { name, height: d.height, wide: 1.12 * Math.max(Math.abs(d.crown[0]) + E[0], Math.abs(d.crown[2]) + E[2]), low: Math.max(0, d.crown[1] - E[1]), sides: d.far[0], strip: d.far[1], cards, bark, trunk, leaves: geo(p, n, uv, ix, ao), far };
 }

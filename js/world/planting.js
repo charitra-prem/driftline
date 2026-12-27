@@ -2,6 +2,7 @@
 import { Geo, THREE, lin, mat, rng, solidFS, solidVS } from '../gfx.js';
 import { LITE } from '../quality.js';
 import { Grove } from './grove.js';
+import { bankTop } from './land.js';
 import { Lawn } from './lawn.js';
 import { Scatter } from './scatter.js';
 import { mix } from './util.js';
@@ -20,10 +21,24 @@ function treeGeos(lod) {
   const tiers = lod ? 3 : 5, sg = lod ? 7 : 12; for (let t = 0; t < tiers; t++) { const f = t / tiers, y = 1.5 + f * 7.2, r = 2.35 * (1 - f * 0.78), h = 3.4 * (1 - f * 0.35), k = B.count; for (let j = 0; j <= sg; j++) { const a = j / sg * 6.283 + t, w = lod ? 1 : 1 + 0.12 * (j & 1 ? 1 : -1), c = Math.cos(a), d = Math.sin(a); B.v(c * r * w, y - (j & 1 && !lod ? 0.35 : 0), d * r * w, c * 0.85, 0.45, d * 0.85, [0.62 + 0.3 * f, 0.62 + 0.3 * f, 0.62 + 0.3 * f], [0.15, 0.03, 0]); B.v(c * 0.06, y + h, d * 0.06, c * 0.5, 0.85, d * 0.5, [1.12, 1.12, 1.12], [0.15, 0.03, 0]); if (j) { const q = k + j * 2; B.i.push(q - 2, q - 1, q, q, q - 1, q + 1); } } }
   return [A.build(), B.build()];
 }
+// Grass on everything that is not too steep, within some 20 m of the road. Looked at metre by metre, then filled with tufts, the densest where cars pass
+function grass(path, land, group, place, w) {
+  const { S, N } = path, r = rng(77), lawn = new Lawn(land.look, w.flowers, w.straw), seen = new Set(), C = 1.25, near = LITE ? 11 : 13, reach = LITE ? 22 : 26, steep = (x, z, h) => Math.max(Math.abs(land.h(x + 1, z) - h), Math.abs(land.h(x, z + 1) - h));
+  for (let i = 0; i < N; i++) {
+    const o = S[i]; if (o.gap || o.loop) continue;
+    for (const sd of [-1, 1]) for (let e = .5; e < reach; e += C * .7) {
+      const d = o.w / 2 + e, i0 = Math.round((o.x + o.r[0] * sd * d) / C), j0 = Math.round((o.z + o.r[2] * sd * d) / C), k = i0 * 65536 + j0; if (seen.has(k)) continue; seen.add(k);
+      const x = i0 * C, z = j0 * C, h = land.h(x, z), out = Math.max(e - .4, .1); if (h < 2.4 || o.y - h > 14 || steep(x, z, h) > 1.7 || !place.offRoad(x, z, .3, h, h + .5) || place.hits(place.make('', x, z, .3, h, h + .5)).some(q => !/tree|bush/.test(q.name)) || !place.air(x, h + .9, z)) continue;
+      const many = w.grass * (LITE ? 1 : .8) * C * C * (.55 + .9 * Math.max(0, Math.min(1, .5 + 1.4 * land.nz.fbm(x * .06, z * .06, 2)))) * Math.min(1, .35 + out * .5) * Math.min(1, (reach + 2 - out) / 8);
+      for (const [q, k] of out < near ? [[0, .9], [1, 1.1], [2, 1.7], [3, 2.6]] : [[0, .9], [1, 1.1]]) for (let n = many * k + r(); n >= 1; n--) { const u = x + (r() - .5) * C, v = z + (r() - .5) * C, side = ((u - o.x) * o.r[0] + (v - o.z) * o.r[2]) * sd - o.w / 2; if (side > .5) lawn.add(u, Math.max(land.h(u, v), bankTop(land, o, sd, side)), v, q); }
+    }
+  }
+  lawn.build(group, 15); return lawn;
+}
 // The new look: scanned trees, bushes, boulders and thin grass
 function scanned(path, land, def, group, place, kit, firs = []) {
   const r = rng((def.seed || 7) * 31), { S, N } = path, E = land.ext * 0.9, w = kit.woods, out = [], [t0, t1] = w.tint, steep = (x, z, h) => Math.abs(land.h(x + 3, z) - h) + Math.abs(land.h(x, z + 3) - h);
-  const tint = () => { const t = r(), b = .82 + r() * .36; return t0.map((v, i) => mix(v, t1[i], t) * b); }, groves = {}; for (const [k, t] of Object.entries(kit.trees)) groves[k] = new Grove(k === 'bush' ? 'bush' : 'tree', t.near, t.farther, k === 'bush' ? 45 : 80, k === 'bush' ? 420 : 1700, t.height);
+  const tint = () => { const t = r(), b = .82 + r() * .36; return t0.map((v, i) => mix(v, t1[i], t) * b); }, groves = {}; for (const [k, t] of Object.entries(kit.trees)) groves[k] = new Grove(k === 'bush' ? 'bush' : 'tree', t.near, t.farther, k === 'bush' ? 45 : 66, k === 'bush' ? 420 : 1700, t.height);
   // solid for the car: the trunk, and the whole crown where its branches start low
   const stems = {}, stem = k => stems[k] ??= (() => { const a = kit.trees[k].trunk?.attributes.position; let R = .22; if (a) for (let i = 0; i < a.count; i++) if (a.getY(i) > .3 && a.getY(i) < 5) R = Math.max(R, Math.hypot(a.getX(i), a.getZ(i))); return R; })(); // how far the lowest 5 m of a trunk reach, leaning or forked
   const trunk = (k, x, z, h, s, sy) => { const t = kit.trees[k], top = h + t.height * sy; if (k === 'bush') return place.solids.post(x, z, t.wide * s * .75, h - 3, h + t.height * sy * .85, 'bush'); place.solids.post(x, z, stem(k) * s, h - 3, h + 5 * sy, 'tree'); place.solids.post(x, z, Math.max(.22, t.height * .045) * s, h + 5 * sy, top, 'tree'); const low = t.low * sy; place.solids.post(x, z, t.wide * s * (low < 1.8 ? .6 : .57), low < 1.8 ? h - 3 : h + low, top - t.height * sy * .2, 'tree'); };
@@ -40,15 +55,10 @@ function scanned(path, land, def, group, place, kit, firs = []) {
   const stones = kit.rocks.map(t => new Grove('rock', t.near, t.farther, 55, 700, t.height));
   for (let n = 0, tries = 0; n < 520 && tries < 24000; tries++) {
     const x = land.cx + (r() * 2 - 1) * E, z = land.cz + (r() * 2 - 1) * E, h = land.h(x, z); if (h < -2 || land.nearRoad(x, z) < 10) continue; const sl = steep(x, z, h); if (sl < 1.8 && r() > .10 && !(h < 2.6 && r() < .4)) continue;
-    const k = (r() * 3) | 0, t = kit.rocks[k], s = .5 + r() ** 3 * 2.6, sy = s * (.7 + r() * .5); if (!place.try('rock', x, z, t.wide * s, h - s, h + t.height * sy, { soft: t.wide * s * .7, keep: 1.5 })) continue; place.solids.post(x, z, t.wide * s, h - 3, h + t.height * sy * .95 - .22 * s, 'rock'); stones[k].add(x, h - .22 * s - sl * .12 * s, z, r() * 6.283, s, sy, [0, 0, 0].map(() => .85 + r() * .25)); n++;
+    const k = (r() * 3) | 0, t = kit.rocks[k], s = .5 + r() ** 3 * 2.6, sy = s * (.7 + r() * .5); if (!place.try('rock', x, z, t.wide * s, h - s, h + t.height * sy, { soft: t.wide * s * .7, keep: 1.5 })) continue; place.solids.post(x, z, t.wide * s, h - 3, h + t.height * sy * .95 - .22 * s, 'rock'); stones[k].add(x, h - .22 * s - sl * .12 * s, z, r() * 6.283, s, sy, (w.rock || [1, 1, 1]).map(v => v * (.85 + r() * .25))); n++;
   }
   for (const g of [...Object.values(groves), ...stones]) { g.build(group, 12); out.push(g); }
-  if (def.tufts !== false) { // grass
-    const g = new Geo(), z0 = rng(4); for (let b = 0; b < 12; b++) { const a = b * 2.4, R = .05 + .36 * z0(), x = Math.cos(a) * R, y = Math.sin(a) * R, q = .024 + .020 * z0(), h = .16 + .32 * z0(), l = .06 + .16 * z0(), px = -Math.sin(a) * q, pz = Math.cos(a) * q, m = [.12, .02, 0], k = g.count, lo = [.50, .50, .50], hi = [1.75, 1.75, 1.45]; g.v(x - px, -.05, y - pz, 0, 1, 0, lo, m); g.v(x + px, -.05, y + pz, 0, 1, 0, lo, m); g.v(x + Math.cos(a) * l, h, y + Math.sin(a) * l, 0, 1, 0, hi, m); g.i.push(k, k + 1, k + 2); }
-    const tufts = new Lawn(g.build(), LITE ? 44 : 64), dry = w.tint[1][0] > 1.05, thick = LITE ? 1 : w.grass || 1;
-    for (let i = 0; i < N; i++) { const o = S[i]; if (o.gap || o.loop) continue; for (let k = 0; k < 64 * thick; k++) { const edge = k >= 40, sd = r() < .5 ? -1 : 1, d = o.w / 2 + .9 + (edge ? r() ** 1.4 * 5.5 : r() ** 1.5 * 19), x = o.x + o.r[0] * sd * d + (r() - .5) * 2, z = o.z + o.r[2] * sd * d + (r() - .5) * 2, h = land.h(x, z); if (h < 2.6 || o.y - h > 9 || steep(x, z, h) > (edge ? 4.5 : 2.4) || land.nz.fbm(x * .09, z * .09, 2) < (edge ? -.34 : -.2) + r() * .2 || !place.free(x, z, .5, h, h + .5) || !place.air(x, h + .9, z)) continue; const s = Math.min(1.45, (.7 + r() * .9) * (edge ? 1.05 : d - o.w / 2 > 5 ? 1.35 : .85)), b = .42 + r() * .3, t = r(); tufts.add(x, h, z, r() * 6, s, dry ? [b * mix(.42, .60, t), b * mix(.34, .44, t), b * .20] : [b * mix(.20, .44, t), b * mix(.34, .42, t), b * mix(.08, .13, t)]); } }
-    tufts.build(group, 15); out.push(tufts);
-  }
+  if (def.tufts !== false && w.grass) out.push(grass(path, land, group, place, w));
   return out;
 }
 export function planting(path, land, th, def, group, place, kit, firs) {

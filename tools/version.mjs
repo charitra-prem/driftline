@@ -4,7 +4,7 @@
 import fs from 'fs'; import path from 'path'; import crypto from 'crypto';
 process.chdir(path.join(import.meta.dirname, '..'));
 // phones load half-size copies of these, so a new or changed picture without its copy would break the game there
-const half = JSON.parse(fs.readFileSync('assets/half/list.json', 'utf8')), old = ['ground', 'trees', 'rocks', 'sky', 'car'].flatMap(d => fs.readdirSync('assets/' + d).map(f => `${d}/${f}`)).filter(f => f.endsWith('.webp') && !f.endsWith('-bark.webp') && half[f] !== crypto.createHash('sha1').update(fs.readFileSync('assets/' + f)).digest('hex').slice(0, 12));
+const half = JSON.parse(fs.readFileSync('assets/half/list.json', 'utf8')), old = ['ground', 'rocks', 'car'].flatMap(d => fs.readdirSync('assets/' + d).map(f => `${d}/${f}`)).filter(f => f.endsWith('.webp') && !f.endsWith('-bark.webp') && half[f] !== crypto.createHash('sha1').update(fs.readFileSync('assets/' + f)).digest('hex').slice(0, 12));
 if (old.length) { console.error(`run python3 tools/half.py first, these pictures have no fresh copy for phones: ${old.join(', ')}`); process.exit(1); }
 for (const f of ['js', 'test', 'tools'].flatMap(d => fs.readdirSync(d, { recursive: true }).map(f => `${d}/${f}`)).concat('index.html', 'lab.html').filter(f => /\.(m?js|html|py)$/.test(f))) if (/^(<{7} |>{7} )/m.test(fs.readFileSync(f, 'utf8'))) { console.error(`unfinished merge in ${f}`); process.exit(1); }
 const rep = 'js/report.js', s = fs.readFileSync(rep, 'utf8'), was = +s.match(/VERSION = (\d+)/)[1], v = process.argv.includes('--list') ? was : was + 1;

@@ -8,14 +8,14 @@ export const THEMES = {
     look: NEW && 1, weathers: ['afternoon', 'sunset', 'clearing', 'rain', 'mist', 'night', 'snowfall'],
     sun: [-0.52, 0.5, 0.42], sunCol: '#ffdfae', sunPow: 3.5, amb: '#9cc4f2', ambPow: 0.95, bounce: '#86966a', bouncePow: 0.45,
     zenith: '#1766c8', mid: '#5fb2ee', horizon: '#d6ecf5', haze: '#b9d9ee', hazeSun: '#ffe2b4', fog: 0.00052, cloud: 0.5, hills: '#6f9fbd',
-    ground: { t0: [.48, .82, .27], t1: [.86, .98, .40], woods: .6 }, turf: [.40, .64, .26],
+    ground: { t0: [.25, .56, .20], t1: [.54, .70, .28], rock: [.78, .84, .88], woods: .6 }, turf: [.40, .64, .26],
     grass: ['#4f9a34', '#7fb043', '#37792f'], cliff: ['#c9a274', '#94694a'], sand: '#f0d9a2', snow: 0, water: NEW ? ['#0b3f5c', '#2f8f98'] : ['#0a5f86', '#27c4c0'], waterLevel: 0,
     land: { amp: 26, base: 7, scale: 0.0042, sea: [[0.95, 0.35, 330]] }, // sea: direction x,z and how far from the middle the shore lies
     trees: { leaf: ['#4f9a2e', '#7fb93a', '#2f7a35'], n: 2300, kinds: [0.62, 0.38] }, accent: '#00b5c8', accent2: '#ff5a36', structure: '#f3f4f2',
   },
   redisland: {
     look: NEW && 1, weathers: ['sunset', 'afternoon', 'clearing', 'rain', 'mist', 'night'],
-    ground: { t0: [.90, .70, .42], t1: [1.10, .80, .50], earth: [1.18, .86, .64], rock: [1.12, .78, .60], bare: .10, woods: .25 }, dirt: [1.10, .84, .66], turf: [.52, .62, .30],
+    ground: { t0: [.66, .62, .34], t1: [.90, .76, .44], earth: [1.18, .86, .64], rock: [1.12, .78, .60], bare: .10, woods: .25 }, dirt: [1.10, .84, .66], turf: [.52, .62, .30],
     sun: [0.55, 0.36, 0.36], sunCol: '#ffc58a', sunPow: 3.7, amb: '#b9b4e0', ambPow: 0.85, bounce: '#c07a50', bouncePow: 0.5,
     zenith: '#2a56b0', mid: '#8fb4e2', horizon: '#ffdcb8', haze: '#eec6a8', hazeSun: '#ffc98c', fog: 0.0006, cloud: 0.42, hills: '#b08093',
     grass: ['#d08a4c', '#e2a662', '#b5653a'], cliff: ['#c8603a', '#8a3524'], sand: '#f2c78e', snow: 0, water: ['#0d4f7a', '#2fb4b8'], waterLevel: 0,
@@ -43,7 +43,7 @@ export const THEMES = {
 THEMES.snowday = { ...THEMES.whiteshore, decor: 'christmas', land: { ...THEMES.whiteshore.land, hug: 5 }, trees: { ...THEMES.whiteshore.trees, kinds: [-1, 1] }, accent: '#1a7cff', accent2: '#ff7a1a' };
 // Fairground at dusk
 THEMES.mela = {
-  look: NEW && 1, weathers: ['night', 'sunset', 'afternoon', 'clearing', 'rain', 'mist'], ground: { t0: [.98, .78, .40], t1: [1.20, .92, .50], earth: [1.22, .92, .66], rock: [1.15, .82, .64], bare: .12, woods: .3 }, dirt: [1.15, .92, .72],
+  look: NEW && 1, weathers: ['night', 'sunset', 'afternoon', 'clearing', 'rain', 'mist'], ground: { t0: [.70, .70, .34], t1: [1.02, .86, .46], earth: [1.22, .92, .66], rock: [1.15, .82, .64], bare: .12, woods: .3 }, dirt: [1.15, .92, .72],
   sun: [0.6, 0.3, 0.42], sunCol: '#ffab6a', sunPow: 2.6, amb: '#a08be0', ambPow: 0.8, bounce: '#b8765c', bouncePow: 0.45,
   zenith: '#2a1b6a', mid: '#8a55b4', horizon: '#ffb070', haze: '#c98a9c', hazeSun: '#ffb473', fog: 0.0007, cloud: 0.4, hills: '#805a94', stars: 0.7,
   grass: ['#b98a4a', '#cfa35a', '#98703e'], cliff: ['#b5694a', '#7a4238'], sand: '#e8c088', snow: 0, water: ['#1a3a70', '#4f8fb0'], waterLevel: 0,

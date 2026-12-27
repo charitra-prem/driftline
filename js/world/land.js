@@ -50,7 +50,7 @@ export function buildLand(path, def, th) {
 
 export function landMeshes(land, th, group, surf, path) {
   const CH = 30, vs = /* glsl */`attribute float aN;varying vec3 vW,vN;varying float vR;void main(){vW=position;vN=normal;vR=aN;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`;
-  if (surf) newLand(land, th, group, groundMat(surf, th), path); else oldLand(land, th, group, vs, CH);
+  if (surf) { const m = groundMat(surf, th), { uSurf, uT0, uT1 } = m.uniforms; land.look = { uSurf, uT0, uT1 }; newLand(land, th, group, m, path); } else oldLand(land, th, group, vs, CH);
   sea(land, th, group);
 }
 function oldLand(land, th, group, vs, CH) {
@@ -112,6 +112,11 @@ function newLand(land, th, group, m, path) {
   for (let j = 0; j <= RI; j++) for (let i = 0; i <= SEG; i++) { const [x, z, R] = ring((i % SEG) / SEG * 6.2831853, j), e = 3 + R * .010, y = wild(x, z), a = wild(x - e, z) - wild(x + e, z), b = wild(x, z - e) - wild(x, z + e), l = Math.hypot(a, 2 * e, b); P.push([x, y - (j === 0 ? 3 : 0), z, a / l, 2 * e / l, b / l]); }
   for (let s = 0; s < 8; s++) { const p = [], n = [], r = [], ix = [], C = SEG / 8; let hi = -99; for (let j = 0; j <= RI; j++) for (let i = 0; i <= C; i++) { const v = P[j * (SEG + 1) + s * C + i]; p.push(v[0], v[1], v[2]); n.push(v[3], v[4], v[5]); r.push(200); hi = Math.max(hi, v[1]); if (i && j) { const k = j * (C + 1) + i; ix.push(k, k - 1, k - C - 1, k - 1, k - C - 2, k - C - 1); } } if (hi > -3) mesh(p, n, r, ix, true); }
   shoulders(land, path, m, mesh);
+}
+// how high that bank stands above the land, d metres from the edge of the road: grass grows on it
+export function bankTop(land, o, sd, d) {
+  if (d > 2.6 || o.gap || o.loop || o.lip?.[sd] || o.surf === SURF.neon) return -1e9; const hw = o.w / 2, y = o.y + o.r[1] * sd * hw, l = Math.hypot(o.r[0], o.r[2]) || 1, at = e => land.h(o.x + sd * (o.r[0] * hw + o.r[0] / l * e), o.z + sd * (o.r[2] * hw + o.r[2] / l * e)), drop = y - at(2.2); if (drop <= -.6 || drop >= 2.4) return -1e9;
+  const foot = at(2.6), mid = mix(y - .05, foot, .55); return d < 1.5 ? mix(y - .03, mid, Math.max(0, d - .45) / 1.05) : mix(mid, foot - .12, (d - 1.5) / 1.1);
 }
 // a bank of earth from the edge of the road down to the land, so no side of the road deck shows where the two nearly meet
 function shoulders(land, path, m, mesh) {

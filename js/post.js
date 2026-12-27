@@ -23,10 +23,14 @@ export class Post {
     this.upP = new Pass('uniform sampler2D t,b;uniform vec2 px;void main(){vec4 c=texture2D(t,vUv)*4.;c+=(texture2D(t,vUv+vec2(px.x,0))+texture2D(t,vUv-vec2(px.x,0))+texture2D(t,vUv+vec2(0,px.y))+texture2D(t,vUv-vec2(0,px.y)))*2.;c+=texture2D(t,vUv+px)+texture2D(t,vUv-px)+texture2D(t,vUv+px*vec2(1,-1))+texture2D(t,vUv+px*vec2(-1,1));gl_FragColor=texture2D(b,vUv)+c/16.*.95;}', { t: { value: null }, b: { value: null }, px: { value: new THREE.Vector2() } });
     this.ray = LITE ? null : new THREE.WebGLRenderTarget(Math.ceil(w / 8), Math.ceil(h / 8), o); // the glow of the sun smeared away from it; whatever stands in front leaves a dark streak
     this.rayP = LITE ? null : new Pass('uniform sampler2D t;uniform vec3 sun;uniform float asp;void main(){vec2 d=(sun.xy-vUv)*.94;float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),l=length(d*vec2(asp,1.));vec3 c=vec3(0.);for(int i=0;i<14;i++){vec2 q=vUv+d*(float(i)+j)/14.;vec2 e=(q-sun.xy)*vec2(asp,1.);c+=min(texture2D(t,q).rgb,vec3(.6))*smoothstep(.42,.05,length(e));}gl_FragColor=vec4(c/14.*smoothstep(1.25,.1,l),1.);}', { t: { value: this.lv[0].texture }, sun: SUN, asp: { value: w / h } });
-    this.u = { rays: { value: this.ray?.texture }, sun: SUN, t: { value: this.scene.texture }, b: { value: this.up[0].texture }, sc: { value: 1 }, blur: { value: 0 }, vp: { value: new THREE.Vector2(.5, .56) }, dim: { value: 0 }, soft: { value: 0 }, asp: { value: w / h }, flash: { value: 0 }, ...GRADE };
-    this.comp = new Pass(/* glsl */`uniform sampler2D t,b;uniform float sc,blur,dim,soft,asp,flash;uniform vec2 vp;uniform vec3 gs,gh,gk,sun;uniform sampler2D rays;
+    this.u = { rays: { value: this.ray?.texture }, sun: SUN, t: { value: this.scene.texture }, b: { value: this.up[0].texture }, sc: { value: 1 }, blur: { value: 0 }, px: { value: new THREE.Vector2(1 / w, 1 / h) }, vp: { value: new THREE.Vector2(.5, .56) }, dim: { value: 0 }, soft: { value: 0 }, asp: { value: w / h }, flash: { value: 0 }, ...GRADE };
+    this.comp = new Pass(/* glsl */`uniform sampler2D t,b;uniform float sc,blur,dim,soft,asp,flash;uniform vec2 vp,px;uniform vec3 gs,gh,gk,sun;uniform sampler2D rays;
       void main(){vec2 d=(vUv-vp)*vec2(asp,1.);float r=length(d);vec3 c;vec2 car=(vUv-vec2(.5,.3))*vec2(asp*.9,1.);float k=blur*smoothstep(.22,1.05,r)*smoothstep(.16,.36,length(car));
-       if(k>.002){c=vec3(0.);vec2 q=(vp-vUv)*k;float j=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);for(int i=0;i<6;i++)c+=texture2D(t,(vUv+q*(float(i)+j)/6.)*sc).rgb;c/=6.;}else c=texture2D(t,vUv*sc).rgb;
+       if(k>.002){c=vec3(0.);vec2 q=(vp-vUv)*k;float j=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);for(int i=0;i<6;i++)c+=texture2D(t,(vUv+q*(float(i)+j)/6.)*sc).rgb;c/=6.;}else{c=texture2D(t,vUv*sc).rgb;
+#ifdef LITE
+        vec2 e=px*.8;vec3 q=(texture2D(t,vUv*sc+vec2(e.x,0.)).rgb+texture2D(t,vUv*sc-vec2(e.x,0.)).rgb+texture2D(t,vUv*sc+vec2(0.,e.y)).rgb+texture2D(t,vUv*sc-vec2(0.,e.y)).rgb)*.25;c=clamp(c+clamp((c-q)*.55,-.07,.07),0.,1.); // a phone's picture is stretched to a finer screen: bring the edges back
+#endif
+       }
        vec3 bl=texture2D(b,vUv).rgb;if(soft>0.)c=mix(c,pow(max(bl*.0+c,0.),vec3(1.)),1.);
        c=pow(c,vec3(2.2));c+=bl*.62;
 #ifndef LITE

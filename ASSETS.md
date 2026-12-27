@@ -11,6 +11,9 @@ Only put files here that are free to use without conditions (CC0) or that we mad
 | `assets/ground/sand*` | Poly Haven, [coast_sand_01](https://polyhaven.com/a/coast_sand_01) | CC0 |
 | `assets/sky/afternoon.webp` | Poly Haven, [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), sun lowered | CC0 |
 | `assets/ground/wood*` | Poly Haven, [weathered_brown_planks](https://polyhaven.com/a/weathered_brown_planks) | CC0 |
+| `assets/ground/lawn*` | ambientCG, [Grass004](https://ambientcg.com/view?id=Grass004) | CC0 |
+| `assets/ground/gravel*` | Poly Haven, [grass_path_2](https://polyhaven.com/a/grass_path_2) | CC0 |
+| `assets/ground/hill*` | Poly Haven, [rocky_terrain_02](https://polyhaven.com/a/rocky_terrain_02) | CC0 |
 | `assets/ground/snow*` | Poly Haven, [snow_02](https://polyhaven.com/a/snow_02) | CC0 |
 | `assets/sky/sunset.webp` | Poly Haven, [belfast_sunset_puresky](https://polyhaven.com/a/belfast_sunset_puresky), sun moved | CC0 |
 | `assets/sky/clearing.webp` | Poly Haven, [table_mountain_1_puresky](https://polyhaven.com/a/table_mountain_1_puresky), sun moved | CC0 |
@@ -28,7 +31,7 @@ Only put files here that are free to use without conditions (CC0) or that we mad
 | `assets/trees/quiver*` | Poly Haven, [quiver_tree_01](https://polyhaven.com/a/quiver_tree_01), reduced with `tools/blender/tree.py` | CC0 |
 | `assets/rocks/*` | Poly Haven, [namaqualand_boulder_02](https://polyhaven.com/a/namaqualand_boulder_02), [_03](https://polyhaven.com/a/namaqualand_boulder_03) and [_04](https://polyhaven.com/a/namaqualand_boulder_04), reduced with `tools/blender/rocks.py` | CC0 |
 | `assets/car/*` | our own, made by `tools/blender/car.py` | ours |
-| `assets/half/*` | half-size copies of the pictures above for phones, made by `tools/half.py` | same as the original |
+| `assets/half/*` | half-size copies of the ground, rock and car pictures for phones, made by `tools/half.py` | same as the original |
 
 ## Making them again
 

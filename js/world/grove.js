@@ -3,11 +3,11 @@ import { THREE } from '../gfx.js';
 import { LITE } from '../quality.js';
 import { M4, V3 } from './util.js';
 
-const _q = new THREE.Quaternion(), _y = new V3(0, 1, 0), _p = new V3(), _s = new V3(), BAND = 7;
+const _q = new THREE.Quaternion(), _y = new V3(0, 1, 0), _p = new V3(), _s = new V3(), BAND = LITE ? 4 : 7; // the metres over which one fades into the other
 const view = { box: new THREE.Frustum(), m: new M4(), p: new M4(), sp: new THREE.Sphere(), pos: new V3(1e9, 0, 0), dir: new V3(), was: new V3() };
 export class Grove {
   // near and far: lists of { geo, mat, shadow } drawn for each one. cut: where near turns into far. max: beyond this nothing is drawn. name: for test/clip.mjs
-  constructor(name, near, far, cut, max, height) { if (LITE) { cut *= .6; max *= .55; } Object.assign(this, { name, cut, max, height, parts: [near, far], items: [] }); }
+  constructor(name, near, far, cut, max, height) { if (LITE) { cut *= .85; max *= .6; } Object.assign(this, { name, cut, max, height, parts: [near, far], items: [] }); }
   add(x, y, z, turn, s, sy, col) { this.items.push({ x, y, z, h: this.height * sy, m: new M4().compose(_p.set(x, y, z), _q.setFromAxisAngle(_y, turn), _s.set(s, sy, s)).elements, c: col }); }
   build(group, order) {
     const n = this.items.length; this.sets = []; if (!n) return;
