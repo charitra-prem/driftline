@@ -7,6 +7,10 @@ export { PAINTS as LIVERIES };
 const RED = '.50,.040,.006'; // PAINT in car.py. Whatever has this colour in the files is repainted
 
 const LACQUER = /* glsl */`uniform vec3 uPaint;
+// woven carbon, close by only: how much lighter the thread is, and how much glossier
+vec2 weave(vec3 p){vec3 an=abs(normalize(cross(dFdx(p),dFdy(p))));vec2 q=(an.y>.6?p.xz:an.x>.6?p.zy:p.xy)*62.;float k=.6*sat(1.2-4.*max(fwidth(q.x),fwidth(q.y)));vec2 f=fract(q);float over=step(.5,fract((floor(q.x)+floor(q.y))*.5));float w=over>.5?f.x*(1.-f.x):f.y*(1.-f.y);return vec2(1.+k*(w*7.-.6),k*(w-.12)*.35);}
+// a grille with six-sided holes: 1 on the wire, 0 in a hole, and in between where the holes get too small to see
+float holes(vec2 p){p*=38.;vec2 r=vec2(1.,1.732),a=mod(p,r)-r*.5,b=mod(p-r*.5,r)-r*.5,g=abs(dot(a,a)<dot(b,b)?a:b);float d=max(g.x,dot(g,vec2(.5,.866))),w=fwidth(p.x)+fwidth(p.y);return mix(smoothstep(.40-w*.5,.40+w*.5,d),.36,sat(w*1.6-.55));}
 vec3 respray(vec3 c){const vec3 p=vec3(${RED});float k=sat((c.r-max(c.g,c.b))/(p.r-p.g));return max(c-k*p,0.)+k*uPaint;}
 // drops that sit on the panels and, where it is steep, run down (at speed: back). Gives a push for the normal and how much of a drop is there
 vec3 cell(vec2 p){vec2 i=floor(p),f=fract(p)-.5;float a=hash1(i+3.1),b=hash1(i+17.7);vec2 d=f-(vec2(a,b)-.5)*.5;float r=.10+.26*a*b;float k=smoothstep(r,r*.55,length(d));return vec3(d/r*k*step(.35,b),k*step(.35,b));}
@@ -22,9 +26,9 @@ vec3 coat(vec3 alb,vec3 n,vec3 p,float gl,float f0,float ao,float sh,float metal
 const paintMat = (c, paint) => { const k = c.map, M = (a, b) => (a / k.size[b]).toFixed(6); return mat({ uniforms: { ...paint, uLiv: { value: c.livery } }, vs: 'attribute float aAo,aBare;varying vec3 vW,vN,vL,vO;varying float vA,vB;void main(){vB=aBare;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=mat3(modelMatrix)*normal;vO=normal;vL=position;vA=aAo;gl_Position=projectionMatrix*viewMatrix*w;}', fs: /* glsl */`
 uniform sampler2D uLiv;uniform float uFlake;varying vec3 vW,vN,vL,vO;varying float vA,vB;${LACQUER}
 void main(){float x=(vL.z-(${k.z0.toFixed(4)}))*${M(k.px, 0)};vec2 a=vec2(x,1.-(vL.x*${M(k.px, 1)}+${M(k.top / 2, 1)})),b=vec2(x,1.-((${k.y1.toFixed(3)}-vL.y)*${M(k.px, 1)}+${M(k.top, 1)}+(vL.x<0.?${M(k.side, 1)}:0.)));
- // the picture is looked up from above, or from the side where the panel faces sideways
- vec2 dx=vec2(length(vec2(dFdx(x),dFdy(x))),0.),dy=vec2(0.,dx.x);vec4 t=textureGrad(uLiv,abs(normalize(vO).x)>.60?b:a,dx,dy);vec3 c=t.rgb*t.rgb*(.3*t.rgb+.7);c=respray(c);
- float w1=distance(vL.yz,vec2(-.13,-1.42))-.441,w2=distance(vL.yz,vec2(-.13,1.30))-.451,wl=min(w1,w2);float bare=max(smoothstep(.45,.55,vB),smoothstep(.0015,-.0015,wl)*step(.57,abs(vL.x)));c=mix(c,vec3(.011,.012,.014),bare);t.a=mix(t.a,0.,bare);
+ // the picture is looked up from above, or from the side where the panel faces outwards
+ vec2 dx=vec2(length(vec2(dFdx(x),dFdy(x))),0.),dy=vec2(0.,dx.x);vec4 t=textureGrad(uLiv,normalize(vO).x*sign(vL.x)>.60&&(abs(vL.x)>.5||vL.z<.7)?b:a,dx,dy);vec3 c=t.rgb*t.rgb*(.3*t.rgb+.7);c=respray(c);
+ float w1=distance(vL.yz,vec2(-.13,-1.42))-.441,w2=distance(vL.yz,vec2(-.13,1.30))-.451,wl=min(w1,w2);float bare=max(smoothstep(.45,.55,vB),smoothstep(.0015,-.0015,wl)*step(.57,abs(vL.x)));vec2 wv=weave(vL);c=mix(c,vec3(.013,.014,.016)*wv.x,bare);t.a=mix(t.a,.2+wv.y,bare);
  vec3 n=normalize(vN);float sh=shadowS(vW,n)*shadowC(vW+n*.03);c*=1.+uFlake*pow(sat(dot(n,normalize(cameraPosition-vW))),3.)*t.a;
 #ifndef LITE
  // metal flakes: grains that each lean a little differently and flash when they face the sun, a lamp above or the camera. Only while a grain is bigger than a pixel
@@ -34,9 +38,10 @@ void main(){float x=(vL.z-(${k.z0.toFixed(4)}))*${M(k.px, 0)};vec2 a=vec2(x,1.-(
  gl_FragColor=vec4(enc(haze(coat(c,n,vL,mix(.45,.985,t.a),mix(.03,.055,t.a),vA,sh,0.),vW)),0.);}` }); };
 const trimMat = u => mat({ vertexColors: true, uniforms: { ...u }, vs: 'attribute vec3 aMat;varying vec3 vW,vN,vC,vM,vL;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=mat3(modelMatrix)*normal;vC=color;vM=aMat;vL=position;gl_Position=projectionMatrix*viewMatrix*w;}', fs: `uniform float uBrake;varying vec3 vW,vN,vC,vM,vL;${LACQUER}
 void main(){vec3 n=normalize(vN),c0=vC;float gl=vM.x,f0=vM.y,glow=vM.z,red=step(.2,vC.r-vC.g);if(glow<.03)c0=respray(vC);
- // woven carbon, close by only
- if(f0>.043&&f0<.047&&gl>.5&&gl<.6){vec3 an=abs(normalize(cross(dFdx(vL),dFdy(vL))));vec2 q=(an.y>.6?vL.xz:an.x>.6?vL.zy:vL.xy)*62.;float k=.6*sat(1.2-4.*max(fwidth(q.x),fwidth(q.y)));vec2 f=fract(q);float over=step(.5,fract((floor(q.x)+floor(q.y))*.5));float w=over>.5?f.x*(1.-f.x):f.y*(1.-f.y);c0*=1.+k*(w*7.-.6);gl+=k*(w-.12)*.35;}
- float sh=shadowS(vW,n)*shadowC(vW+n*.03);vec3 c=coat(c0,n,vL,gl,f0,.75,sh,step(.2,f0));
+ if(f0>.043&&f0<.047&&gl>.5&&gl<.6){vec2 w=weave(vL);c0*=w.x;gl+=w.y;}
+ if(f0>.063&&f0<.069&&dot(uPaint,vec3(.21,.72,.07))>.24)c0=vec3(.012,.013,.016); // letters on light paint
+ float hole=0.;if(f0>.057&&f0<.061){hole=1.-holes(vL.xy);c0*=1.-hole;gl*=1.-hole;}
+ float sh=shadowS(vW,n)*shadowC(vW+n*.03);vec3 c=coat(c0,n,vL,gl,f0,.75,sh,step(.2,f0))*(1.-.92*hole);
  // lamps: white ones in front, red ones behind that flare under braking, and the rain light (.996 to .999) that blinks in the wet
  float g=0.;if(glow>.03){float rain=step(.9905,glow)*step(glow,.9985);g=red>.5?mix(.8+.6*uLamps+1.9*uBrake,step(.05,uWet)*step(.5,fract(uTime*2.))*3.,rain):.75+.75*uLamps;c=mix(vC*.06,vC*3.2*g+vec3(.6,.03,.02)*(uBrake*red*(1.-rain)),sat(g*4.));}
  gl_FragColor=vec4(enc(haze(c,vW)),sat(g)*mix(.75,.45+.5*uBrake,red)*step(.03,glow));}` });
