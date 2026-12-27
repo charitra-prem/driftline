@@ -3,7 +3,7 @@
 // Colours are sRGB hex. `sky` is a picture in assets/sky, `at` the column its sun stands in (tools/blender/ground.py prints it), `h` how high the light comes from in degrees.
 import { sky } from './assets.js';
 import { U, cv } from './gfx.js';
-import { PANO_U, skyEnv } from './look.js';
+import { FRESH, PANO_U, skyEnv } from './look.js';
 
 export const WEATHER = {
   afternoon: { name: 'Sunny', sky: 'afternoon', at: .59509, h: 36, sun: ['#ffdcae', 4.3], amb: ['#a9c6ee', 1.05], bounce: ['#a89a78', .62], haze: '#b4c8da', hazeSun: ['#ffe3bd', 1.08], fog: .0006 },
@@ -12,7 +12,8 @@ export const WEATHER = {
   rain: { name: 'Heavy rain', sky: 'rain', at: .46667, h: 45, pow: 1.05, sun: ['#c9d2de', .7], amb: ['#a9b5c4', 1.02], bounce: ['#6e756a', .42], haze: '#8c959d', hazeSun: ['#98a0a6', 1], fog: .0019, wet: 1, rain: 1, lamps: .55, wind: 2 },
   mist: { name: 'Morning mist', sky: 'mist', at: .61462, h: 26, pow: 1, sun: ['#ffe6c2', 1.9], amb: ['#c3d0df', .85], bounce: ['#98a08e', .45], haze: '#c6cfd8', hazeSun: ['#fff0d6', 1.15], fog: .0013, mist: [.0055, 9], wet: .3, lamps: .4, wind: .3 },
   night: { name: 'Night', sky: 'night', at: .60071, h: 30, pow: .075, sun: ['#9fb9ff', .42], amb: ['#4a64a4', .30], bounce: ['#2c3550', .2], haze: '#1b2942', hazeSun: ['#31456b', 1], fog: .0009, wet: .5, lamps: 1, flood: 1, wind: .7 },
-  snowfall: { name: 'Snowfall', sky: 'snow', at: .25696, h: 40, pow: .95, sun: ['#e6ebf2', .9], amb: ['#bccadb', .92], bounce: ['#a9b4c2', .5], haze: '#bcc6d0', hazeSun: ['#d6dce2', 1], fog: .0020, snow: 1, flakes: 1, lamps: .4, wind: 1.2 },
+  snownight: { name: 'Snowy night', sky: 'night', at: .60071, h: 30, pow: .09, sun: ['#9fb9ff', .6], amb: ['#5672b8', .44], bounce: ['#3a4a74', .3], haze: '#24365a', hazeSun: ['#3a5180', 1], fog: .0013, snow: .7, flakes: 1, lamps: 1, flood: 1, wind: .6 },
+  snowfall: { name: 'Snowfall', sky: 'snow', at: .25696, h: 40, pow: 1.7, sun: ['#eef1f5', 1.3], amb: ['#c3d0e0', 1.15], bounce: ['#a9b4c2', .5], haze: '#d0d8e0', hazeSun: ['#e2e6ea', 1.05], fog: .0020, snow: 1, flakes: 1, lamps: .4, wind: 1.2 },
 };
 export const RAIN = { value: 0 }, FLAKES = { value: 0 }; // what falls, read by world/air.js
 
@@ -27,7 +28,7 @@ export async function applyWeather(r, id, th, still = () => true) {
   if (!p) { p = await sky(`sky/${w.sky}.webp`, w.at); skies.set(w.sky, p); if (skies.size > 2) { const [k, old] = skies.entries().next().value; old.uPano.value.dispose(); skies.delete(k); } } if (!still()) return;
   const az = Math.atan2(th.sun[2], th.sun[0]) + (w.turn || 0), e = w.h * Math.PI / 180; U.uSun.value.set(Math.cos(az) * Math.cos(e), Math.sin(e), Math.sin(az) * Math.cos(e));
   U.uSunCol.value.copy(cv(...w.sun)); U.uAmb.value.copy(cv(...w.amb)); U.uBounce.value.copy(cv(...w.bounce)); U.uHaze.value.copy(cv(w.haze)); U.uHazeSun.value.copy(cv(...w.hazeSun)); U.uFog.value = w.fog; U.uMist.value.set(...(w.mist || [0, 10]));
-  U.uWet.value = w.wet || 0; U.uRain.value = RAIN.value = w.rain || 0; U.uSnow.value = Math.max(w.snow || 0, th.snow || 0); FLAKES.value = w.flakes || 0; U.uLamps.value = w.lamps || 0; U.uFlood.value = w.flood || 0; U.uWind.value = w.wind ?? 1; U.uLampCol.value.set(1, .93, .82).multiplyScalar(2.6);
+  U.uWet.value = th.snow ? 0 : w.wet || 0; if (th.snow) U.uBounce.value.multiplyScalar(1.35); FRESH.value = w.snow || 0; U.uRain.value = RAIN.value = w.rain || 0; U.uSnow.value = Math.max(w.snow || 0, th.snow || 0); FLAKES.value = w.flakes || 0; U.uLamps.value = w.lamps || 0; U.uFlood.value = w.flood || 0; U.uWind.value = w.wind ?? 1; U.uLampCol.value.set(...(th.decor ? [1, .74, .44] : [1, .93, .82])).multiplyScalar(th.decor ? 1.7 : 2.6);
   PANO_U.uPano.value = p.uPano.value; PANO_U.uPanoSun.value = w.at; PANO_U.uSunAz.value = az; PANO_U.uPanoPow.value = w.pow ?? 1; skyEnv(r, PANO_U);
 }
 // Places that are still in the old look have no weather

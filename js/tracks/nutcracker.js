@@ -1,6 +1,6 @@
 // Nutcracker: a wooden Christmas track on stilts. Odd corners, a tall wall to ride, a spiral down a wooden well and a half-pipe snake.
 export default {
-  id: 'nutcracker', name: 'Nutcracker', theme: 'christmas', seed: 25, blurb: 'Wooden floors, odd corners and walls you can ride',
+  id: 'nutcracker', name: 'Nutcracker', theme: 'christmas', weather: 'snownight', seed: 25, blurb: 'Wooden floors, odd corners and walls you can ride',
   landmark: [60, -64, 5], // a giant tree in the middle: x, z, size
   medals: [43.5, 45.5, 51, 66],
   points: [

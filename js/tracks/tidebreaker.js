@@ -1,6 +1,6 @@
 // Tidebreaker: every surface once, about 77 seconds for a good driver.
 export default {
-  id: 'tidebreaker', name: 'Tidebreaker', theme: 'coast', seed: 7, blurb: 'Every surface, one loop, two big jumps',
+  id: 'tidebreaker', name: 'Tidebreaker', theme: 'coast', weather: 'afternoon', seed: 7, blurb: 'Every surface, one loop, two big jumps',
   // seconds: author, gold, silver, bronze (measured with test/drive.mjs)
   medals: [81, 87, 97, 118],
   points: [

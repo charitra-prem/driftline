@@ -80,7 +80,7 @@ export function decorate(path, land, th, def, group, Scatter) {
     place(150, 9, 46, 3.4, (x, h, z) => trees.add(x, h - 0.3, z, r() * 6, 0.8 + r() * 0.9, [1, 1, 1])); place(26, 16, 70, 1.6, (x, h, z, o) => huts.add(x, h - 0.3, z, face(x, z, o), 1.15 + r() * 0.3, [1, 1, 1])); place(110, 7, 26, 3, (x, h, z) => gifts.add(x, h - 0.2, z, r() * 6, 0.7 + r() * 1.5, BULBS[(r() * 5) | 0].map(v => v * 0.75))); place(34, 7, 24, 2.4, (x, h, z, o) => men.add(x, h - 0.2, z, face(x, z, o), 0.9 + r() * 0.8, [1, 1, 1]));
     if (def.landmark) { const [x, z, s] = def.landmark; trees.add(x, land.h(x, z) - 1, z, 0.4, s, [1, 1, 1]); }
     for (const t of [trees, gifts, men, huts]) { t.build(group, 10); scat.push(t); }
-    snowfall(quiet);
+    if (!th.look) snowfall(quiet); // the new look has its own, in world/air.js
   } else {
     const cols = [['#e0312f', '#fff2d8'], ['#f39a1c', '#7a2fb0'], ['#1d8f8a', '#fff2d8'], ['#d92f7c', '#ffd23a']].map(([a, b]) => new Scatter([tent(lin(a), lin(b))], solid, 200, 0, 1300)); place(90, 12, 75, 2.2, (x, h, z) => cols[(r() * 4) | 0].add(x, h - 0.3, z, r() * 6, 0.9 + r() * 0.9, [1, 1, 1])); for (const t of cols) { t.build(group, 10); scat.push(t); }
     for (const [x, z, s = 1, a = 0] of def.wheels || []) { // big wheels

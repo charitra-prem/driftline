@@ -1,6 +1,6 @@
 // Whiteout: flat-out speed. Wide sweepers, a bobsleigh run and a loop.
 export default {
-  id: 'whiteout', name: 'Whiteout', theme: 'whiteshore', seed: 12, blurb: 'Flat-out sweepers, a bobsleigh run and a loop',
+  id: 'whiteout', name: 'Whiteout', theme: 'whiteshore', weather: 'snowfall', seed: 12, blurb: 'Flat-out sweepers, a bobsleigh run and a loop',
   medals: [33, 35, 38.5, 47],
   points: [
     { x: -330, z: -150, y: 20, on: { surf: 'tarmac', w: 25 } },

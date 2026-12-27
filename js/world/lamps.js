@@ -1,4 +1,5 @@
 // Floodlights along the road. They stand there in every weather and shine when U.uFlood is up. Their light is a picture of the course from above, read by lampAt() in gfx.js.
+import { lampRows } from '../decor.js';
 import { Geo, THREE, U, lin, mat, solidVS } from '../gfx.js';
 
 const GAP = 22; // samples of 2 m between two masts
@@ -13,6 +14,7 @@ export function lampSpots(path, land) {
   return out;
 }
 export function lamps(path, land, th, group) {
+  if (th.decor) { bake(lampRows(path, th).rows.map(i => ({ o: path.S[i] })), land); return; } // the arches with bulbs light the road there
   const g = new Geo(), steel = lin('#7f868e'), dark = lin('#23272e'), glow = [1, .95, .86], spots = lampSpots(path, land);
   for (const { x, y, z, o, sd } of spots) {
     const top = Math.max(o.y + 11, y + 9), R = [-o.r[0] * sd, 0, -o.r[2] * sd], l = Math.hypot(R[0], R[2]) || 1; R[0] /= l; R[2] /= l; const F = [-R[2], 0, R[0]], at = (a, h) => [x + R[0] * a, h, z + R[2] * a];

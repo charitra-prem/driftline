@@ -1,6 +1,6 @@
 // Well of Death: a fairground at dusk, named after the Maut ka Kuan show. Almost every corner is a tall wall.
 export default {
-  id: 'well-of-death', name: 'Well of Death', theme: 'mela', seed: 31, blurb: 'Maut ka Kuan: two wooden wells and a wall in every corner',
+  id: 'well-of-death', name: 'Well of Death', theme: 'mela', weather: 'night', seed: 31, blurb: 'Maut ka Kuan: two wooden wells and a wall in every corner',
   wheels: [[-215, 60, 1, 0.5], [215, 95, 1.1, -0.6]], // big wheels: x, z, size, direction
   medals: [35, 36.5, 41.5, 55],
   points: [

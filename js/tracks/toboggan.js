@@ -1,6 +1,6 @@
 // Toboggan: an easy one. A long wooden sledge run downhill with a curved wall on both sides that keeps you on the road.
 export default {
-  id: 'toboggan', name: 'Toboggan', theme: 'snowday', seed: 44, blurb: 'Easy: a downhill sledge run with walls on both sides',
+  id: 'toboggan', name: 'Toboggan', theme: 'snowday', weather: 'afternoon', seed: 44, blurb: 'Easy: a downhill sledge run with walls on both sides',
   medals: [25.9, 27.6, 31.5, 43],
   points: [
     { x: -330, z: -210, y: 66, on: { surf: 'wood', w: 18 } },

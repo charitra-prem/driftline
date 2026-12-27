@@ -55,7 +55,7 @@ vec3 lit0(vec3 alb,vec3 n,vec3 wp,float gl,float f0,float ao,float sh){
 float snowOn(vec3 n,vec3 wp){return uSnow*smoothstep(.30,.72,n.y+.16*sin(wp.x*1.7+wp.y*2.3)*sin(wp.z*1.9));}
 vec3 lit(vec3 alb,vec3 n,vec3 wp,float gl,float f0,float ao,float sh){
   if(uWet>0.){float w=uWet*(.45+.55*sat(n.y));alb*=1.-.36*w;gl=mix(gl,max(gl,mix(.34,.76,smoothstep(.14,.32,gl))),w*.8);f0=max(f0,.025);}
-  if(uSnow>0.){float s=snowOn(n,wp);alb=mix(alb,vec3(.80,.84,.90),s);gl=mix(gl,.25,s);}
+  if(uSnow>0.){float s=snowOn(n,wp);alb=mix(alb,vec3(.58,.63,.70),s);gl=mix(gl,.25,s);}
   return lit0(alb,n,wp,gl,f0,ao,sh);
 }
 `;
