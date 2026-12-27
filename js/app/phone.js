@@ -34,8 +34,16 @@ const down = e => {
 const move = e => { const f = held.get(e.pointerId); if (!f) return; f.x = e.clientX; f.y = e.clientY; if (f.steer) steer(); else pedal(); };
 const up = e => { const f = held.get(e.pointerId); if (!f) return; held.delete(e.pointerId); if (f.steer) steer(); else pedal(); };
 
-// tilting: how far the phone is turned like a wheel, whatever angle it is held at. iPhones ask the player first, and only on a touch.
-const onTilt = e => { if (e.beta == null) return; const way = screen.orientation?.angle ?? window.orientation ?? 90; tilt = Math.asin(Math.sin(e.beta * Math.PI / 180)) * 180 / Math.PI * (way === 90 ? 1 : -1); };
+// Tilting: how far the phone is turned like a wheel from how it was held when the driving started, so it also works leaning over or lying down.
+// `sky` is where the sky is, seen from the phone: x to its right edge, y to its top edge (left or right when held sideways), z out of the screen. iPhones ask the player first, and only on a touch.
+let sky = null, face = null, straight = 0, side = 0;
+const onTilt = e => { if (e.beta == null) return; const R = Math.PI / 180, b = e.beta * R, c = (e.gamma || 0) * R; sky = [-Math.cos(b) * Math.sin(c), Math.sin(b), Math.cos(b) * Math.cos(c)]; };
+const turned = () => Math.atan2(sky[1], sky[0] * face[0] + sky[2] * face[1]), near = a => Math.atan2(Math.sin(a), Math.cos(a));
+function wheel(fresh) { // fresh: take how the phone is held now as straight ahead. During the countdown it follows the hands softly
+  if (!sky) return; const s = (screen.orientation?.angle ?? window.orientation ?? 90) === 90 ? 1 : -1;
+  if (fresh || !face || s !== side) { side = s; const x = sky[0] + s * .5, l = Math.hypot(x, sky[2]) || 1; face = [x / l, sky[2] / l]; straight = turned(); } else if (g.state === 'count') straight += near(turned() - straight) * .1;
+  tilt = near(turned() - straight) * 180 / Math.PI * s;
+}
 async function askTilt() {
   if (cfg.by !== 'tilt' || tilting) return; tilting = true;
   try { const ask = window.DeviceOrientationEvent?.requestPermission; if (ask && await ask.call(DeviceOrientationEvent) !== 'granted') throw new Error('not allowed'); addEventListener('deviceorientation', onTilt); } catch (e) { report.log('tilt', e); cfg.by = 'stick'; save(); tilting = false; }
@@ -67,7 +75,7 @@ function menuDown(e) {
 function menuMove(e) { if (tap?.id !== e.pointerId) return; if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 14) tap.slid = true; if (tap.slid && g.page === 'tracks' && Math.abs(e.clientY - tap.at) > 60) { input.pressed.add(e.clientY < tap.at ? 'down' : 'up'); tap.at = e.clientY; } }
 function menuUp(e) { if (tap?.id !== e.pointerId) return; const t = tap; tap = null; if (!t.slid) point(e); }
 
-let turn = false, lock = null, shown = null, pads = 0, was = false, aside = false; // aside: a controller is connected, but the player chose to touch
+let turn = false, lock = null, shown = null, pads = 0, was = false, counting = false, aside = false; // aside: a controller is connected, but the player chose to touch
 async function awake(on) { try { if (on && !lock) { lock = 'asking'; lock = await navigator.wakeLock?.request('screen') ?? null; lock?.addEventListener('release', () => { lock = null; }); } else if (!on && lock?.release) { const l = lock; lock = null; await l.release(); } } catch { lock = null; } }
 
 // when the game takes over: fill the phone's screen and turn it sideways, where the browser allows that (iPhones don't)
@@ -84,7 +92,7 @@ export function watch() { // once per picture
   const inGame = $('intro').hidden, live = inGame && (g.state === 'race' || g.state === 'count');
   if (inGame && upright() && live) { pause(); turn = true; } if (!upright() || !inGame) turn = false; // the menus also work upright, driving doesn't
   // a connected controller takes the touch controls off the picture, also when the race was started or resumed with a finger
-  const n = input.pads().length, p = isPhone && input.padReady; if (p) { if (n > pads || performance.now() - input.used < 300) aside = false; if (input.mode === 'touch' && !aside && live && (!was || n > pads || performance.now() - input.used < 300)) { input.mode = 'pad'; input.padId = p.id; } } was = live;
+  const n = input.pads().length, p = isPhone && input.padReady; if (p) { if (n > pads || performance.now() - input.used < 300) aside = false; if (input.mode === 'touch' && !aside && live && (!was || n > pads || performance.now() - input.used < 300)) { input.mode = 'pad'; input.padId = p.id; } } if (live && cfg.by === 'tilt') wheel(!was || (g.state === 'count' && !counting)); counting = live && g.state === 'count'; was = live;
   const show = live && input.mode === 'touch' && !upright(); if (show !== shown) { shown = show; box.hidden = !show; box.dataset.steer = cfg.by; letGo(); } if (show) { steer(); pedal(); } swipe(inGame); $('turn').hidden = !(inGame && upright() && (turn || $('sheet').hidden)); $('noturn').hidden = !turn;
   if (!inGame) { // the page before the game: a gamepad's bottom button presses Race
     if (input.mode === 'pad') { padNav(); input.flush(); }
