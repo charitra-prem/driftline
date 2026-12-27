@@ -20,7 +20,7 @@ export function control(does) {
   if (input.take('ok') | input.take('trig')) { const r = L[g.menuSel]; does.tick(1); choose(at(), r); does.race(at()); } else if (input.take('back') | input.take('menu')) { does.tick(0); does.back(); }
 }
 // race this friend's ghost. On your own line, or a friend without a time: the next friend up, as always
-export function choose(id, r) { raceGhost(id, r?.run && !r.me ? r : null); if (r?.run && !cfg.ghost) cfg.ghost = 1; }
+export function choose(id, r) { raceGhost(id, r?.run && !r.me ? r : null); if (r?.run && !r.me && cfg.crowd === 'off') cfg.crowd = 'one'; }
 
 export const view = names => ({ ready: ready(), named: named(), group: net.state.board?.name || net.state.my.groups.find(x => x.code === net.state.my.group)?.name || '', loading: !net.state.board && !net.state.error, error: net.state.error, id: at(), track: names[at()]?.name || at(), n: TRACKS.indexOf(at()), of: TRACKS.length, lines: lines(), sel: g.menuSel, news: shown.map(n => ({ ...n, on: names[n.track]?.name || n.track })) });
 // the friend to beat on the track that is loaded

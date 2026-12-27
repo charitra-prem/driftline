@@ -14,7 +14,7 @@ export class Input {
   constructor() {
     this.k = new Set(); this.pressed = new Set(); this.prev = {}; this.session = null; this.sens = 1; this.nav = { x: 0, y: 0, t: 0 }; this.steer = 0; this.haptic = .75; this.queue = []; this.quiet = {};
     this.mode = 'keys'; this.touch = { steer: 0, gas: 0, brake: 0 }; this.buzz = false; this.padId = ''; this.used = -1e9; this.awake = {}; try { this.layouts = JSON.parse(localStorage.getItem(LAYOUTS)) || {}; } catch { this.layouts = {}; }
-    addEventListener('keydown', e => { if (e.repeat) return; const c = e.code; this.mode = 'keys'; this.k.add(c); const m = { Enter: 'ok', Space: 'ok', Escape: 'menu', Backspace: 'restart', KeyR: 'respawn', KeyC: 'cam', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[c]; if (m) { this.pressed.add(m); if (m !== 'ok' || document.activeElement === document.body) e.preventDefault(); } });
+    addEventListener('keydown', e => { if (e.repeat || document.querySelector?.('dialog[open]')) return; /* a dialog, maybe with a name being typed, has the keyboard */ const c = e.code; this.mode = 'keys'; this.k.add(c); const m = { Enter: 'ok', Space: 'ok', Escape: 'menu', Backspace: 'restart', KeyR: 'respawn', KeyC: 'cam', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[c]; if (m) { this.pressed.add(m); if (m !== 'ok' || document.activeElement === document.body) e.preventDefault(); } });
     addEventListener('keyup', e => this.k.delete(e.code)); addEventListener('blur', () => this.k.clear());
   }
   read() { // -> {steer, gas, brake}, plus this.pressed for one-shot buttons

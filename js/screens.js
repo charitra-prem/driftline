@@ -1,6 +1,6 @@
 // The menus and the results, drawn on the 1920x1080 page. What a row does is decided in main.js; this file is only looks.
 import { PAINTS } from './paints.js';
-import { fmt, gap, PAL as P, MEDAL, menu, addHit } from './hud.js';
+import { cut, fmt, gap, PAL as P, MEDAL, menu, addHit } from './hud.js';
 const ease = t => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
 
 export function logo(h, x, y, s) { // y = baseline
@@ -76,7 +76,7 @@ export function results(h, d) {
 }
 
 // a line of a board: place, name, time. The player's own line is marked
-const cut = (h, t, s, w) => { if (h.width(t, s) <= w) return t; let u = [...t]; while (u.length > 1 && h.width(u.join('') + '...', s) > w) u.pop(); return u.join('') + '...'; };
+
 function boardLine(h, r, x, y, w, H, { on = false, s = 42 } = {}) {
   const b = y + H / 2 + s * .35; h.rect(x, y, w, H, on ? P.hot : P.white, on ? 1 : r.me ? .2 : .05, 3); h.text(r.n ? String(r.n) : '-', x + 44, b, s, { f: 0, al: 'c', c: on || r.n !== 1 ? P.white : P.yel, a: r.n ? 1 : .5, sh: 0 });
   const rgb = PAINTS[r.car]?.[2].match(/\w\w/g).map(v => parseInt(v, 16) / 255), nx = rgb ? 130 : 92; if (rgb) { h.rect(x + 86, y + H / 2 - s * .36, 26, s * .72, P.ink, .5, 5); h.rect(x + 89, y + H / 2 - s * .36 + 3, 20, s * .72 - 6, rgb, 1, 3); }

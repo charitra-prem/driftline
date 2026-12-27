@@ -1,0 +1,23 @@
+// An invitation with the published game and the real score server: a made-up player makes the links, a new friend opens one, joins and sees the first one's lap. Both are deleted again.
+// It runs js/net.js as it is online, without a browser. node server/live-invite.mjs [address of the game] [address of a server, only for a game on this computer]
+import assert from 'assert/strict'; import fs from 'fs'; import os from 'os'; import path from 'path'; import { pathToFileURL } from 'url';
+import track from '../js/tracks/toboggan.js'; import { buildPath, buildRoad, Collider, through } from '../js/track.js'; import { Car, DT } from '../js/physics.js'; import { Autopilot } from '../js/autopilot.js';
+const page = process.argv[2] || 'https://charitra-prem.github.io/driftline/', server = process.argv[3], dir = fs.mkdtempSync(path.join(os.tmpdir(), 'driftline-live-')), get = async f => { const r = await fetch(new URL(f, page), { cache: 'no-store' }); assert.ok(r.ok, f + ' is not there'); return r.text(); };
+const html = await get('index.html'), v = html.match(/main\.js\?v=(\d+)/)[1]; for (const f of ['net', 'boards', 'lap', 'paints', 'report']) fs.writeFileSync(path.join(dir, f + '.js'), await get(`js/${f}.js?v=${v}`)); fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
+for (const f of ['js/app/invite.js', 'js/app/welcome.js']) { assert.ok(html.includes(`./${f}?v=${v}`)); await get(`${f}?v=${v}`); } for (const id of ['invitenow', 'invite', 'welcome']) assert.ok(html.includes(`id="${id}"`), id);
+const G = globalThis, def = (k, value) => Object.defineProperty(G, k, { value, configurable: true, writable: true }); let n = 0;
+async function visit(href) { // one more device that opens this address
+  const s = new Map(), u = new URL(href); if (server) u.searchParams.set('server', server); def('location', u); def('localStorage', { getItem: k => s.get(k) ?? null, setItem: (k, v) => { s.set(k, String(v)); }, removeItem: k => s.delete(k) }); def('addEventListener', () => {}); def('window', G); if (!G.document) def('document', { addEventListener() {}, querySelector: () => null }); if (!G.navigator?.userAgent) def('navigator', { userAgent: 'test' });
+  fs.mkdirSync(path.join(dir, String(++n))); for (const f of fs.readdirSync(dir)) if (/\.js(on)?$/.test(f)) fs.copyFileSync(path.join(dir, f), path.join(dir, String(n), f)); const net = await import(pathToFileURL(path.join(dir, String(n), 'net.js'))); return { net, at: f => { def('location', u); return f(); } };
+}
+const road = buildPath(track), car = new Car(new Collider(road, buildRoad(road)), () => -50), ap = new Autopilot(road, .9), gates = [...road.cps, road.finishI], d = [], s = [], o = road.S[road.startI]; car.s = o.s; car.reset([o.x, o.y, o.z], o.f, o.u);
+for (let i = 0; s.length < gates.length && i < 60 / DT; i++) { if (i % 10 === 0) d.push(...car.p.map(v => Math.round(v * 100) / 100), ...car.q.map(v => Math.round(v * 1e4) / 1e4)); car.step(ap.drive(car), road.pads); if (through(road, gates[s.length], car.p)) s.push((i + 1) * DT); }
+const until = async (f, what) => { for (let i = 0; i < 150; i++) { if (f()) return; await new Promise(r => setTimeout(r, 100)); } throw new Error('waited too long: ' + what); }, all = [];
+try {
+  const A = await visit(page), a = A.net; all.push(a); a.useCar('ember'); await a.enroll('Test A'); await a.myGroup(); a.finished({ track: 'toboggan', t: s.at(-1), s, d, top: 80 }); await until(() => a.times('toboggan').length === 1, 'the lap on the board'); const links = A.at(() => [a.inviteLink('toboggan'), a.inviteLink()]);
+  for (const [i, href] of links.entries()) {
+    const b = (await visit(href)).net, name = 'Test ' + 'BC'[i]; all.push(b); await until(() => b.state.host, 'who invites'); assert.equal(b.inviter().name, 'Test A'); assert.equal(b.driverOf('ember').name, 'Test A'); b.useCar(['azure', 'lime'][i]); await b.enroll(name);
+    assert.equal(b.state.invite, null); const [r] = b.times('toboggan'), L = await b.lapOf(r); assert.equal(r.name, 'Test A'); assert.equal(r.car, 'ember'); assert.equal(L.d.length, d.length); assert.deepEqual(b.everyone('toboggan').map(x => x.name), ['Test A', 'Test B', 'Test C'].slice(0, i + 2)); console.log(`ok   ${name} opens ${i ? 'the link to the game' : 'the link to the track'}, joins and gets the lap of Test A`);
+  }
+  console.log('version', v, 'at', page, 'works with the server');
+} catch (e) { console.error(e); process.exitCode = 1; } finally { for (const x of all) if (x.state.my.key) await x.deleteMe().then(() => {}, e => { console.error('could not delete', e.message); process.exitCode = 1; }); fs.rmSync(dir, { recursive: true, force: true }); console.log('test players deleted'); process.exit(); }

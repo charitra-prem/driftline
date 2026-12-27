@@ -16,7 +16,8 @@ import { $, H, W, allTracks, canvas, cfg, clamp, g, input, lerp, post, save, snd
 import { photo } from './frame.js';
 import * as film from './film.js';
 import * as friends from './friends.js';
-import { pacing, startPace } from './ghosts.js';
+import { pacing, recall, startPace } from './ghosts.js';
+import { openInvite } from './invite.js';
 import { isPhone, touchRows } from './phone.js';
 import { car, changeWeather, def, frac, fx, load, path } from './load.js';
 import { place, startRun, syncPrev } from './race.js';
@@ -39,6 +40,7 @@ const TABS = {
     ...weatherRow(),
     { label: 'Camera', value: CAMS[cfg.cam].n, adj: d => { cfg.cam = (cfg.cam + d + CAMS.length) % CAMS.length; save(); } },
     { label: 'Ghost', value: ['Off', 'Your best run', 'Pace car'][cfg.ghost], adj: d => { cfg.ghost = (cfg.ghost + d + 3) % 3; save(); if (cfg.ghost && !g.pace && !pacing()) startPace(); } },
+    ...(friends.online ? [{ label: 'Friends\' cars', value: { all: 'Everyone', one: 'The next to beat', off: 'Off' }[cfg.crowd], adj: d => { const L = ['all', 'one', 'off']; cfg.crowd = L[(L.indexOf(cfg.crowd) + d + 3) % 3]; save(); recall(); } }] : []),
     { label: 'Steering', value: pct(cfg.sens), bar: (cfg.sens - 50) / 100, adj: d => { adj('sens', d, 50, 150, 10); input.sens = cfg.sens / 100; } },
     { label: 'Car colour', value: paintName(cfg.livery), adj: nextCar }],
   Touch: () => touchRows(),
@@ -52,12 +54,13 @@ const tabs = () => Object.keys(TABS).filter(t => t === 'Screen' ? inVR() : t !==
 // Weather: the track's own, one that the player picks for every track, or a new one each time a track loads
 const skies = () => ['track', ...(THEMES[def.theme].weathers || []), 'surprise'], skyName = () => { const w = WEATHER[g.weather].name; return cfg.weather === 'surprise' ? 'Surprise me' : skies().includes(cfg.weather) && cfg.weather !== 'track' ? w : `Auto: ${w}`; };
 const weatherRow = () => THEMES[def?.theme]?.weathers && g.weather ? [{ label: 'Weather', value: skyName(), adj: d => { const L = skies(), i = Math.max(0, L.indexOf(cfg.weather)); changeWeather(L[(i + d + L.length) % L.length]); } }] : [];
+const inviteRow = () => friends.online ? [{ label: 'Invite friends', main: true, go: openInvite }] : [];
 const PAGES = {
   main: () => [{ label: 'Race', go: () => start() }, { label: 'Tracks', go: openTracks }, ...(friends.online ? [{ label: 'Friends', value: friends.teaser(), go: openFriends }] : []), { label: 'Highlights', go: () => { waiting = !ready() || !watchBest(); if (waiting && !g.pace && !pacing()) startPace(); } }, { label: 'Settings', go: () => go('settings') }, { label: 'Exit', go: () => startPage() }],
   settings: () => [{ adj: d => { g.tab = (g.tab + d + tabs().length) % tabs().length; }, go: () => { g.menuSel = 1; } }, ...TABS[tabs()[Math.min(g.tab, tabs().length - 1)]](), { label: 'Back', go: back }],
   controls: () => [{ label: 'Back', go: back }],
-  pause: () => [{ label: 'Resume', go: resume }, { label: 'Restart', go: () => { g.pausedPage = null; startRun(false); } }, { label: 'Settings', go: () => go('settings') }, { label: 'How to drive', go: () => go('controls') }, { label: 'Quit to menu', go: () => home() }],
-  finish: () => [{ label: 'Race again', go: () => startRun(false) }, { label: 'Next track', value: info(nextTrack())?.name, go: () => race(nextTrack()) }, { label: 'All tracks', go: () => { if (isPhone) home('tracks'); else { toTitle(); openTracks(); } } }, ...(friends.online && !friends.named() ? [{ label: 'Race your friends', go: () => startPage('friends') }] : []), { label: 'Main menu', go: () => home() }],
+  pause: () => [{ label: 'Resume', go: resume }, { label: 'Restart', go: () => { g.pausedPage = null; startRun(false); } }, ...inviteRow(), { label: 'Settings', go: () => go('settings') }, { label: 'How to drive', go: () => go('controls') }, { label: 'Quit to menu', go: () => home() }],
+  finish: () => [{ label: 'Race again', go: () => startRun(false) }, ...inviteRow(), { label: 'Next track', value: info(nextTrack())?.name, go: () => race(nextTrack()) }, { label: 'All tracks', go: () => { if (isPhone) home('tracks'); else { toTitle(); openTracks(); } } }, { label: 'Main menu', go: () => home() }],
 };
 export function pause() { if (g.state !== 'race' && g.state !== 'count') return; g.resumeTo = g.state; g.state = 'pause'; g.pausedPage = 'pause'; go('pause'); input.settle(); }
 function resume() { g.state = g.resumeTo; g.pausedPage = null; input.flush(); }

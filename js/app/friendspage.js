@@ -11,12 +11,12 @@ import { ours } from './pages.js';
 import { dialog, pickTrack, race, showRun, status } from './startpage.js';
 
 const { state } = net, { my } = state;
-const el = (tag, set = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(set)) if (k in e) e[k] = v; else e.setAttribute(k, v); e.append(...kids.filter(k => k != null)); return e; };
-const name = id => ours[id]?.name || id, groupOf = code => my.groups.find(g => g.code === code);
+export const el = (tag, set = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(set)) if (k in e) e[k] = v; else e.setAttribute(k, v); e.append(...kids.filter(k => k != null)); return e; };
+export const name = id => ours[id]?.name || id, groupOf = code => my.groups.find(g => g.code === code);
 let track = null, mode = '', board = null;
 
 // a field with a button. `go(value)` may fail: the message then shows below
-function ask({ label, button, value = '', most, hint, go, big, upper }) {
+export function ask({ label, button, value = '', most, hint, go, big, upper }) {
   const box = el('input', { value, maxLength: most, autocomplete: 'off', spellcheck: false, required: true, 'aria-label': label }), b = el('button', { textContent: button, className: big ? 'small' : 'quiet small' }), say = el('p', { className: 'say', role: 'status' }); if (upper) box.autocapitalize = 'characters'; if (hint) box.placeholder = hint;
   return el('form', { onsubmit: async e => { e.preventDefault(); const v = box.value.trim(); if (!v) return; b.disabled = true; say.textContent = ''; try { say.textContent = await go(v) || ''; } catch (x) { say.textContent = x.message; } b.disabled = false; } }, el('label', {}, el('span', { textContent: label }), box), b, say);
 }
@@ -25,16 +25,11 @@ const twice = (text, go) => { const b = el('button', { className: 'link', textCo
 const codeIn = v => (v.match(/group=([a-z0-9]{8})/i)?.[1] || v).toUpperCase(); // a code or a whole link
 const join = v => { const c = codeIn(v); if (!/^[A-Z0-9]{8}$/.test(c)) throw new Error('A code has 8 letters and numbers. You can also paste the whole link.'); return net.joinGroup(c).then(() => ''); };
 
-function invite() {
-  const b = el('button', { className: 'small', textContent: navigator.share ? 'Send the invite link' : 'Copy the invite link' }), url = el('input', { readOnly: true, value: net.inviteLink(track), 'aria-label': 'Invite link', onfocus: () => url.select() }), say = el('p', { className: 'say', role: 'status' });
-  b.onclick = async () => { url.value = net.inviteLink(track); try { if (navigator.share) await navigator.share({ title: 'Driftline', text: `Race my ghost on ${name(track)}`, url: url.value }); else { await navigator.clipboard.writeText(url.value); say.textContent = 'Copied. Send it to a friend.'; } } catch (e) { if (e.name !== 'AbortError') { url.focus(); say.textContent = 'Copy the link from the box.'; } } };
-  return el('div', { className: 'invite' }, el('div', { className: 'row' }, b, url), say);
-}
-
-const mark = car => { const i = el('i', { className: 'car' }); i.style.background = PAINTS[car][2]; return i; };
-// your car: every colour, those of friends cannot be pressed
+export const mark = car => { const i = el('i', { className: 'car' }); i.style.background = PAINTS[car][2]; return i; };
+// every colour as a button, those of friends cannot be pressed
+export const swatches = after => NAMES.map(c => { const by = net.driverOf(c), b = el('button', { type: 'button', disabled: !!by, title: by ? `${paintName(c)}: ${by.name}` : paintName(c), 'aria-label': by ? `${paintName(c)}, taken by ${by.name}` : paintName(c), 'aria-pressed': String(c === cfg.livery), onclick: () => { wear(c); after(); } }); b.style.background = PAINTS[c][2]; return b; });
 function drawCars() {
-  cars.replaceChildren(...NAMES.map(c => { const by = net.driverOf(c), b = el('button', { type: 'button', disabled: !!by, title: by ? `${paintName(c)}: ${by.name}` : paintName(c), 'aria-label': by ? `${paintName(c)}, taken by ${by.name}` : paintName(c), 'aria-pressed': String(c === cfg.livery), onclick: () => { wear(c); drawCars(); cars.querySelector('[aria-pressed=true]').focus(); } }); b.style.background = PAINTS[c][2]; return b; }));
+  cars.replaceChildren(...swatches(() => { drawCars(); cars.querySelector('[aria-pressed=true]').focus(); }));
   const m = state.moved; said.textContent = m ? `${m.name} already drives ${paintName(m.car)}, so your car is now ${paintName(my.car)}.` : `Your car is ${paintName(cfg.livery)}. Friends see your ghost in this colour.`;
 }
 const cars = el('div', { className: 'cars', role: 'group', 'aria-label': 'Colour of your car' }), said = el('p', { className: 'say', role: 'status' }), yourCar = () => { drawCars(); return el('div', { className: 'yourcar' }, cars, said); };
@@ -61,14 +56,14 @@ export function drawFriends(fresh) {
   const me = [ask({ label: 'Your name', button: 'Change', value: my.name, most: 20, go: v => net.setName(v).then(() => { net.refresh(); return 'Saved.'; }) }), el('p', {}, twice('Delete me and all my laps', net.deleteMe))];
   if (!my.group) { $('friendsh').textContent = `Hello, ${my.name}`; return set(p('Make a group and send your friends the link, or join one of theirs.'), make, code, el('details', {}, el('summary', { textContent: 'Your name and data' }), ...me)); }
   $('friendsh').textContent = groupOf(my.group)?.name || 'Friends'; board = el('div', { className: 'board' });
-  set(my.groups.length > 1 ? el('label', { className: 'which' }, el('span', { textContent: 'Group' }), el('select', { onchange: e => net.showGroup(e.target.value) }, ...my.groups.map(g => el('option', { value: g.code, textContent: g.name, selected: g.code === my.group })))) : null, board, yourCar(), invite(),
+  set(my.groups.length > 1 ? el('label', { className: 'which' }, el('span', { textContent: 'Group' }), el('select', { onchange: e => net.showGroup(e.target.value) }, ...my.groups.map(g => el('option', { value: g.code, textContent: g.name, selected: g.code === my.group })))) : null, el('p', {}, el('button', { className: 'small', textContent: 'Invite friends', onclick: () => { $('friends').close(); dialog('invite', track); } })), board, yourCar(),
     el('details', {}, el('summary', { textContent: 'Your name, groups and data' }), ...me, el('h3', { textContent: 'Another group' }), make, code, el('p', {}, twice(`Leave ${groupOf(my.group)?.name || 'this group'}`, () => net.leaveGroup(my.group))))); drawBoard();
 }
 
 // the line on the start page: an invitation, or who beat you since you last looked
 function drawCall() {
   const box = $('call'), n = net.news(), [a] = n; box.hidden = true; $('fbtn').classList.toggle('new', !!(a || state.invite)); const show = (text, button, go) => { box.hidden = false; box.replaceChildren(el('p', { textContent: text }), el('button', { className: 'small', textContent: button, onclick: go })); };
-  if (state.invite && state.host) { const b = state.host.tracks?.[cfg.track]?.players?.[0]; show(b ? `${state.host.name}: ${b.name} drove ${fmt(b.ms / 1000)}` : `Join ${state.host.name}`, 'Join', () => my.name ? net.joinGroup(state.invite).catch(e => status(e.message)) : dialog('friends')); }
+  if (state.invite && state.host) { const b = state.host.tracks?.[cfg.track]?.players?.[0]; show(b ? `${state.host.name}: ${b.name} drove ${fmt(b.ms / 1000)}` : `Join ${state.host.name}`, 'Join', () => dialog('welcome')); }
   else if (state.invite === null && state.error && !my.group) status(state.error);
   else if (a) show(n.length > 1 ? `${n.length} times beaten` : `${a.name} beat you on ${name(a.track)}`, n.length > 1 ? 'Show' : 'Race', () => { if (n.length > 1) { dialog('friends'); return; } net.newsSeen(); drawCall(); raceThem(a.track, a); });
 }

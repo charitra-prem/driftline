@@ -5,12 +5,14 @@ import * as report from '../report.js';
 import { $, canvas, cfg, g, input, snd, tv } from './core.js';
 import { drawFriends } from './friendspage.js';
 import { pacing, startPace } from './ghosts.js';
+import { drawInvite } from './invite.js';
 import { openPad } from './padsetup.js';
 import { fill, playing } from './phone.js';
 import { cardList, cardPic, dropMap, forgetCards, openSettings, openTrack, watchBest, watchRun } from './pages.js';
 import { race as start, whenReady } from './ready.js';
+import { drawWelcome } from './welcome.js';
 
-export const status = t => { $('status').textContent = t; }, dialog = id => { const d = $(id); if (!d.open) d.showModal(); if (id === 'help') showReport(); if (id === 'maps') drawMaps(); if (id === 'pad') openPad(); if (id === 'friends') drawFriends(true); };
+export const status = t => { $('status').textContent = t; }, dialog = (id, about) => { const d = $(id); if (!d.open) d.showModal(); if (id === 'help') showReport(); if (id === 'maps') drawMaps(); if (id === 'pad') openPad(); if (id === 'friends') drawFriends(true); if (id === 'invite') drawInvite(about); if (id === 'welcome') drawWelcome(); };
 const showReport = () => { $('log').textContent = report.text(); $('send').href = report.link(); };
 export const failed = t => { status(t + ' '); const b = document.createElement('button'); b.className = 'link'; b.textContent = 'See the report'; b.onclick = () => dialog('help'); $('status').append(b); };
 const busy = on => { document.body.classList.toggle('busy', on); document.querySelectorAll('#menu button, #where, #cards button, #maps button:not(.close)').forEach(b => { b.disabled = on; }); };

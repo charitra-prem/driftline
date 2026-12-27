@@ -10,6 +10,7 @@ import { isPhone, setupPhone } from './app/phone.js';
 import { setupPad } from './app/padsetup.js';
 import { startRun } from './app/race.js';
 import { ready } from './app/ready.js';
+import { startWelcome } from './app/welcome.js';
 import { dialog, drawCards, failed, race, readMap, settings, showBest, startPage, status } from './app/startpage.js';
 import { Hud } from './hud.js';
 import { getMap } from './mymaps.js';
@@ -19,9 +20,10 @@ import { TV } from './xr.js';
 
 async function boot() {
   size(); addEventListener('resize', size); canvas.addEventListener('pointermove', hover); setupPhone(); setupPad();
-  document.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => dialog(b.dataset.open); }); document.querySelectorAll('dialog').forEach(d => { d.addEventListener('click', e => { if (e.target === d || e.target.closest('.close')) d.close(); }); }); $('version').textContent = report.VERSION;
+  document.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => dialog(b.dataset.open); }); document.querySelectorAll('dialog').forEach(d => { d.addEventListener('click', e => { if ((e.target === d && d.id !== 'welcome') || e.target.closest('.close')) d.close(); }); }); $('version').textContent = report.VERSION;
   $('poster').style.backgroundImage = `url("${ours[cfg.track] || TRACKS.includes(cfg.track) ? `img/tracks/${cfg.track}.jpg?v=${report.VERSION}` : cardPic(cfg.track) || ''}")`;
   await Promise.all([...['italic 800 40px "Barlow Condensed"', '600 40px "Barlow Condensed"'].map(f => document.fonts.load(f).catch(() => {})), ...TRACKS.map(async id => { ours[id] = await loadTrack(id); })]);
+  startWelcome(); // while the track is still loading
   const s = isPhone ? { ar: false, vr: false } : await TV.support(), vr = s.ar || s.vr; setHud(new Hud()); hud.find = k => k === 'controls' ? `img/controls.png?v=${report.VERSION}` : cardPic(k); const bar = $('bar'); $('tname').textContent = (ours[cfg.track] || getMap(cfg.track))?.name || ''; await load(cfg.track, p => { g.loadP = p; bar.style.width = p * 100 + '%'; }); toTitle(); [...TRACKS, 'controls'].forEach(k => hud.picture(k, 0, 0, 1, 1)); drawCards();
   report.log('headset support', s, 'layers', typeof XRWebGLBinding !== 'undefined'); $('room').hidden = !s.ar; $('dark').hidden = s.ar || !s.vr; $('flat').hidden = vr; // in a headset the joysticks only reach the game in the headset view
   document.body.classList.toggle('headset', vr);
