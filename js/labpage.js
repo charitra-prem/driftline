@@ -1,6 +1,6 @@
 // The test drive's page: a free drive to look at, and the speed test that steps through five loads and says what the device can carry.
-import { build, cam, canvas, chase, beside, draw, level, LEVELS, out, post, r, SPEED, stats, toCanvas, tv, W, H } from './lab.js';
-import { Pass, THREE } from './gfx.js';
+import { build, cam, car, canvas, chase, beside, draw, level, LEVELS, out, post, r, SPEED, stats, toCanvas, tv, W, H } from './lab.js';
+import { Pass, THREE, U } from './gfx.js';
 import * as report from './report.js';
 const $ = id => document.getElementById(id), HOLD = 1.5, LONG = 9;
 let mode = 'idle', t = 0, last = 0, L = 0, lt = 0, run = [], rows = [], raf = 0, hold = false;
@@ -42,5 +42,5 @@ const TVsupport = tv.constructor.support();
 addEventListener('resize', size); size();
 try {
   await build(s => { $('say').textContent = s; }); const vr = (await TVsupport).vr; $('say').textContent = vr ? 'About one minute. Sit back and watch, nothing to press.' : 'Open this page in the headset’s browser to measure the headset.'; $('test').disabled = false; $('test').onclick = test; start();
-  window.__lab = { chase, beside, draw, toCanvas, canvas, stats, level, LEVELS, cam, post, r, begin, tv, picture, hold: v => { hold = v; }, rows: () => rows, ready: true };
+  window.__lab = { U, brake: v => { car.brake.value = v; }, chase, beside, draw, toCanvas, canvas, stats, level, LEVELS, cam, post, r, begin, tv, picture, hold: v => { hold = v; }, rows: () => rows, ready: true };
 } catch (e) { report.log('ERROR', e); $('say').textContent = 'This could not start: ' + e.message; throw e; }

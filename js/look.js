@@ -141,21 +141,4 @@ export function leafMat(t) {
 export const leafShadow = t => new THREE.ShaderMaterial({ uniforms: { uCards: { value: t.cards } }, side: THREE.DoubleSide, colorWrite: false, vertexShader: 'varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);}', fragmentShader: 'uniform sampler2D uCards;varying vec2 vU;void main(){if(texture2D(uCards,vU).a<.4)discard;gl_FragColor=vec4(1.);}' });
 export const barkMat = t => mat({ uniforms: { uBark: { value: t.bark } }, vs: TREE_VS, fs: 'uniform sampler2D uBark;varying vec2 vU;varying vec3 vW,vN,vC;varying float vA;void main(){vec3 c=texture2D(uBark,vU).rgb;c*=c*1.15;vec3 n=normalize(vN);gl_FragColor=vec4(enc(haze(lit(c,n,vW,.12,.03,vA,shadowS(vW,n)),vW)),0.);}' });
 
-// Paint under clear lacquer. The livery picture is looked up from above, or from the side where the panel faces sideways.
-const LACQUER = /* glsl */`
-vec3 coat(vec3 alb,vec3 n,float gl,float f0,float ao,float sh,float metal){vec3 v=normalize(cameraPosition-vW);float nl=sat(dot(n,uSun)),nv=sat(dot(n,v));vec3 r=reflect(-v,n),h=normalize(uSun+v);
- vec3 c=alb*(1.-.6*metal)*(uSunCol*nl*sh+ambient(n)*ao);float fr=f0+(max(gl*gl,f0)-f0)*pow(1.-nv,5.);vec3 e=textureLod(uEnv,r,(1.-gl)*6.5).rgb;float gnd=smoothstep(.05,-.08,r.y);e=mix(e,uBounce*.35+vec3(.02),gnd);e*=mix(.35,1.,ao);
- vec3 tint=mix(vec3(1.),alb*1.6,metal);c+=e*fr*tint*mix(1.25,1.,metal);float nh=sat(dot(n,h));c+=uSunCol*sh*nl*tint*(pow(nh,40.+1400.*gl*gl*gl)*(.2+9.*gl*gl*gl)*max(fr,.03)*4.+.05*pow(nh,24.)*gl);return c;}`;
-export const paintMat = c => { const k = c.map, M = (a, b) => (a / k.size[b]).toFixed(6); return mat({ uniforms: { uLiv: { value: c.livery } }, vs: 'attribute float aAo,aBare;varying vec3 vW,vN,vL,vO;varying float vA,vB;void main(){vB=aBare;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=mat3(modelMatrix)*normal;vO=normal;vL=position;vA=aAo;gl_Position=projectionMatrix*viewMatrix*w;}', fs: /* glsl */`
-uniform sampler2D uLiv;varying vec3 vW,vN,vL,vO;varying float vA,vB;${LACQUER}
-void main(){float x=(vL.z-(${k.z0.toFixed(4)}))*${M(k.px, 0)};vec2 a=vec2(x,1.-(vL.x*${M(k.px, 1)}+${M(k.top / 2, 1)})),b=vec2(x,1.-((${k.y1.toFixed(3)}-vL.y)*${M(k.px, 1)}+${M(k.top, 1)}+(vL.x<0.?${M(k.side, 1)}:0.)));
- vec2 dx=vec2(length(vec2(dFdx(x),dFdy(x))),0.),dy=vec2(0.,dx.x);vec4 t=textureGrad(uLiv,abs(normalize(vO).x)>.60?b:a,dx,dy);vec3 c=t.rgb*t.rgb*(.3*t.rgb+.7);c*=mix(1.,.60,sat((c.r-max(c.g,c.b))*4.));float w1=distance(vL.yz,vec2(-.13,-1.42))-.441,w2=distance(vL.yz,vec2(-.13,1.30))-.451,wl=min(w1,w2);float bare=max(smoothstep(.45,.55,vB),smoothstep(.0015,-.0015,wl)*step(.57,abs(vL.x)));c=mix(c,vec3(.011,.012,.014),bare);t.a=mix(t.a,0.,bare);
- vec3 n=normalize(vN);
- float sh=shadowS(vW,n)*shadowC(vW+n*.03);gl_FragColor=vec4(enc(haze(coat(c,n,mix(.45,.985,t.a),mix(.03,.055,t.a),vA,sh,0.),vW)),0.);}` }); };
-export const trimMat = () => mat({ vertexColors: true, vs: 'attribute vec3 aMat;varying vec3 vW,vN,vC,vM;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=mat3(modelMatrix)*normal;vC=color;vM=aMat;gl_Position=projectionMatrix*viewMatrix*w;}', fs: `varying vec3 vW,vN,vC,vM;${LACQUER}
-void main(){vec3 n=normalize(vN);float sh=shadowS(vW,n)*shadowC(vW+n*.03);vec3 c=coat(vC,n,vM.x,vM.y,.75,sh,step(.2,vM.y));c+=vC*vM.z*3.2;gl_FragColor=vec4(enc(haze(c,vW)),vM.z*.75);}` });
-export function newCar(c) {
-  const root = new THREE.Group(), body = new THREE.Mesh(c.body, paintMat(c)), T = trimMat(), wheels = [[-.87, -1.42], [.87, -1.42], [-.91, 1.3], [.91, 1.3]].map(([x, z]) => { const h = new THREE.Group(), m = new THREE.Mesh(c.wheel, T); if (x < 0) m.rotation.y = Math.PI; if (z > 0) m.scale.set(1.08, 1.04, 1.04); h.position.set(x, -.13, z); h.add(m); root.add(h); return { h, m }; });
-  root.add(body, new THREE.Mesh(c.trim, T)); root.traverse(o => { o.frustumCulled = false; o.renderOrder = 1; }); return { root, wheels, body };
-}
 export { NOISE };

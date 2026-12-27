@@ -1,5 +1,6 @@
 // Builds a track and everything in it. The other parts import `path`, `car`, `world` and so on from here and always see the track that is loaded now.
 import { Autopilot } from '../autopilot.js';
+import { loadCar } from '../carmodel.js';
 import { Fx } from '../fx.js';
 import { surfaces } from '../assets.js';
 import { ShadowMap, THREE, U, applyTheme, makeDetail, makeSky, skyMesh } from '../gfx.js';
@@ -20,7 +21,7 @@ const wait = () => new Promise(f => setTimeout(f, 0));
 export async function load(id, note = () => {}) {
   g.state = 'load'; g.loadId = id; g.loadP = 0; def = getMap(id) || await loadTrack(id); cfg.track = id; save(); const th = THEMES[def.theme];
   if (world) { world.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); if (o.isInstancedMesh) o.dispose(); }); skyT?.env.dispose(); skyT?.sky.dispose(); skyT = null; }
-  applyTheme(th); if (!U.uDetail.value) makeDetail(r); note(.12); await wait(); g.weather = weatherFor(th, def, cfg.weather);
+  applyTheme(th); if (!U.uDetail.value) makeDetail(r); note(.12); await loadCar(); await wait(); g.weather = weatherFor(th, def, cfg.weather);
   if (th.look) { surf ??= await surfaces(); note(.22); await applyWeather(r, g.weather, th); } else { noWeather(); skyT = await makeSky(r, th, wait); } note(.3);
   path = buildPath(def); road = buildRoad(path); col = new Collider(path, road); note(.4); await wait(); land = buildLand(path, def, th); land.surf = th.look ? surf : null; note(.55); await wait(); world = buildWorld(path, road, def, th, land); note(.8); await wait();
   scene = new THREE.Scene(); scene.add(world.group); shS ??= new ShadowMap(4096, U.uShS, U.uMS); shC ??= new ShadowMap(1024, U.uShC, U.uMC); shadows(th); note(.88); await wait();

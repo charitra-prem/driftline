@@ -1,7 +1,8 @@
 // The test drive: a loop of road in the new look, driven by itself. It is where the look is judged, and where a headset's speed is measured.
-import { carParts, sky, surfaces, tree } from './assets.js';
+import { sky, surfaces, tree } from './assets.js';
 import { cv, Geo, lin, mat, rng, ShadowMap, solidFS, solidVS, THREE, U } from './gfx.js';
-import { barkMat, carF, landMat, leafMat, leafShadow, newCar, roadMat, skyDome, skyEnv } from './look.js';
+import { buildCar, loadCar } from './carmodel.js';
+import { barkMat, carF, landMat, leafMat, leafShadow, roadMat, skyDome, skyEnv } from './look.js';
 import { Post } from './post.js';
 import { TV } from './xr.js';
 
@@ -63,9 +64,9 @@ function shadows() { // like ShadowMap.render, but leaves keep their holes
 }
 export const stats = { calls: 0, tris: 0, near: 0, far: 0 };
 export async function build(say = () => {}) {
-  say('Loading surfaces'); const [surf, dome, parts, ...kinds] = await Promise.all([surfaces(), sky('sky/afternoon.webp', .59509), carParts(), tree('oak'), tree('ash')]); say('Building'); skyEnv(r, dome); scene.add(skyDome(dome));
+  say('Loading surfaces'); const [surf, dome, , ...kinds] = await Promise.all([surfaces(), sky(`sky/${Q.get('sky') || 'afternoon'}.webp`, .59509), loadCar(), tree('oak'), tree('ash')]); say('Building'); skyEnv(r, dome); scene.add(skyDome(dome));
   const lm = landMat(surf); for (const ring of [0, 1]) { const m = new THREE.Mesh(grid(ring), lm); m.renderOrder = 20; if (ring) m.userData.noShadow = true; scene.add(m); } const rd = new THREE.Mesh(road(), roadMat(surf)); rd.renderOrder = 5; rd.userData.noShadow = true; scene.add(rd); const bar = trackside(); bar.renderOrder = 6; scene.add(bar);
-  car = newCar(parts); scene.add(car.root);
+  car = buildCar(Q.get('car') || 'ember'); scene.add(car.root);
   const z = rng(11), lists = [[], []], taken = []; let tries = 0; const far = [];
   while (lists[0].length + lists[1].length < 1500 && tries++ < 60000) { const R = 25 + 360 * Math.sqrt(z()), a = z() * 6.2832, x = Math.cos(a) * R, y = Math.sin(a) * R, q = near(x, y); if (q && q.d < 15.5) continue; if (fbm(x * .011 + 20, y * .011, 3) < -.04 + (q ? -.14 : 0) + z() * .16) continue; const s = .72 + z() * .62; if (taken.some(t => (t[0] - x) ** 2 + (t[1] - y) ** 2 < (2.9 * (s + t[2])) ** 2)) continue; const h = land(x, y), sl = Math.abs(land(x + 2, y) - h) + Math.abs(land(x, y + 2) - h); if (sl > 2.6) continue; taken.push([x, y, s]); const k = fbm(x * .006, y * .006 + 40, 2) + z() * .5 > .12 ? 0 : 1, t = z(), b = .85 + z() * .4; lists[k].push(inst(x, h - .12, y, z() * 6.28, s, kinds[k].height, k ? [b * mix(.82, 1.12, t), b * mix(.90, .98, t), b * .78] : [b * mix(.85, 1.25, t), b * mix(.98, 1.12, t), b * 1.05], s * (.9 + z() * .25))); }
   tries = 0; while (far.length < 900 && tries++ < 20000) { const R = 400 + 900 * z() ** 1.3, a = z() * 6.2832, x = Math.cos(a) * R, y = Math.sin(a) * R; if (fbm(x * .004 + 20, y * .004, 3) < -.05 + z() * .1) continue; const s = 1 + z() * .8, k = z() < .6 ? 0 : 1, b = .8 + z() * .4; far.push([k, inst(x, land(x, y) - .3, y, z() * 6.28, s, kinds[k].height, k ? [b * .85, b * .92, b * .78] : [b, b * 1.05, b])]); }
@@ -76,15 +77,15 @@ export async function build(say = () => {}) {
 }
 // where the car is at a moment: it drives itself, so every run is the same
 const SPEED = 46, e = new THREE.Matrix4(); let roll = 0;
-export function poseCar(s) { at = s; const line = q => q.bend * 2.4, q = pt(s), v = pt(s, line(q), .515).v, a = pt(s + 6), w = pt(s + 6, line(a), .515).v, f = w.sub(v).normalize(), up = q.r.clone().multiplyScalar(q.bank).add(new THREE.Vector3(0, 1, 0)).normalize(), R = f.clone().cross(up).normalize(), U2 = R.clone().cross(f); e.makeBasis(R, U2, f.clone().negate()); car.root.quaternion.setFromRotationMatrix(e); car.root.position.copy(v); U.uCar.value.copy(v); carF.value.set(f.x, f.y, f.z, 0); roll = s / .39; const st = (a.bend - 0) * -.10; car.wheels.forEach((x, i) => { x.h.rotation.set(0, i < 2 ? st : 0, 0); const k = x.m.rotation.y ? 1 : -1; x.m.rotation.x = roll * k; }); return { v, f, R }; }
+export function poseCar(s) { at = s; const line = q => q.bend * 2.4, q = pt(s), v = pt(s, line(q), .515).v, a = pt(s + 6), w = pt(s + 6, line(a), .515).v, f = w.sub(v).normalize(), up = q.r.clone().multiplyScalar(q.bank).add(new THREE.Vector3(0, 1, 0)).normalize(), R = f.clone().cross(up).normalize(), U2 = R.clone().cross(f); e.makeBasis(R, U2, f.clone().negate()); car.root.quaternion.setFromRotationMatrix(e); car.root.position.copy(v); U.uCar.value.copy(v); carF.value.set(f.x, f.y, f.z, 0); roll = s / .39; const st = (a.bend - 0) * -.10; car.wheels.forEach((x, i) => { x.h.rotation.set(0, i < 2 ? st : 0, 0); x.m.rotation.x = -roll * x.k; }); return { v, f, R }; }
 export function chase(s) { const c = poseCar(s), b = pt(s - 7.4), t = pt(s + 13); cam.position.copy(c.v).addScaledVector(c.f, -6.4); cam.position.y = Math.max(c.v.y + 1.95, b.v.y + 1.5); cam.up.set(0, 1, 0); cam.lookAt(mix(c.v.x, t.v.x, .55), c.v.y + .75, mix(c.v.z, t.v.z, .55)); }
-export function beside(s, o) { const c = poseCar(s); cam.position.copy(c.v).addScaledVector(c.f, o.a).addScaledVector(c.R, o.b); cam.position.y = Math.max(c.v.y + o.c, land(cam.position.x, cam.position.z) + .25); const t = o.at || [0, 0, 0]; cam.up.set(0, 1, 0); cam.lookAt(c.v.x + c.f.x * t[0] + c.R.x * t[1], c.v.y + t[2], c.v.z + c.f.z * t[0] + c.R.z * t[1]); }
+export function beside(s, o) { const c = poseCar(s); cam.position.copy(c.v).addScaledVector(c.f, o.a).addScaledVector(c.R, o.b); cam.position.y = Math.max(c.v.y + o.c + (o.flip ? 3 : 0), land(cam.position.x, cam.position.z) + .25); const t = o.at || [0, 0, 0]; if (o.flip) { car.root.position.y += 3; car.root.rotateZ(o.flip); } cam.up.set(0, 1, 0); cam.lookAt(c.v.x + c.f.x * t[0] + c.R.x * t[1], c.v.y + t[2] + (o.flip ? 3 : 0), c.v.z + c.f.z * t[0] + c.R.z * t[1]); }
 export function draw(fov = 62) {
   if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); let a = 0, b = 0; for (const w of woods) { const n = w.update(cam.position); a += n[0]; b += n[1]; } grassy.update(cam.position); r.info.reset();
   shC.fit(car.root.position, 4.2, 14); shScene.add(car.root); car.root.updateMatrixWorld(true); shC.render(r, shScene); scene.add(car.root); post.begin(); r.render(scene, cam); post.end(out); Object.assign(stats, { calls: r.info.render.calls, tris: r.info.render.triangles, near: a, far: b });
 }
 export function toCanvas() { const w = canvas.width, h = canvas.height, s = Math.max(w / W, h / H), x = (w - W * s) / 2, y = (h - H * s) / 2; r.setRenderTarget(null); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, r.properties.get(out).__webglFramebuffer); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.disable(gl.SCISSOR_TEST); gl.blitFramebuffer(0, 0, W, H, x, y, x + W * s, y + H * s, gl.COLOR_BUFFER_BIT, gl.LINEAR); r.resetState(); }
-export { canvas, cam, out, post, r, tv, P, SPEED, W, H };
+export { car, canvas, cam, out, post, r, tv, P, SPEED, W, H };
 
 // How much each step of the speed test draws: trees, grass, size of the picture.
 export const LEVELS = [['Light', .25, .3, 1], ['Medium', .5, .6, 1], ['Full look', 1, 1, 1], ['Full look, smaller picture', 1, 1, .8], ['Medium, smaller picture', .5, .6, .8]];

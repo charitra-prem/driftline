@@ -13,6 +13,7 @@ It is a plain static website with no build step. Any HTTPS web host can serve th
 - `js/net.js` is friends: times per track and per player, groups and sending laps to the score server in `server/` (see its README). It is switched off on `localhost`, unless the address names a server with `?server=`. `js/lap.js` packs and checks a recorded lap.
 - `js/boards.js` is made by `node tools/boards.mjs`. Run that after changing a track's road or the handling on purpose: it starts a new score board for the tracks concerned, so old and new times never mix. Scenery, themes, names and medals don't count. `test/golden.mjs` fails when it was forgotten.
 - `lab.html` is the test drive for the new look, not linked from the game: `js/assets.js` loads what is in `assets/` (sources in `ASSETS.md`), `js/look.js` holds the new materials, `js/lab.js` the scene and `js/labpage.js` the speed test. `node test/lab.mjs` takes its pictures and runs the speed test in an emulated headset.
+- `js/carmodel.js` is the car: colours, lacquer, lamps, rain on the panels, and the light one-piece ghost. Its shape and paint picture come from `tools/blender/car.py`. `node test/car.mjs <folder>` takes pictures from all sides, also in other colours and weather.
 - `node tools/version.mjs` raises the version and the file list in `index.html`. Run it last, just before pushing to `main`.
 - `js/xr.js` puts the picture on the screen in the headset.
 - `vendor/` holds three.js and the Barlow Condensed font with their licences.
