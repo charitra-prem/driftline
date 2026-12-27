@@ -24,7 +24,6 @@ Only put files here that are free to use without conditions (CC0) or that we mad
 | `assets/trees/tall*` | Poly Haven, [jacaranda_tree](https://polyhaven.com/a/jacaranda_tree), reduced with `tools/blender/tree.py` | CC0 |
 | `assets/trees/fir*` | Poly Haven, [fir_tree_01](https://polyhaven.com/a/fir_tree_01), reduced with `tools/blender/tree.py` | CC0 |
 | `assets/trees/spruce*` | Poly Haven, [fir_sapling_medium](https://polyhaven.com/a/fir_sapling_medium), reduced with `tools/blender/tree.py` | CC0 |
-| `assets/trees/pine*` | Poly Haven, [pine_sapling_medium](https://polyhaven.com/a/pine_sapling_medium), reduced with `tools/blender/tree.py` | CC0 |
 | `assets/trees/bush*` | Poly Haven, [searsia_burchellii](https://polyhaven.com/a/searsia_burchellii), reduced with `tools/blender/tree.py` | CC0 |
 | `assets/trees/quiver*` | Poly Haven, [quiver_tree_01](https://polyhaven.com/a/quiver_tree_01), reduced with `tools/blender/tree.py` | CC0 |
 | `assets/rocks/*` | Poly Haven, [namaqualand_boulder_02](https://polyhaven.com/a/namaqualand_boulder_02), [_03](https://polyhaven.com/a/namaqualand_boulder_03) and [_04](https://polyhaven.com/a/namaqualand_boulder_04), reduced with `tools/blender/rocks.py` | CC0 |
