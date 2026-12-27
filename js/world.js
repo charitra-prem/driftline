@@ -13,6 +13,7 @@ import { props } from './world/props.js';
 import { roadMeshes } from './world/road.js';
 import { Scatter } from './world/scatter.js';
 import { structures } from './world/structures.js';
+import { mirrorWorld, setPuddles } from './world/water.js';
 
 // The lit gate the camera is driving towards, which a wet road mirrors (courseMat in look.js)
 const _f = new THREE.Vector3();
@@ -27,10 +28,11 @@ export function buildWorld(path, road, def, th, land, kit) {
   if (land.surf) for (const q of lampSpots(path, land)) place.take('floodlight', q.x, q.z, .45, q.y - 1, Math.max(q.o.y + 11, q.y + 9));
   roadMeshes(path, road, th, group, land.surf); landMeshes(land, th, group, land.surf, path); const halo = land.surf && lamps(path, land, th, group); const sky = land.surf && air(group); const gates = structures(path, road, land, th, group, place);
   const pr = props(path, land, th, def, group, place), deco = decorate(path, land, th, def, group, Scatter, place, kit), scat = [...planting(path, land, th, def, group, place, kit, deco.firs), ...deco.scat]; if (pr.crowd) scat.push(pr.crowd);
-  if (land.surf) footShade(place, land);
+  if (land.surf) footShade(place, land); setPuddles(land.surf && def.puddles); const mirror = land.surf && mirrorWorld(path, group);
   group.traverse(o => { o.matrixAutoUpdate = o.parent && o.parent.children.includes(o) && o.userData.y !== undefined; if (!o.matrixAutoUpdate) o.updateMatrix(); });
   // all: show every tree in full, for the shadow pass. update: `at` is where the camera is, `cam` the camera itself, to skip what it can't see
-  return { group, place, all: () => { for (const s of scat) s.all?.(); }, update: (at, t, cam) => { const moved = look(at, cam); for (const s of scat) s.update(at, cam, moved); pr.tick(t); deco.tick(t); if (sky) sky(at, t); if (halo) halo(); if (land.surf) { nextGate(gates, at, cam); aimSun(cam); } } };
+  // mirror: takes the picture that standing water on the road shows; call before the picture itself
+  return { group, place, mirror, all: () => { for (const s of scat) s.all?.(); }, update: (at, t, cam) => { const moved = look(at, cam); for (const s of scat) s.update(at, cam, moved); pr.tick(t); deco.tick(t); if (sky) sky(at, t); if (halo) halo(); if (land.surf) { nextGate(gates, at, cam); aimSun(cam); } } };
 }
 export { trackside } from './world/kit.js';
 export { buildLand } from './world/land.js';

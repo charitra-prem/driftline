@@ -34,7 +34,7 @@ export function frame(now, xf) {
     snd.car(C, shown ? !!film.show : g.state === 'race' || g.state === 'count' || g.state === 'finish'); snd.music(g.state === 'race' ? clamp(car.speed / 90, .15, 1) : .2); stepPace(g.state === 'title' ? 3 : g.state === 'count' ? 1.5 : .7);
     U.uTime.value = g.t; cam.updateMatrixWorld(); world.update(cam.position, g.t, cam);
     r.info.reset(); shC.fit(P, 4.2, 14); shScene.add(carV.root); carV.root.updateMatrixWorld(true); fx.flames.forEach(f => { f.userData.v = f.visible; f.visible = false; }); shC.render(r, shScene); fx.flames.forEach(f => { f.visible = f.userData.v; }); scene.add(carV.root);
-    const sp = clamp((car.speed - 55) / 70, 0, 1); post.u.blur.value = g.state === 'race' ? sp * .07 + (car.boost > 0 ? .03 : 0) : 0; post.begin(); r.render(scene, cam); post.end(out);
+    const sp = clamp((car.speed - 55) / 70, 0, 1); post.u.blur.value = g.state === 'race' ? sp * .07 + (car.boost > 0 ? .03 : 0) : 0; world.mirror?.(r, scene, cam); post.begin(); r.render(scene, cam); post.end(out);
     }
   } else { wait(); if (tv.session || $('intro').hidden) { r.setRenderTarget(out); r.clear(); } } // the start page keeps the last picture while a track is built
   if (hud) { drawUi(); hud.draw(r, out); }
@@ -56,7 +56,7 @@ function tune(dt, hz = tv.hz || 72) { perf.avg += dt; if (++perf.n < 45) return;
 export function photo(w, h, { a = -11, b = 5, c = 4.6, far = 12, up = 1, fov = 50 } = {}) {
   const P = carV.root.position, f = v1.set(0, 0, -1).applyQuaternion(carV.root.quaternion).setY(0).normalize(), s = v2.set(-f.z, 0, f.x), was = [cam.position.clone(), cam.quaternion.clone(), cam.fov, post.u.dim.value, post.u.blur.value];
   cam.position.copy(P).addScaledVector(f, a).addScaledVector(s, b); cam.position.y = Math.max(P.y + c, land.h(cam.position.x, cam.position.z) + 1); cam.up.set(0, 1, 0); cam.lookAt(P.x + f.x * far, P.y + up, P.z + f.z * far); cam.fov = fov; cam.zoom = 1; cam.aspect = W / H; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-  world.update(cam.position, g.t, cam); post.u.dim.value = post.u.blur.value = 0; carV.root.visible = true; shC.fit(P, 4.2, 14); shScene.add(carV.root); carV.root.updateMatrixWorld(true); shC.render(r, shScene); scene.add(carV.root); post.begin(); r.render(scene, cam); post.end(out); photo.on = true; toCanvas(); photo.on = false;
+  world.update(cam.position, g.t, cam); post.u.dim.value = post.u.blur.value = 0; carV.root.visible = true; shC.fit(P, 4.2, 14); shScene.add(carV.root); carV.root.updateMatrixWorld(true); shC.render(r, shScene); scene.add(carV.root); world.mirror?.(r, scene, cam); post.begin(); r.render(scene, cam); post.end(out); photo.on = true; toCanvas(); photo.on = false;
   const k = Math.min(canvas.width / W, canvas.height / H), pic = document.createElement('canvas'); pic.width = w; pic.height = h; const x = pic.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(canvas, (canvas.width - W * k) / 2, (canvas.height - H * k) / 2, W * k, H * k, 0, 0, w, h);
   cam.position.copy(was[0]); cam.quaternion.copy(was[1]); cam.fov = was[2]; cam.aspect = W / H * wide; cam.zoom = Math.max(1, wide / 1.35); cam.updateProjectionMatrix(); post.u.dim.value = was[3]; post.u.blur.value = was[4]; return pic.toDataURL('image/jpeg', .84);
 }

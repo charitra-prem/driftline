@@ -2,6 +2,7 @@
 import { Geo, THREE, lin, mat, rng, solidFS, solidVS } from '../gfx.js';
 import { LITE } from '../quality.js';
 import { Grove } from './grove.js';
+import { Lawn } from './lawn.js';
 import { Scatter } from './scatter.js';
 import { mix } from './util.js';
 
@@ -40,10 +41,10 @@ function scanned(path, land, def, group, place, kit, firs = []) {
   }
   for (const g of [...Object.values(groves), ...stones]) { g.build(group, 12); out.push(g); }
   if (def.tufts !== false) { // grass
-    const g = new Geo(), z0 = rng(4); for (let b = 0; b < 13; b++) { const a = b * 2.4, R = .05 + .36 * z0(), x = Math.cos(a) * R, y = Math.sin(a) * R, q = .018 + .014 * z0(), h = .12 + .22 * z0(), l = .05 + .11 * z0(), px = -Math.sin(a) * q, pz = Math.cos(a) * q, m = [.12, .02, 0], k = g.count, lo = [.50, .50, .50], hi = [1.35, 1.35, 1.25]; g.v(x - px, -.05, y - pz, 0, 1, 0, lo, m); g.v(x + px, -.05, y + pz, 0, 1, 0, lo, m); g.v(x + Math.cos(a) * l, h, y + Math.sin(a) * l, 0, 1, 0, hi, m); g.i.push(k, k + 1, k + 2); }
-    const tufts = new Scatter([g.build()], mat({ vs: solidVS, fs: solidFS, vertexColors: true, defines: { SWAY: '.05' }, side: THREE.DoubleSide }), 32, 0, LITE ? 44 : 62), dry = w.tint[1][0] > 1.05;
-    for (let i = 0; i < N; i++) { const o = S[i]; if (o.gap || o.loop) continue; for (let k = 0; k < 64; k++) { const sd = r() < .5 ? -1 : 1, d = o.w / 2 + .9 + r() ** 1.5 * 19, x = o.x + o.r[0] * sd * d + (r() - .5) * 2, z = o.z + o.r[2] * sd * d + (r() - .5) * 2, h = land.h(x, z); if (h < 2.6 || o.y - h > 9 || steep(x, z, h) > 2.4 || land.nz.fbm(x * .09, z * .09, 2) < -.2 + r() * .2 || !place.free(x, z, .5, h, h + .5) || !place.air(x, h + .9, z)) continue; const s = (.7 + r() * .9) * (d - o.w / 2 > 5 ? 1.35 : .85), b = .42 + r() * .3, t = r(); tufts.add(x, h, z, r() * 6, s, dry ? [b * mix(.42, .60, t), b * mix(.34, .44, t), b * .20] : [b * mix(.20, .44, t), b * mix(.34, .42, t), b * mix(.08, .13, t)]); } }
-    tufts.noShadow = true; const sub = new THREE.Group(); sub.userData.noShadow = true; tufts.build(sub, 15, 'grass'); group.add(sub); out.push(tufts);
+    const g = new Geo(), z0 = rng(4); for (let b = 0; b < 12; b++) { const a = b * 2.4, R = .05 + .36 * z0(), x = Math.cos(a) * R, y = Math.sin(a) * R, q = .024 + .020 * z0(), h = .16 + .32 * z0(), l = .06 + .16 * z0(), px = -Math.sin(a) * q, pz = Math.cos(a) * q, m = [.12, .02, 0], k = g.count, lo = [.50, .50, .50], hi = [1.75, 1.75, 1.45]; g.v(x - px, -.05, y - pz, 0, 1, 0, lo, m); g.v(x + px, -.05, y + pz, 0, 1, 0, lo, m); g.v(x + Math.cos(a) * l, h, y + Math.sin(a) * l, 0, 1, 0, hi, m); g.i.push(k, k + 1, k + 2); }
+    const tufts = new Lawn(g.build(), LITE ? 44 : 64), dry = w.tint[1][0] > 1.05, thick = LITE ? 1 : w.grass || 1;
+    for (let i = 0; i < N; i++) { const o = S[i]; if (o.gap || o.loop) continue; for (let k = 0; k < 64 * thick; k++) { const edge = k >= 40, sd = r() < .5 ? -1 : 1, d = o.w / 2 + .9 + (edge ? r() ** 1.4 * 5.5 : r() ** 1.5 * 19), x = o.x + o.r[0] * sd * d + (r() - .5) * 2, z = o.z + o.r[2] * sd * d + (r() - .5) * 2, h = land.h(x, z); if (h < 2.6 || o.y - h > 9 || steep(x, z, h) > (edge ? 4.5 : 2.4) || land.nz.fbm(x * .09, z * .09, 2) < (edge ? -.34 : -.2) + r() * .2 || !place.free(x, z, .5, h, h + .5) || !place.air(x, h + .9, z)) continue; const s = Math.min(1.45, (.7 + r() * .9) * (edge ? 1.05 : d - o.w / 2 > 5 ? 1.35 : .85)), b = .42 + r() * .3, t = r(); tufts.add(x, h, z, r() * 6, s, dry ? [b * mix(.42, .60, t), b * mix(.34, .44, t), b * .20] : [b * mix(.20, .44, t), b * mix(.34, .42, t), b * mix(.08, .13, t)]); } }
+    tufts.build(group, 15); out.push(tufts);
   }
   return out;
 }

@@ -3,12 +3,12 @@ import { texture, tree } from '../assets.js';
 import { mat, THREE } from '../gfx.js';
 import { barkMat, farMat, leafMat, leafShadow } from '../look.js';
 
-// What grows where: share of all trees, size range, colour range (multiplies the green), how thick the wood is. `under` are bushes between and beside the trees.
+// What grows where: share of all trees, size range, colour range (multiplies the green), how thick the wood is. `under` are bushes between and beside the trees. `grass` is how thick the grass beside the road is, 1 is plain.
 const WOODS = {
-  green: { n: 2500, trees: { tall: [.22, .75, 1.05], ash: [.40, .8, 1.35], oak: [.38, .85, 1.45] }, under: { bush: [1100, .55, 1.15] }, tint: [[.62, .84, .60], [.98, 1.02, .70]] },
-  dry: { n: 420, trees: { quiver: [.55, .7, 1.25], oak: [.45, .55, .95] }, under: { bush: [1300, .5, 1.1] }, tint: [[.95, .86, .60], [1.25, 1.05, .70]] },
+  green: { n: 2500, grass: 1.9, trees: { tall: [.22, .75, 1.05], ash: [.40, .8, 1.35], oak: [.38, .85, 1.45] }, under: { bush: [1100, .55, 1.15] }, tint: [[.62, .84, .60], [.98, 1.02, .70]] },
+  dry: { n: 420, grass: 1.2, trees: { quiver: [.55, .7, 1.25], oak: [.45, .55, .95] }, under: { bush: [1300, .5, 1.1] }, tint: [[.95, .86, .60], [1.25, 1.05, .70]] },
   cold: { n: 1500, trees: { spruce: [.62, .75, 1.45], fir: [.38, .8, 1.2] }, under: {}, tint: [[.42, .66, .62], [.62, .84, .74]] },
-  fair: { n: 620, trees: { ash: [.55, .8, 1.3], oak: [.45, .8, 1.3] }, under: { bush: [500, .5, 1] }, tint: [[.80, .84, .55], [1.1, 1, .66]] },
+  fair: { n: 620, grass: 1.5, trees: { ash: [.55, .8, 1.3], oak: [.45, .8, 1.3] }, under: { bush: [500, .5, 1] }, tint: [[.80, .84, .55], [1.1, 1, .66]] },
 };
 const PLACES = { coast: 'green', redisland: 'dry', whiteshore: 'cold', snowday: 'cold', christmas: 'cold', mela: 'fair' };
 const kept = new Map(), T = { TINT: 1 }; let rocks;

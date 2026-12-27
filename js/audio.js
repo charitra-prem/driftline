@@ -1,5 +1,6 @@
 // All sound is synthesised: engine loops built from harmonics, noise beds for tyres and wind, a small sequenced soundtrack.
 import { U } from './gfx.js';
+import { waterUnder } from './world/water.js';
 export class Sound {
   constructor() { this.on = false; this.vol = { sfx: .8, music: .35 }; }
   async start() {
@@ -17,7 +18,7 @@ export class Sound {
   setVol(k, v) { this.vol[k] = v; if (!this.c) return; (k === 'sfx' ? this.sfx : this.mus).gain.setTargetAtTime(k === 'sfx' ? v : v * .5, this.c.currentTime, .05); }
   car(car, live) {
     if (!this.on) return; const t = this.c.currentTime, set = (p, v, k = .04) => p.setTargetAtTime(v, t, k), r = car.rpm, g = car.throttle, q = live ? 1 : 0; const rate = .55 + r * 2.35 + (car.boost > 0 ? .1 : 0); set(this.e1.s.playbackRate, rate, .02); set(this.e2.s.playbackRate, rate * .5, .02); set(this.e1.g.gain, q * (.05 + .17 * g) * (.6 + .4 * r)); set(this.e2.g.gain, q * (.16 + .08 * (1 - g))); set(this.lp.frequency, 380 + 2600 * r * (.35 + .65 * g));
-    set(this.rain.g.gain, U.uRain.value * (live ? .10 : .05), .3); set(this.hiss.g.gain, q * U.uWet.value * (car.grounded && [0, 4, 5].includes(car.surf) ? Math.min(.11, car.speed * .0016) : 0)); // rain, and tyres on a wet road
+    set(this.rain.g.gain, U.uRain.value * (live ? .10 : .05), .3); set(this.hiss.g.gain, q * Math.max(U.uWet.value, waterUnder(car)) * (car.grounded && [0, 4, 5].includes(car.surf) ? Math.min(.11, car.speed * .0016) : 0)); // rain, and tyres on a wet road
     const sp = car.speed, s = q * car.slipPow * Math.min(1, sp / 20), sf = car.surf, hard = sf === 0 || sf === 4 || sf === 5; set(this.wind.g.gain, q * Math.min(.32, sp * sp * .000028)); set(this.wind.f.frequency, 300 + sp * 9); set(this.skid.g.gain, hard ? s * .16 : sf === 2 ? s * .1 : 0); set(this.skid.f.frequency, sf === 2 ? 3200 : 900 + 300 * s + sp * 3); set(this.skid2.g.gain, hard && sf !== 5 ? s * .3 : 0); set(this.skid2.f.frequency, 1300 + sp * 5 + 180 * Math.abs(car.slip)); const rough = car.grounded && !hard && sf !== 2 ? Math.min(1, sp / 45) : car.grounded && sf === 5 ? .35 * Math.min(1, sp / 45) : 0; set(this.dirt.g.gain, q * (rough * .3 + (hard ? 0 : s * .3))); set(this.dirt.f.frequency, 220 + sp * 6 + s * 700);
   }
   tone(f, d, v = .2, type = 'triangle', at = 0, dest) { if (!this.on) return; const c = this.c, t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .006); g.gain.exponentialRampToValueAtTime(.0008, t + d); o.connect(g); g.connect(dest || this.sfx); o.start(t); o.stop(t + d + .02); return o; }

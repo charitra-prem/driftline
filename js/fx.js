@@ -1,5 +1,6 @@
 // Smoke, dust, snow, sparks, confetti, tyre marks, exhaust flames, contact shadow
 import { THREE, U, COMMON, mat } from './gfx.js';
+import { waterUnder } from './world/water.js';
 const MAXP = 520, MAXS = 900;
 export class Fx {
   constructor(scene) {
@@ -35,7 +36,7 @@ export class Fx {
     const thr = sf === 1 || sf === 6 ? Math.max(slip, Math.min(.45, sp / 120)) : sf === 2 ? Math.max(slip, Math.min(.18, sp / 400)) : slip; const [c, al, sz] = Fx.DUST[sf] || Fx.DUST[0];
     if (car.grounded && thr > .08 && sp > 5) { const n = Math.min(4, (thr * dt * 210) + Math.random()) | 0; for (let k = 0; k < n; k++) { const w = car.wpos[2 + (Math.random() < .5 ? 0 : 1)], j = () => Math.random() - .5; this.spawn({ p: [w[0] + j() * .3, w[1] + .12, w[2] + j() * .3], v: [v[0] * .5 + j() * 2.8 + car.n[0] * 1.5, v[1] * .5 + .8 + Math.random() * 1.6 + car.n[1] * .6, v[2] * .5 + j() * 2.8 + car.n[2] * 1.5], s: .42 * sz, g: (1.9 + 1.3 * Math.random()) * sz, c: c.map(x => x * (.85 + Math.random() * .3)), a: al * Math.min(1, thr * 1.5), t: 0, l: .55 + Math.random() * .6, k: 0, r: Math.random(), drag: 1.8, grav: -.4 }); } }
     // spray behind the wheels on a wet road
-    if (U.uWet.value > .3 && car.grounded && sp > 14 && [0, 4, 5].includes(sf)) { const k = Math.min(1, sp / 75) * U.uWet.value; for (let n = Math.min(2, k * dt * 95 + Math.random()) | 0; n > 0; n--) { const w = car.wpos[2 + (Math.random() < .5 ? 0 : 1)], j = () => Math.random() - .5; this.spawn({ p: [w[0] + j() * .3, w[1] + .1, w[2] + j() * .3], v: [v[0] * .62 + j() * 2.2, v[1] * .6 + 1 + Math.random() * 1.8, v[2] * .62 + j() * 2.2], s: .3, g: 3.4, c: [.62, .67, .72], a: .20 * k, t: 0, l: .45 + Math.random() * .35, k: 0, r: Math.random(), drag: 1.5, grav: 1.5 }); } }
+    const pool = waterUnder(car), wet = Math.max(U.uWet.value, pool); if (wet > .3 && car.grounded && sp > 14 && [0, 4, 5].includes(sf)) { const k = Math.min(1, sp / 75) * wet; for (let n = Math.min(2, k * dt * 95 + Math.random()) | 0; n > 0; n--) { const w = car.wpos[2 + (Math.random() < .5 ? 0 : 1)], j = () => Math.random() - .5; this.spawn({ p: [w[0] + j() * .3, w[1] + .1, w[2] + j() * .3], v: [v[0] * .62 + j() * 2.2, v[1] * .6 + 1 + Math.random() * 1.8, v[2] * .62 + j() * 2.2], s: .3, g: 3.4, c: [.62, .67, .72], a: .20 * k, t: 0, l: .45 + Math.random() * .35, k: 0, r: Math.random(), drag: 1.5, grav: 1.5 }); } }
     if (car.scrape > .4 && sp > 12) for (let k = 0; k < 2; k++) { const s = Math.random() < .5 ? -1 : 1; this.spark([car.p[0] + R[0] * s * .9 - R[6] * (Math.random() * 3 - 1.5), car.p[1] + R[1] * s * .9 - .15, car.p[2] + R[2] * s * .9 - R[8] * (Math.random() * 3 - 1.5)], v); }
     // marks
     for (let i = 0; i < 4; i++) {
