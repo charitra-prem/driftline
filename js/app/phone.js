@@ -46,11 +46,15 @@ export const touchRows = () => [{ label: 'Steering', value: { stick: 'Joystick',
 // Safari on iPhones has no full screen for pages (WebKit bug 206854, still open), but puts its bars away when a page scrolls. So the
 // page gets room to scroll and one swipe up is asked for. Everything on it is position:fixed, so nothing else moves.
 const tuck = $('tuck'), tall = $('tall'), noFull = isPhone && !document.documentElement.requestFullscreen && !document.documentElement.webkitRequestFullscreen && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches;
-const bars = () => tall.offsetHeight - innerHeight > 24; let asking = false, skip = false, mine = false, moved = 0;
+// how much of the sideways screen's height the page has, whatever the page zoom is. Safari's own largest height (lvh) decides only in between
+const share = () => innerHeight / innerWidth * Math.max(screen.width, screen.height) / Math.min(screen.width, screen.height), bars = () => { const k = share(); return k < .86 || (k < .95 && tall.offsetHeight - innerHeight > 24); };
+let asking = false, skip = false, mine = false, moved = 0, since = 0; // skip: "Play like this", until the bars were gone once or the player was back on the start page. since: when the bars came
 function askSwipe(on) { asking = on; tuck.hidden = !on; if (on) { tuck.classList.remove('stuck'); moved = 0; scrollTo(0, 0); mine = g.state === 'race' || g.state === 'count'; if (mine) pause(); report.log('asking for a swipe', innerWidth + 'x' + innerHeight, 'of', tall.offsetHeight); } else { report.log('swipe', bars() ? 'did not hide the bars' : 'hid the bars', innerHeight); if (mine && g.state === 'pause' && g.page === 'pause') input.pressed.add('menu'); mine = false; } }
 function swipe(inGame) {
-  if (!noFull || skip) return; const want = inGame && !upright() && bars() && (asking || $('sheet').hidden), live = g.state === 'race' || g.state === 'count';
-  if (!asking) { if (want && g.state !== 'load' && !(live && g.time > 0)) askSwipe(true); } else if (!want) askSwipe(false); else if (moved && performance.now() - moved > 1200) tuck.classList.add('stuck');
+  if (!noFull) return; const now = performance.now(), low = !upright() && bars(); if (!low || !inGame) { skip = false; since = 0; } else since ||= now;
+  const want = inGame && low && !skip && (asking || ($('sheet').hidden && !document.querySelector('dialog[open]')));
+  // also in the middle of a race, which pauses: Safari can bring its bars back at any time
+  if (!asking) { if (want && g.state !== 'load' && now - since > 400) askSwipe(true); } else if (!want) askSwipe(false); else if (moved && performance.now() - moved > 1200) tuck.classList.add('stuck');
 }
 
 // menus: a finger presses when it lifts, so that sliding can scroll the tracks
