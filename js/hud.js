@@ -45,12 +45,14 @@ const hx = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255); // di
 export const PAL = { ink: hx('#070b14'), white: [1, 1, 1], dim: hx('#b6c3d6'), hot: hx('#ff5a2b'), cool: hx('#2fd0ff'), good: hx('#39e08a'), bad: hx('#ff4a5a'), yel: hx('#ffc928') };
 export const MEDAL = [['Author', hx('#35e08c')], ['Gold', hx('#ffc928')], ['Silver', hx('#d3dde8')], ['Bronze', hx('#e08a4a')], ['', hx('#5b6678')]];
 
-export function raceHud(h, g) {
+export function raceHud(h, g, touch) { // touch: the pedals sit in the corner, so the speed moves to the middle
   const { car } = g, P = PAL, kmh = Math.round(car.speed * 3.6), a = g.hudA ?? 1;
   // speed block
+  if (touch) h.ox = -726;
   h.rect(1500, 888, 372, 128, P.ink, .62 * a, 14, .0); h.text(String(kmh), 1752, 988, 124, { f: 0, al: 'r', mono: 1, a }); h.text('km/h', 1772, 988, 38, { c: P.dim, a }); h.text(car.vf < -1 ? 'R' : String(car.gear), 1772, 946, 46, { f: 0, c: P.yel, a });
   const seg = 24, rp = Math.min(1, Math.max(0, (car.rpm - .15) / .85)); for (let i = 0; i < seg; i++) { const on = i / seg < rp, c = i > 20 ? P.bad : i > 16 ? P.yel : P.cool; h.rect(1516 + i * 14.4, 1000, 10.5, 9, on ? c : P.white, (on ? 1 : .16) * a, 2); }
   if (car.boost > 0) h.text(car.boostK > 1 ? 'SUPER TURBO' : 'TURBO', 1868, 872, 44, { f: 0, al: 'r', c: car.boostK > 1 ? P.hot : P.yel, a: Math.min(1, car.boost * 3) * a });
+  h.ox = 0;
   // clock
   h.rect(792, 34, 336, 84, P.ink, .62 * a, 14); h.text(fmt(Math.max(0, g.time)), 960, 99, 74, { f: 0, al: 'c', mono: 1, a });
   if (g.split && g.splitT > 0) { const k = Math.min(1, g.splitT * 2) * a, d = g.split.d, has = d !== null; const c = !has ? P.cool : d <= 0 ? P.good : P.bad; h.rect(824, 128, 272, 58, c, .92 * k, 10); h.text(has ? fmt(d, 1) : fmt(g.split.t), 960, 172, 46, { f: 0, al: 'c', c: P.ink, sh: 0, a: k, mono: 1 }); h.text(g.split.n, 960, 216, 32, { al: 'c', a: k }); }

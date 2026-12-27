@@ -7,11 +7,12 @@ import { $, H, W, cam, canvas, cfg, clamp, g, gl, input, out, post, r, save, snd
 import { showGhost, stepPace } from './ghosts.js';
 import { car, frac, fx, land, pilot, scene, shC, world } from './load.js';
 import { drawUi, hud, menus, pause } from './pages.js';
+import { isPhone, watch } from './phone.js';
 import { respawn, sim, startRun, step, syncPrev, watchLost } from './race.js';
 
 export const perf = { last: 0, avg: 0, n: 0, good: 0 };
 export function frame(now, xf) {
-  let dt = clamp((now - (perf.last || now)) / 1000, 0, .1); perf.last = now; if (g.fixedDt) dt = g.fixedDt; g.t += dt; g.pt += dt; const raw = input.read();
+  let dt = clamp((now - (perf.last || now)) / 1000, 0, .1); perf.last = now; if (g.fixedDt) dt = g.fixedDt; g.t += dt; g.pt += dt; const raw = input.read(); if (!tv.session) watch();
   if (g.state !== 'load') {
     sim.ctl = raw; if (g.state === 'title' || g.state === 'pause' || (g.state === 'finish' && g.finT > .9)) { if (tv.held) input.settle(); menus(); }
     if (g.state === 'race' || g.state === 'count') { if (input.take('menu')) pause(); if (input.take('cam')) { cfg.cam = (cfg.cam + 1) % CAMS.length; save(); camS.init = false; } if (input.take('restart')) startRun(false); if (g.state === 'race' && input.take('respawn')) respawn(g.time - (g.lastResp ?? -9) < 1.2); if (g.bot) sim.ctl = typeof g.bot === 'function' ? g.bot(car, pilot, g) : pilot.drive(car); }
@@ -29,11 +30,11 @@ export function frame(now, xf) {
   } else if (tv.session || $('intro').hidden) { r.setRenderTarget(out); r.clear(); } // the start page keeps the last picture while a track is built
   if (hud) { drawUi(); hud.draw(r, out); }
   if (xf && !tv.session) return; // a menu row just ended the headset view
-  if (xf) { if (g.recenter) { tv.recenter(xf); g.recenter = false; } const ev = tv.grab(xf, dt, g.state === 'title' || g.state === 'pause' || (g.state === 'finish' && g.finT > .9)); if (ev) { input.tap('grab'); input.settle(); if (ev === 'drop') { cfg.size = Math.round(tv.size * 100) / 100; cfg.dist = Math.round(tv.dist * 100) / 100; cfg.lift = tv.lift; save(); } } tv.present(xf, out); tune(dt); } else toCanvas();
+  if (xf) { if (g.recenter) { tv.recenter(xf); g.recenter = false; } const ev = tv.grab(xf, dt, g.state === 'title' || g.state === 'pause' || (g.state === 'finish' && g.finT > .9)); if (ev) { input.tap('grab'); input.settle(); if (ev === 'drop') { cfg.size = Math.round(tv.size * 100) / 100; cfg.dist = Math.round(tv.dist * 100) / 100; cfg.lift = tv.lift; save(); } } tv.present(xf, out); tune(dt); } else { toCanvas(); if (isPhone && $('intro').hidden) tune(dt, 60); }
 }
 function toCanvas() { const w = canvas.width, h = canvas.height, s = Math[$('intro').hidden || photo.on ? 'min' : 'max'](w / W, h / H), x = (w - W * s) / 2, y = (h - H * s) / 2; r.setRenderTarget(null); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, r.properties.get(out).__webglFramebuffer); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.blitFramebuffer(0, 0, W, H, x, y, x + W * s, y + H * s, gl.COLOR_BUFFER_BIT, gl.LINEAR); r.resetState(); }
-// keep the headset at full rate: shrink the 3D picture a little when frames run long, grow it back when there is room
-function tune(dt) { perf.avg += dt; if (++perf.n < 45) return; const ms = perf.avg / perf.n * 1000, want = 1000 / (tv.hz || 72); perf.avg = perf.n = 0; if (ms > want * 1.12) { post.scale = Math.max(.6, post.scale - .08); perf.good = 0; perf.cap = post.scale + .04; } else if (++perf.good > 12 && post.scale < 1) { post.scale = Math.min(1, post.scale + .04, (perf.cap ?? 1) + (perf.good > 60 ? .1 : 0)); perf.good = perf.good > 60 ? 0 : 6; } }
+// keep the headset or phone at full rate: shrink the 3D picture a little when frames run long, grow it back when there is room
+function tune(dt, hz = tv.hz || 72) { perf.avg += dt; if (++perf.n < 45) return; const ms = perf.avg / perf.n * 1000, want = 1000 / hz; perf.avg = perf.n = 0; if (ms > want * 1.12) { post.scale = Math.max(.6, post.scale - .08); perf.good = 0; perf.cap = post.scale + .04; } else if (++perf.good > 12 && post.scale < 1) { post.scale = Math.min(1, post.scale + .04, (perf.cap ?? 1) + (perf.good > 60 ? .1 : 0)); perf.good = perf.good > 60 ? 0 : 6; } }
 // a still picture of the track for its card: `a` ahead of the car (negative = behind), `b` to its right, `c` up, looking `far` ahead of it
 export function photo(w, h, { a = -11, b = 5, c = 4.6, far = 12, up = 1, fov = 50 } = {}) {
   const P = carV.root.position, f = v1.set(0, 0, -1).applyQuaternion(carV.root.quaternion).setY(0).normalize(), s = v2.set(-f.z, 0, f.x), was = [cam.position.clone(), cam.quaternion.clone(), cam.fov, post.u.dim.value, post.u.blur.value];

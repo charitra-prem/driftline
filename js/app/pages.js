@@ -29,7 +29,7 @@ const TABS = {
     { label: 'Car colour', value: cfg.livery[0].toUpperCase() + cfg.livery.slice(1), adj: d => { const L = Object.keys(LIVERIES).filter(x => x !== 'ghost'); cfg.livery = L[(L.indexOf(cfg.livery) + d + L.length) % L.length]; save(); makeCarViews(); } }],
   Sound: () => [
     { label: 'Music', value: pct(cfg.music), bar: cfg.music / 100, adj: d => { adj('music', d, 0, 100, 5); snd.setVol('music', cfg.music / 100); } }, { label: 'Sound effects', value: pct(cfg.sfx), bar: cfg.sfx / 100, adj: d => { adj('sfx', d, 0, 100, 5); snd.setVol('sfx', cfg.sfx / 100); } },
-    ...(inVR() ? [{ label: 'Vibration', value: pct(cfg.haptic), bar: cfg.haptic / 100, adj: d => { adj('haptic', d, 0, 100, 25); input.haptic = cfg.haptic / 100; } }] : [])],
+    ...(inVR() || input.mode === 'pad' || input.buzz ? [{ label: 'Vibration', value: pct(cfg.haptic), bar: cfg.haptic / 100, adj: d => { adj('haptic', d, 0, 100, 25); input.haptic = cfg.haptic / 100; } }] : [])],
   Screen: () => [{ label: 'Size', value: cfg.size.toFixed(1) + ' m', adj: d => { adj('size', d, 1, 8, .2); tv.size = cfg.size; tv.place(); } }, { label: 'Distance', value: cfg.dist.toFixed(1) + ' m', adj: d => { adj('dist', d, .6, 9, .2); tv.dist = cfg.dist; tv.place(); } }, { label: 'Centre it in front of me', go: () => { cfg.lift = tv.lift = 0; save(); g.recenter = true; } }],
   Help: () => [{ label: 'How to drive', go: () => go('controls') }, { label: 'Report a problem', value: 'On the start page', go: () => startPage('help') }, { label: 'Version', value: String(report.VERSION), info: 1 }],
 };
@@ -80,20 +80,22 @@ export function point(e) { const t = spot(e); if (!t) return; if (t.k) input.pre
 export function hover(e) { const t = spot(e); canvas.style.cursor = t ? 'pointer' : ''; if (t?.i != null && e.pointerType === 'mouse' && t.i !== g.menuSel) { g.menuSel = t.i; g.sure = null; } }
 
 const KEYS = [['Left and right arrows', 'Steer'], ['Up arrow', 'Accelerate'], ['Down arrow or Shift', 'Brake'], ['Tap brake while turning', 'Drift. On tarmac this needs 190 km/h'], ['R', 'Back to checkpoint. Twice: from standstill'], ['Backspace', 'Restart the run'], ['C', 'Change camera'], ['Escape', 'Pause']];
+const TOUCH_KEYS = [['Left thumb, slide', 'Steer'], ['Right pedal', 'Accelerate'], ['Left pedal', 'Brake'], ['Tap brake while turning', 'Drift. On tarmac this needs 190 km/h'], ['Thumb between both', 'Gas and brake together'], ['Flag', 'Back to checkpoint. Twice: from standstill'], ['Round arrow', 'Restart the run'], ['Camera, two bars', 'Change camera, pause']];
+const padKeys = () => { const s = input.names.ok === 'X', n = input.names; return [['Left stick', 'Steer'], [s ? 'R2' : 'Right trigger', 'Accelerate'], [s ? 'L2' : 'Left trigger', 'Brake'], ['Tap brake while turning', 'Drift. On tarmac this needs 190 km/h'], [n.ok, 'Back to checkpoint. Twice: from standstill'], [n.back, 'Restart the run'], [n.cam, 'Change camera'], [s ? 'Options' : 'Menu', 'Pause']]; };
 const TIPS = ['Steer first, then tap the brake: the car slides and keeps its speed.', 'Dirt, grass and ice slide by themselves. Just steer.', 'Go back to a checkpoint twice in a row to start from standstill.', 'The ghost is your own best run. Settings can switch it to a pace car.'];
 export function drawUi() {
   const h = hud; h.begin(); clearMenu(); const D = post.u.dim; if (!tv.session && !$('intro').hidden) { D.value = 0; return; } D.value = lerp(D.value, g.state === 'pause' ? .5 : g.state === 'title' && g.page !== 'main' ? .45 : 0, .2);
   if (g.state === 'load') { const d = info(g.loadId) || {}; screens.loading(h, { id: g.loadId, name: d.name || 'Driftline', blurb: d.blurb || '', p: g.loadP || 0, tip: TIPS[allTracks().indexOf(g.loadId) % TIPS.length] }); return; }
-  const vr = inVR(), OK = vr ? 'A' : 'Enter', NO = vr ? 'B' : 'Esc', both = [[OK, 'Select', 'ok'], [NO, 'Back', 'menu']], base = { def, best: g.best, sel: g.menuSel, pt: g.pt };
+  const vr = inVR(), OK = input.names.ok, NO = input.names.back, both = [[OK, 'Select', 'ok'], [NO, 'Back', 'menu']], base = { def, best: g.best, sel: g.menuSel, pt: g.pt };
   if (g.state === 'count' && g.intro) screens.starting(h, { def, a: clamp(g.count * 2, 0, 1) });
-  if (g.state === 'race' || g.state === 'count' || (g.state === 'pause' && g.page === 'pause')) raceHud(h, g);
+  if (g.state === 'race' || g.state === 'count' || (g.state === 'pause' && g.page === 'pause')) raceHud(h, g, input.mode === 'touch' && !vr);
   if (g.state === 'finish') screens.results(h, { ...base, result: g.result, t: g.finT, items: PAGES.finish(), hints: [both[0]] });
   else if (g.state === 'title' || g.state === 'pause') {
     if (g.page === 'main') screens.title(h, { ...base, items: PAGES.main(), hints: [both[0]] });
     if (g.page === 'pause') screens.paused(h, { ...base, time: g.time, items: PAGES.pause() });
     if (g.page === 'settings') screens.settings(h, { ...base, items: PAGES.settings(), tabs: tabs(), tab: Math.min(g.tab, tabs().length - 1), hints: both });
-    if (g.page === 'controls') screens.controls(h, { ...base, vr, keys: KEYS, hints: [both[1]] });
-    if (g.page === 'tracks') { const L = [...cardList(), { add: 1, name: 'Add a Trackmania map', blurb: 'Opens the start page' }], c = L[Math.min(g.menuSel, L.length - 1)]; screens.tracks(h, { ...base, cards: L, top: g.top || 0, addText: vr ? 'Leaves the headset view, so you can pick a map file on the start page' : 'Pick a map file on the start page', hints: [[OK, c.add ? 'Open' : 'Race', 'ok'], ...(c.mine ? [[vr ? 'X' : 'C', g.sure === c.id ? 'Press again to remove' : 'Remove', 'cam']] : []), [NO, 'Back', 'menu']] }); }
+    if (g.page === 'controls') screens.controls(h, { ...base, vr, keys: input.mode === 'touch' ? TOUCH_KEYS : input.mode === 'pad' ? padKeys() : KEYS, hints: [both[1]] });
+    if (g.page === 'tracks') { const L = [...cardList(), { add: 1, name: 'Add a Trackmania map', blurb: 'Opens the start page' }], c = L[Math.min(g.menuSel, L.length - 1)]; screens.tracks(h, { ...base, cards: L, top: g.top || 0, addText: vr ? 'Leaves the headset view, so you can pick a map file on the start page' : 'Pick a map file on the start page', hints: [[OK, c.add ? 'Open' : 'Race', 'ok'], ...(c.mine ? [[input.names.cam, g.sure === c.id ? 'Press again to remove' : 'Remove', 'cam']] : []), [NO, 'Back', 'menu']] }); }
   }
   if (vr && (tv.held || (g.state === 'title' && g.page === 'main') || (g.state === 'pause' && g.page === 'pause'))) {
     const t = tv.held ? 'Stick up or down: distance.  Left or right: size.' : 'Hold a grip button to move this screen', wd = h.width(t, 36) + 52; h.rect(960 - wd / 2, 992, wd, 58, tv.held ? PAL.hot : PAL.ink, .85, 12); h.text(t, 960, 1033, 36, { al: 'c', sh: 0 });

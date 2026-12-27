@@ -4,19 +4,22 @@
 <meta charset="utf-8">
 <title>Driftline</title>
 <meta name="claude:search" content="Driftline is an arcade time-trial racing game for Meta Quest, played with the Touch controllers on a large flat virtual screen. Drift a low prototype race car over tarmac, dirt, ice, grass, wood and neon roads with jumps, a loop and turbo pads, and chase medal times against a ghost. Bright, colourful 3D graphics, similar in genre to stunt track racers.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="Time-trial racing for Meta Quest, on one big screen in your room.">
 <meta name="theme-color" content="#070b14">
 <meta property="og:title" content="Driftline">
 <meta property="og:description" content="Time-trial racing for Meta Quest, on one big screen in your room.">
 <meta property="og:image" content="https://charitra-prem.github.io/driftline/img/tracks/tidebreaker.jpg">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
 <style>
 @font-face{font-family:"Barlow Condensed";font-style:italic;font-weight:800;src:url(vendor/barlow-condensed-latin-800-italic.woff2) format("woff2")}
 @font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:600;src:url(vendor/barlow-condensed-latin-600-normal.woff2) format("woff2")}
 *{box-sizing:border-box}
-:root{--ink:#070b14;--hot:#ff5a2b;--dim:#b6c3d6;--cool:#2fd0ff;--pad:clamp(20px,4.4vw,72px)}
+:root{--ink:#070b14;--hot:#ff5a2b;--dim:#b6c3d6;--cool:#2fd0ff;--pad:max(clamp(20px,4.4vw,72px),env(safe-area-inset-left),env(safe-area-inset-right))}
 html,body{margin:0;height:100%;background:var(--ink);color:#fff;font:600 20px/1.35 "Barlow Condensed","Arial Narrow",sans-serif;overflow:hidden}
 canvas,#poster{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0}
 #poster{background:center/cover;filter:blur(14px) brightness(.6);transform:scale(1.06);transition:opacity .8s;pointer-events:none}.ready #poster{opacity:0}
@@ -49,10 +52,18 @@ dialog{width:min(860px,92vw);max-height:92vh;overflow:auto;border:0;border-radiu
 dialog h2{font-size:46px;margin-bottom:14px}dialog h3{font:600 24px/1.2 "Barlow Condensed","Arial Narrow",sans-serif;margin:24px 0 6px}dialog p{color:#dce4ef;max-width:44em}.close{float:right}
 dialog li{margin:6px 0}#maps ol{padding-left:1.2em;color:#dce4ef}#pick{margin:20px 0 10px}#mapsay{min-height:1.4em}#mylist,.links{list-style:none;padding:0}#mylist li{display:flex;justify-content:space-between;gap:16px;border-top:1px solid #ffffff1f;padding:8px 0;margin:0}
 .links{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}.links li{margin:0}#drive{width:min(1180px,94vw)}#drive img{width:100%;max-height:calc(92vh - 130px);object-fit:contain;display:block}
-table{border-collapse:collapse;width:100%}td{padding:9px 12px 9px 0;border-top:1px solid #ffffff1f}td:first-child{color:#ffd76a;width:36%}.headset .keys{display:none}
+table{border-collapse:collapse;width:100%}td{padding:9px 12px 9px 0;border-top:1px solid #ffffff1f}td:first-child{color:#ffd76a;width:36%}.headset .keys,.headset .bypad{display:none}
 #log{max-height:34vh;overflow:auto;margin:14px 0 0;padding:14px;border-radius:10px;background:#05080e;font:15px/1.45 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 .fine{font-size:17px;color:var(--dim)!important;margin-top:22px}
 @media (max-width:700px),(max-height:560px){html,body{font-size:18px}#intro{justify-content:flex-start}.bar{flex-wrap:wrap}#blurb{order:3;flex-basis:100%;white-space:normal}.card{flex:0 0 160px}dialog{padding:22px}}
+#touch{position:fixed;inset:0 env(safe-area-inset-right) 0 env(safe-area-inset-left);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#touch div,#touch button{position:absolute}#steer{left:118px;bottom:26px;width:172px;height:64px;margin-left:-86px;border-radius:32px;background:#070b1466;border:2px solid #ffffff4d}#steer.on{border-color:#fff}
+#knob{left:58px;top:4px;width:52px;height:52px;border-radius:50%;background:#ffffffb3}#steer.on #knob{background:var(--hot)}
+.pedal{bottom:22px;border-radius:18px;background:#070b1466;border:2px solid #ffffff66;display:grid;place-items:center;font:italic 800 24px/1 "Barlow Condensed","Arial Narrow",sans-serif}.pedal.on{background:var(--hot);border-color:#fff}#gas{right:18px;width:104px;height:136px}#brake{right:134px;width:92px;height:104px}
+#quick{right:10px;top:10px;display:flex;gap:8px}#touch #quick button{position:static;width:46px;height:46px;min-height:0;padding:0;border-radius:12px;background:#070b148c}#quick svg{width:24px;height:24px;fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#turn{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;background:var(--ink);font:italic 800 34px/1.1 "Barlow Condensed","Arial Narrow",sans-serif;text-align:center;padding:30px}#turn svg{width:84px;fill:none;stroke:var(--hot);stroke-width:2;stroke-linejoin:round}
+.phone canvas{touch-action:none}#padnote{margin-top:12px;font-size:20px!important}.bytouch{display:none}.phone .bytouch{display:block}.phone .quest,.phone .keys{display:none}#padsay{font-size:26px;min-height:2.8em}#padlive{font-variant-numeric:tabular-nums;white-space:pre-wrap;min-height:1.4em}#pad .row{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px}
+@media (max-height:480px){#intro{gap:10px;padding-block:10px}h1{font-size:64px}.dash{margin:8px 0 10px}.hero>p:not(#status):not(#padnote){display:none}#go{margin-top:8px}#go button:not(.quiet){min-height:56px}.card{flex-basis:128px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -70,6 +81,7 @@ table{border-collapse:collapse;width:100%}td{padding:9px 12px 9px 0;border-top:1
       <button id="dark" hidden>Play</button>
       <button id="flat">Play</button>
     </div>
+    <p id="padnote" hidden><span id="padname"></span> <button id="padset" class="link" data-open="pad">Controller setup</button></p>
     <p id="status" role="status"></p>
   </section>
   <section id="tracks" hidden>
@@ -77,6 +89,12 @@ table{border-collapse:collapse;width:100%}td{padding:9px 12px 9px 0;border-top:1
     <div id="cards"></div>
   </section>
 </main>
+<div id="touch" hidden><div id="steer"><div id="knob"></div></div><div id="brake" class="pedal">Brake</div><div id="gas" class="pedal">Gas</div><div id="quick"><button data-key="cam" aria-label="Change camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.4"/></svg></button><button data-key="respawn" aria-label="Back to the checkpoint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4h12l-3 4 3 4H6"/></svg></button><button data-key="restart" aria-label="Restart the run"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.3-5.2M18 3v4.5h-4.5"/></svg></button><button data-key="menu" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button></div></div>
+<div id="turn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="10" rx="2"/><path d="M18.5 11v2"/></svg>Turn your phone sideways</div>
+<dialog id="pad" aria-labelledby="padh"><button class="close quiet small">Close</button><h2 id="padh">Controller</h2>
+  <p id="padsay" role="status"></p><p id="padlive"></p><div class="row"><button id="padstart" class="small">Set up the buttons</button><button id="padskip" class="quiet small">Stop</button><button id="padreset" class="quiet small">Forget my buttons</button></div>
+  <p class="fine">Works with PlayStation, Xbox and most other Bluetooth controllers. PlayStation: hold Create (or Share) and the PS button until the light flashes, then choose the controller in the Bluetooth settings.</p>
+</dialog>
 <dialog id="maps" aria-labelledby="mapsh"><button class="close quiet small">Close</button><h2 id="mapsh">Load a Trackmania map</h2>
   <ol><li>Download a map or a replay. <a href="https://trackmania.exchange/mapsearch" target="_blank" rel="noopener">Trackmania Exchange</a> has thousands.</li><li>Choose the file here. It ends in .Map.Gbx or .Replay.Gbx.</li></ol>
   <button id="pick">Choose a file</button><input id="file" type="file" hidden><p id="mapsay" role="status"></p>
@@ -85,7 +103,9 @@ table{border-collapse:collapse;width:100%}td{padding:9px 12px 9px 0;border-top:1
   <p class="fine">Driftline follows the recorded drive in the file, so a map without one needs a replay. The file is read on this device and never uploaded.</p>
 </dialog>
 <dialog id="drive" aria-labelledby="driveh"><button class="close quiet small">Close</button><h2 id="driveh">How to drive</h2>
-  <img src="img/controls.png?v=27" loading="lazy" alt="Quest controllers. Left stick steers. Left trigger brakes. Right trigger, or right stick up, accelerates. A goes back to the checkpoint, B restarts the run, X changes the camera, Y pauses. To drift, steer first and then tap the brake at 190 km/h or more.">
+  <div class="bytouch"><h3>Touch</h3><table><tr><td>Left thumb, slide left or right</td><td>Steer</td></tr><tr><td>Gas and Brake pedals</td><td>Right thumb. Between the two presses both</td></tr><tr><td>Tap Brake while turning</td><td>Drift. On tarmac this needs 190 km/h</td></tr><tr><td>Flag</td><td>Back to the checkpoint. Tap twice to start from standstill</td></tr><tr><td>Round arrow</td><td>Restart the run</td></tr></table></div>
+  <div class="bypad"><h3>With a controller</h3><table><tr><td>Left stick</td><td>Steer</td></tr><tr><td>R2 and L2, or the triggers</td><td>Accelerate and brake</td></tr><tr><td>Cross or A</td><td>Back to the checkpoint</td></tr><tr><td>Circle or B</td><td>Restart the run</td></tr><tr><td>Square or X</td><td>Change the camera</td></tr><tr><td>Options, Triangle, Menu or Y</td><td>Pause</td></tr></table></div>
+  <img class="quest" src="img/controls.png?v=28" loading="lazy" alt="Quest controllers. Left stick steers. Left trigger brakes. Right trigger, or right stick up, accelerates. A goes back to the checkpoint, B restarts the run, X changes the camera, Y pauses. To drift, steer first and then tap the brake at 190 km/h or more.">
   <div class="keys"><h3>With a keyboard</h3><table><tr><td>Left and right arrows</td><td>Steer</td></tr><tr><td>Up arrow</td><td>Accelerate</td></tr><tr><td>Down arrow or Shift</td><td>Brake</td></tr><tr><td>R</td><td>Back to the checkpoint. Press twice to start from standstill</td></tr><tr><td>Backspace</td><td>Restart the run</td></tr><tr><td>C</td><td>Change the camera</td></tr><tr><td>Escape</td><td>Pause</td></tr></table></div>
 </dialog>
 <dialog id="help" aria-labelledby="helph"><button class="close quiet small">Close</button><h2 id="helph">Help</h2>
@@ -96,7 +116,7 @@ table{border-collapse:collapse;width:100%}td{padding:9px 12px 9px 0;border-top:1
   <p class="fine">Driftline, version <span id="version"></span>. An independent fan project, not connected with Ubisoft or Nadeo. Trackmania is their trademark.</p>
 </dialog>
 <!-- new files after an update: raise v everywhere so no browser mixes old and new ones -->
-<script type="importmap">{"imports":{"./js/app/camera.js":"./js/app/camera.js?v=27","./js/app/carview.js":"./js/app/carview.js?v=27","./js/app/core.js":"./js/app/core.js?v=27","./js/app/frame.js":"./js/app/frame.js?v=27","./js/app/ghosts.js":"./js/app/ghosts.js?v=27","./js/app/headset.js":"./js/app/headset.js?v=27","./js/app/load.js":"./js/app/load.js?v=27","./js/app/pages.js":"./js/app/pages.js?v=27","./js/app/race.js":"./js/app/race.js?v=27","./js/app/startpage.js":"./js/app/startpage.js?v=27","./js/assets.js":"./js/assets.js?v=27","./js/audio.js":"./js/audio.js?v=27","./js/autopilot.js":"./js/autopilot.js?v=27","./js/boards.js":"./js/boards.js?v=27","./js/carmodel.js":"./js/carmodel.js?v=27","./js/decor.js":"./js/decor.js?v=27","./js/fx.js":"./js/fx.js?v=27","./js/gfx.js":"./js/gfx.js?v=27","./js/hud.js":"./js/hud.js?v=27","./js/input.js":"./js/input.js?v=27","./js/lab.js":"./js/lab.js?v=27","./js/lap.js":"./js/lap.js?v=27","./js/look.js":"./js/look.js?v=27","./js/mymaps.js":"./js/mymaps.js?v=27","./js/net.js":"./js/net.js?v=27","./js/physics.js":"./js/physics.js?v=27","./js/post.js":"./js/post.js?v=27","./js/report.js":"./js/report.js?v=27","./js/screens.js":"./js/screens.js?v=27","./js/themes.js":"./js/themes.js?v=27","./js/tmmap.js":"./js/tmmap.js?v=27","./js/tmrun.js":"./js/tmrun.js?v=27","./js/track.js":"./js/track.js?v=27","./js/tracks/ember-ridge.js":"./js/tracks/ember-ridge.js?v=27","./js/tracks/grand-tour.js":"./js/tracks/grand-tour.js?v=27","./js/tracks/index.js":"./js/tracks/index.js?v=27","./js/tracks/nutcracker.js":"./js/tracks/nutcracker.js?v=27","./js/tracks/tidebreaker.js":"./js/tracks/tidebreaker.js?v=27","./js/tracks/toboggan.js":"./js/tracks/toboggan.js?v=27","./js/tracks/well-of-death.js":"./js/tracks/well-of-death.js?v=27","./js/tracks/whiteout.js":"./js/tracks/whiteout.js?v=27","./js/trial.js":"./js/trial.js?v=27","./js/weather.js":"./js/weather.js?v=27","./js/world.js":"./js/world.js?v=27","./js/world/air.js":"./js/world/air.js?v=27","./js/world/lamps.js":"./js/world/lamps.js?v=27","./js/world/land.js":"./js/world/land.js?v=27","./js/world/planting.js":"./js/world/planting.js?v=27","./js/world/props.js":"./js/world/props.js?v=27","./js/world/road.js":"./js/world/road.js?v=27","./js/world/scatter.js":"./js/world/scatter.js?v=27","./js/world/structures.js":"./js/world/structures.js?v=27","./js/world/util.js":"./js/world/util.js?v=27","./js/xr.js":"./js/xr.js?v=27","./vendor/gbx.js":"./vendor/gbx.js?v=27"}}</script>
-<script type="module" src="js/main.js?v=27"></script>
+<script type="importmap">{"imports":{"./js/app/camera.js":"./js/app/camera.js?v=28","./js/app/carview.js":"./js/app/carview.js?v=28","./js/app/core.js":"./js/app/core.js?v=28","./js/app/frame.js":"./js/app/frame.js?v=28","./js/app/ghosts.js":"./js/app/ghosts.js?v=28","./js/app/headset.js":"./js/app/headset.js?v=28","./js/app/load.js":"./js/app/load.js?v=28","./js/app/padsetup.js":"./js/app/padsetup.js?v=28","./js/app/pages.js":"./js/app/pages.js?v=28","./js/app/phone.js":"./js/app/phone.js?v=28","./js/app/race.js":"./js/app/race.js?v=28","./js/app/startpage.js":"./js/app/startpage.js?v=28","./js/assets.js":"./js/assets.js?v=28","./js/audio.js":"./js/audio.js?v=28","./js/autopilot.js":"./js/autopilot.js?v=28","./js/boards.js":"./js/boards.js?v=28","./js/carmodel.js":"./js/carmodel.js?v=28","./js/decor.js":"./js/decor.js?v=28","./js/fx.js":"./js/fx.js?v=28","./js/gfx.js":"./js/gfx.js?v=28","./js/hud.js":"./js/hud.js?v=28","./js/input.js":"./js/input.js?v=28","./js/lab.js":"./js/lab.js?v=28","./js/lap.js":"./js/lap.js?v=28","./js/look.js":"./js/look.js?v=28","./js/mymaps.js":"./js/mymaps.js?v=28","./js/net.js":"./js/net.js?v=28","./js/physics.js":"./js/physics.js?v=28","./js/post.js":"./js/post.js?v=28","./js/report.js":"./js/report.js?v=28","./js/screens.js":"./js/screens.js?v=28","./js/themes.js":"./js/themes.js?v=28","./js/tmmap.js":"./js/tmmap.js?v=28","./js/tmrun.js":"./js/tmrun.js?v=28","./js/track.js":"./js/track.js?v=28","./js/tracks/ember-ridge.js":"./js/tracks/ember-ridge.js?v=28","./js/tracks/grand-tour.js":"./js/tracks/grand-tour.js?v=28","./js/tracks/index.js":"./js/tracks/index.js?v=28","./js/tracks/nutcracker.js":"./js/tracks/nutcracker.js?v=28","./js/tracks/tidebreaker.js":"./js/tracks/tidebreaker.js?v=28","./js/tracks/toboggan.js":"./js/tracks/toboggan.js?v=28","./js/tracks/well-of-death.js":"./js/tracks/well-of-death.js?v=28","./js/tracks/whiteout.js":"./js/tracks/whiteout.js?v=28","./js/trial.js":"./js/trial.js?v=28","./js/weather.js":"./js/weather.js?v=28","./js/world.js":"./js/world.js?v=28","./js/world/air.js":"./js/world/air.js?v=28","./js/world/lamps.js":"./js/world/lamps.js?v=28","./js/world/land.js":"./js/world/land.js?v=28","./js/world/planting.js":"./js/world/planting.js?v=28","./js/world/props.js":"./js/world/props.js?v=28","./js/world/road.js":"./js/world/road.js?v=28","./js/world/scatter.js":"./js/world/scatter.js?v=28","./js/world/structures.js":"./js/world/structures.js?v=28","./js/world/util.js":"./js/world/util.js?v=28","./js/xr.js":"./js/xr.js?v=28","./vendor/gbx.js":"./vendor/gbx.js?v=28"}}</script>
+<script type="module" src="js/main.js?v=28"></script>
 </body>
 </html>

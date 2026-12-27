@@ -1,8 +1,20 @@
-// Quest Touch controllers (inside the headset session) and a keyboard for trying it on a computer.
+// Quest Touch controllers inside the headset session. Outside it: a gamepad paired to the phone or computer, touch (app/phone.js
+// fills in `touch`) and a keyboard. `mode` is what the player used last, so the screens can name the right buttons.
+const LAYOUTS = 'driftline.pads', clamp1 = v => Math.max(0, Math.min(1, v));
+export const isSony = id => /playstation|dualsense|dualshock|sony|054c|^wireless controller/i.test(id || '');
+// What the buttons are called on each device: ok, back, cam for the menus, the rest for the hints during a race
+const NAMES = {
+  quest: { ok: 'A', back: 'B', cam: 'X', respawn: 'Press A', drift: 'steer first, then hold the left trigger' },
+  keys: { ok: 'Enter', back: 'Esc', cam: 'C', respawn: 'Press R', drift: 'steer first, then hold down' },
+  touch: { ok: '>', back: '<', cam: 'x', respawn: 'Tap the flag', drift: 'steer first, then tap the brake' },
+  sony: { ok: 'X', back: 'O', cam: 'Square', respawn: 'Press X', drift: 'steer first, then hold L2' },
+  pad: { ok: 'A', back: 'B', cam: 'X', respawn: 'Press A', drift: 'steer first, then hold the left trigger' },
+};
 export class Input {
   constructor() {
     this.k = new Set(); this.pressed = new Set(); this.prev = {}; this.session = null; this.sens = 1; this.nav = { x: 0, y: 0, t: 0 }; this.steer = 0; this.haptic = .75; this.queue = []; this.quiet = {};
-    addEventListener('keydown', e => { if (e.repeat) return; const c = e.code; this.k.add(c); const m = { Enter: 'ok', Space: 'ok', Escape: 'menu', Backspace: 'restart', KeyR: 'respawn', KeyC: 'cam', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[c]; if (m) { this.pressed.add(m); if (m !== 'ok' || document.activeElement === document.body) e.preventDefault(); } });
+    this.mode = 'keys'; this.touch = { steer: 0, gas: 0, brake: 0 }; this.buzz = false; this.padId = ''; this.awake = {}; try { this.layouts = JSON.parse(localStorage.getItem(LAYOUTS)) || {}; } catch { this.layouts = {}; }
+    addEventListener('keydown', e => { if (e.repeat) return; const c = e.code; this.mode = 'keys'; this.k.add(c); const m = { Enter: 'ok', Space: 'ok', Escape: 'menu', Backspace: 'restart', KeyR: 'respawn', KeyC: 'cam', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[c]; if (m) { this.pressed.add(m); if (m !== 'ok' || document.activeElement === document.body) e.preventDefault(); } });
     addEventListener('keyup', e => this.k.delete(e.code)); addEventListener('blur', () => this.k.clear());
   }
   read() { // -> {steer, gas, brake}, plus this.pressed for one-shot buttons
@@ -14,20 +26,43 @@ export class Input {
       // the grips do nothing while driving: the middle fingers rest on them
       else { const y = -ax[1]; if (y > .15) gas = Math.max(gas, Math.min(1, (y - .15) / .55)); if (y < -.3) brake = Math.max(brake, Math.min(1, (-y - .3) / .4)); if (b(0) > .08) gas = Math.max(gas, Math.min(1, b(0) * 1.15)); this.edge('r4', b(4) > .5, 'ok', 'respawn'); this.edge('r5', b(5) > .5, 'back', 'restart'); this.edge('rt', b(0) > .6, 'trig'); nx += Math.abs(ax[0]) > .6 ? Math.sign(ax[0]) : 0; ny += Math.abs(ax[1]) > .6 ? Math.sign(ax[1]) : 0; }
     }
+    else {
+      const t = this.touch; if (t.steer) steer = t.steer; gas = Math.max(gas, t.gas); brake = Math.max(brake, t.brake);
+      for (const gp of this.pads()) { const p = this.readPad(gp); if (p.steer) steer = p.steer; gas = Math.max(gas, p.gas); brake = Math.max(brake, p.brake); nx += p.nx; ny += p.ny; }
+    }
     // stick as a d-pad for menus, with repeat
     const now = performance.now(), key = nx + ',' + ny; if (key === '0,0') this.lock = false; if (this.lock) this.nav.k = key; else if (key !== this.nav.k || (key !== '0,0' && now > this.nav.t)) { this.nav.t = now + (key === this.nav.k ? 140 : 380); this.nav.k = key; if (ny < 0) this.pressed.add('up'); if (ny > 0) this.pressed.add('down'); if (nx < 0) this.pressed.add('left'); if (nx > 0) this.pressed.add('right'); }
     return { steer: Math.max(-1, Math.min(1, steer)), gas, brake };
   }
+  get names() { return NAMES[this.session ? 'quest' : this.mode === 'pad' && isSony(this.padId) ? 'sony' : this.mode]; }
+  pads() { try { return [...navigator.getGamepads()].filter(p => p && p.connected && p.buttons.length > 3); } catch { return []; } }
+  // The buttons sit where they do on the Quest controllers: right trigger gas, left trigger brake, bottom button back to the
+  // checkpoint, right one restart, left one camera, top one or Options pause. A layout the player set up (app/padsetup.js) wins.
+  readPad(gp) {
+    const own = this.layouts[gp.id], n = gp.index + ':', b = i => gp.buttons[i] ? gp.buttons[i].value || (gp.buttons[i].pressed ? 1 : 0) : 0, ax = i => gp.axes[i] || 0;
+    const of = c => c.b != null ? b(c.b) : clamp1((ax(c.a) - c.from) / (c.to - c.from)), get = (k, i) => own ? of(own[k]) : b(i);
+    // some phones report a trigger as held down all the time: it counts only after it was seen released
+    const pull = (k, i) => { const v = get(k, i); if (v < .5) this.awake[n + k] = true; return this.awake[n + k] && v > .08 ? Math.min(1, v * 1.15) : 0; };
+    const x = own ? ax(own.steer.a) * Math.sign(own.steer.to - own.steer.from) : ax(0), y = own ? ax(own.down.a) * Math.sign(own.down.to - own.down.from) : ax(1), a = Math.max(0, Math.abs(x) - .1) / .84, dx = b(15) - b(14), dy = b(13) - b(12), std = !own || gp.mapping === 'standard';
+    let steer = a > 0 ? Math.sign(x) * Math.min(1, Math.pow(Math.min(1, a), 1.35) * this.sens) : 0, gas = pull('gas', 7); const brake = pull('brake', 6); if (std && dx) steer = Math.sign(dx);
+    if (gp.mapping === 'standard' && !own && ax(3) < -.15) gas = Math.max(gas, Math.min(1, (-ax(3) - .15) / .55));
+    const keys = [['ok', get('ok', 0), 'ok', 'respawn'], ['back', get('back', 1), 'back', 'restart'], ['cam', get('cam', 2), 'cam'], ['menu', get('menu', 9), 'menu'], ...(own ? [] : [['top', b(3), 'menu']])], nx = Math.abs(x) > .6 ? Math.sign(x) : std ? Math.sign(dx) : 0, ny = Math.abs(y) > .6 ? Math.sign(y) : std ? Math.sign(dy) : 0;
+    const busy = nx || ny || keys.some(k => k[1] > .5) || gas > .5; if (busy && !this.prev[n + 'busy']) { this.mode = 'pad'; this.padId = gp.id; } this.prev[n + 'busy'] = !!busy;
+    for (const [id, v, ...does] of keys) this.edge(n + id, v > .5, ...does); this.edge(n + 'gas', gas > .6, 'trig'); return { steer, gas, brake, nx, ny };
+  }
+  setLayout(id, L) { if (L) this.layouts[id] = L; else delete this.layouts[id]; this.awake = {}; try { localStorage.setItem(LAYOUTS, JSON.stringify(this.layouts)); } catch { /* private mode */ } }
   edge(id, on, ...names) { if (on && !this.prev[id]) names.forEach(n => this.pressed.add(n)); this.prev[id] = on; }
   take(n) { const h = this.pressed.has(n); this.pressed.delete(n); return h; }
   flush() { this.pressed.clear(); }
   settle() { this.pressed.clear(); this.lock = true; } // a stick still held from driving must not move a menu that just opened
   // Haptics are short taps with silence around them, never a held buzz. k (0..1) scales the ones that vary.
   tap(name, k = 1) {
-    if (!this.session || !this.haptic) return; const now = performance.now(), T = TAPS[name]; if (now < (this.quiet[name] || 0)) return; this.quiet[name] = now + (T.gap || 60);
+    if ((!this.session && this.mode !== 'pad' && !(this.buzz && this.mode === 'touch')) || !this.haptic) return; const now = performance.now(), T = TAPS[name]; if (now < (this.quiet[name] || 0)) return; this.quiet[name] = now + (T.gap || 60);
     this.queue = this.queue.filter(q => q.at > now + 400); for (const [at, str, ms] of T.p) this.queue.push({ at: now + at, str: Math.min(1, str * (T.vary ? .45 + .55 * k : 1) * this.haptic), ms }); this.play(now);
   }
-  play(now) { if (!this.queue.length) return; this.queue = this.queue.filter(q => { if (q.at > now) return true; if (this.session) for (const s of this.session.inputSources) try { s.gamepad?.hapticActuators?.[0]?.pulse?.(q.str, q.ms); } catch { /* no motor */ } return false; }); }
+  play(now) { if (!this.queue.length) return; this.queue = this.queue.filter(q => { if (q.at > now) return true; if (this.session) for (const s of this.session.inputSources) try { s.gamepad?.hapticActuators?.[0]?.pulse?.(q.str, q.ms); } catch { /* no motor */ } else this.shake(q); return false; }); }
+  // outside the headset: the motors of a paired gamepad, which need longer to get going than the Quest's, or the phone itself
+  shake({ str, ms }) { try { if (this.mode === 'pad') for (const p of this.pads()) p.id === this.padId && p.vibrationActuator?.playEffect?.('dual-rumble', { duration: Math.max(30, ms * 2.5), strongMagnitude: str > .55 ? str : 0, weakMagnitude: str })?.catch?.(() => {}); else if (this.mode === 'touch' && str > .2) navigator.vibrate?.(Math.round(ms * (.6 + .6 * str))); } catch { /* no motor */ } }
 }
 // [start ms, strength, length ms]
 const TAPS = {
