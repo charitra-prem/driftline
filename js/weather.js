@@ -11,8 +11,8 @@ export const WEATHER = {
   clearing: { name: 'After the rain', sky: 'clearing', at: .63733, h: 18, pow: .62, sun: ['#fff0d6', 4.0], amb: ['#8fb0e6', .82], bounce: ['#7f8a78', .45], haze: '#b3c2d6', hazeSun: ['#fff0d4', 1.2], fog: .0009, wet: .85 },
   rain: { name: 'Heavy rain', sky: 'rain', at: .46667, h: 45, pow: 1.05, sun: ['#c9d2de', .7], amb: ['#a9b5c4', 1.02], bounce: ['#6e756a', .42], haze: '#8c959d', hazeSun: ['#98a0a6', 1], fog: .0019, wet: 1, rain: 1, lamps: .55, wind: 2 },
   mist: { name: 'Morning mist', sky: 'mist', at: .61462, h: 26, pow: 1, sun: ['#ffe6c2', 1.9], amb: ['#c3d0df', .85], bounce: ['#98a08e', .45], haze: '#c6cfd8', hazeSun: ['#fff0d6', 1.15], fog: .0013, mist: [.0055, 9], wet: .3, lamps: .4, wind: .3 },
-  night: { name: 'Night', sky: 'night', at: .60071, h: 30, pow: .075, sun: ['#9fb9ff', .42], amb: ['#4a64a4', .30], bounce: ['#2c3550', .2], haze: '#1b2942', hazeSun: ['#31456b', 1], fog: .0009, wet: .5, lamps: 1, flood: 1, wind: .7 },
-  snownight: { name: 'Snowy night', sky: 'night', at: .60071, h: 30, pow: .09, sun: ['#9fb9ff', .6], amb: ['#5672b8', .44], bounce: ['#3a4a74', .3], haze: '#24365a', hazeSun: ['#3a5180', 1], fog: .0013, snow: .7, flakes: 1, lamps: 1, flood: 1, wind: .6 },
+  night: { name: 'Night', sky: 'night', at: .60071, h: 30, pow: .075, sun: ['#9fb9ff', .42], amb: ['#4a64a4', .30], bounce: ['#2c3550', .2], haze: '#1b2942', hazeSun: ['#31456b', 1], fog: .0009, wet: .5, lamps: 1, flood: 1.25, wind: .7 },
+  snownight: { name: 'Snowy night', sky: 'night', at: .60071, h: 30, pow: .09, sun: ['#9fb9ff', .6], amb: ['#5672b8', .44], bounce: ['#3a4a74', .3], haze: '#24365a', hazeSun: ['#3a5180', 1], fog: .0013, snow: .7, flakes: 1, lamps: 1, flood: 1.25, wind: .6 },
   snowfall: { name: 'Snowfall', sky: 'snow', at: .25696, h: 40, pow: 1.7, sun: ['#eef1f5', 1.3], amb: ['#c3d0e0', 1.15], bounce: ['#a9b4c2', .5], haze: '#d0d8e0', hazeSun: ['#e2e6ea', 1.05], fog: .0020, snow: 1, flakes: 1, lamps: .4, wind: 1.2 },
 };
 export const RAIN = { value: 0 }, FLAKES = { value: 0 }; // what falls, read by world/air.js

@@ -1,5 +1,6 @@
 // Floodlights along the road. They stand there in every weather and shine when U.uFlood is up. Their light is a picture of the course from above, read by lampAt() in gfx.js.
 import { lampRows } from '../decor.js';
+import { reach, section } from '../track.js';
 import { Geo, THREE, U, lin, mat, solidVS } from '../gfx.js';
 
 const GAP = 22; // samples of 2 m between two masts
@@ -22,7 +23,12 @@ export function lamps(path, land, th, group) {
     const up = [R[0] * -.34, .94, R[2] * -.34], ax = [R[0] * .94, .34, R[2] * .94]; // the head looks down at the road
     g.box(at(1.9, top + .2), .42, .09, 1.05, dark, [.4, .05, 0], ax, F, 1, up); for (const q of [-.7, 0, .7]) g.box(at(1.9, top + .2).map((v, k) => v - up[k] * .1 + F[k] * q), .30, .03, .27, glow, [.6, .05, 1], ax, F, 1, up);
   }
-  if (!g.count) return; const m = mat({ vs: solidVS, vertexColors: true, fs: 'varying vec3 vW,vN,vC,vM,vL;void main(){vec3 n=normalize(vN);float on=vM.z*uFlood;vec3 c=lit(vC*mix(1.,.55,vM.z),n,vW,vM.x,vM.y,1.,shadowS(vW,n))+vC*on*4.;gl_FragColor=vec4(enc(haze(c,vW)),on);}' }), me = new THREE.Mesh(g.build(), m); me.renderOrder = 9; me.frustumCulled = false; group.add(me); bake(spots, land);
+  // along a tall wall small lamps sit on its rail and light the wall
+  const wall = []; for (let i = 5; i < path.N - 4; i += 10) for (const sd of [-1, 1]) {
+    const s = path.S[i], l = s.lip?.[sd]; if (!l || l.len < 2 || s.loop || s.gap) continue; const [a, b] = section(s, sd * reach(s, sd)), P = k => [0, 1, 2].map(c => [s.x, s.y, s.z][c] + s.r[c] * (a + sd * .5) + s.u[c] * (b + k)), F = s.f || [-s.r[2], 0, s.r[0]], ax = s.r;
+    g.box(P(1.1), .28, .16, .6, dark, [.4, .05, 0], ax, F); g.box(P(.92), .2, .03, .5, glow, [.6, .05, 1], ax, F); wall.push({ o: { x: s.x + s.r[0] * a * .6, y: s.y, z: s.z + s.r[2] * a * .6 } });
+  }
+  if (!g.count) return; const m = mat({ vs: solidVS, vertexColors: true, fs: 'varying vec3 vW,vN,vC,vM,vL;void main(){vec3 n=normalize(vN);float on=vM.z*uFlood;vec3 c=lit(vC*mix(1.,.55,vM.z),n,vW,vM.x,vM.y,1.,shadowS(vW,n))+vC*on*4.;gl_FragColor=vec4(enc(haze(c,vW)),on);}' }), me = new THREE.Mesh(g.build(), m); me.renderOrder = 9; me.frustumCulled = false; group.add(me); bake([...spots, ...wall], land);
 }
 // brightness (as its root) and height, for the upper and the lower road where two cross
 function bake(spots, land) {

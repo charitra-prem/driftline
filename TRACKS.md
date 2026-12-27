@@ -12,6 +12,7 @@ A track is one small data file. The game builds the road, walls, scenery, crowd,
 export default {
   id: 'my-track',            // same as the file name
   name: 'My Track',
+  weather: 'sunset',         // the weather it starts with, one of the theme's `weathers`
   theme: 'coast',            // coast, redisland, whiteshore, christmas, snowday or mela (see js/themes.js)
   seed: 5,                   // a different number gives different hills and trees
   blurb: 'One line for the menu',
@@ -87,7 +88,14 @@ Node.js is enough for the first four. Run them from the main folder of the proje
 
 ## A new look
 
-Add an entry to `js/themes.js`. It holds the sun, sky, haze, ground colours, sea, hills and trees. Use its name as `theme`. `decor: 'christmas'` or `'mela'` adds the festive scenery from `js/decor.js`, and `land.hug` keeps the ground that many metres below the road.
+Add an entry to `js/themes.js`. It holds the sun, sky, haze, ground colours, sea, hills and trees. Use its name as `theme`. `ground` tints the land, `dirt`, `turf` and `wood` the road. `decor: 'christmas'` or `'mela'` adds the festive scenery from `js/decor.js`, and `land.hug` keeps the ground that many metres below the road.
+
+## Weather
+
+`js/weather.js` lists the kinds of weather: sky picture, light, haze, how wet it is, rain or snow in the air, lamps. It changes only the look, never the grip. A theme's `weathers` says which ones fit that place, and the player can pick one under Weather in the main menu. `light: { rain: { fog: 0.002 } }` in a theme changes single values for that place. For a new sky, run `tools/blender/ground.py sky` on a CC0 picture, put the sun column it prints into `at`, and add a line to `ASSETS.md`.
+
+- Everything must be drawn with `lit()` and `haze()` from `js/gfx.js`. Then it gets wet, snowy and lit by lamps by itself.
+- `node test/weather.mjs out/weather my-track` takes a picture in every weather.
 
 ## Putting it online
 

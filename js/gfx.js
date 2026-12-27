@@ -36,7 +36,7 @@ vec3 ambient(vec3 n){return mix(uBounce,uAmb,.5+.5*n.y);}
 vec3 haze(vec3 c,vec3 wp){vec3 v=wp-cameraPosition;float d=length(v);v/=d;float t=pow(d*uFog,1.35)*(1.-.35*sat(v.y*3.));
   if(uMist.x>0.){float y=v.y*d,k=y/uMist.y;t+=uMist.x*exp(-max(cameraPosition.y,0.)/uMist.y)*d*(abs(k)<.01?1.:(1.-exp(-clamp(k,-4.,30.)))/k);}float f=1.-exp(-t);vec3 h=mix(uHaze,uHazeSun,pow(sat(dot(v,uSun)*.5+.5),6.)*.85);return mix(c,h,f*.94);}
 // Light of the floodlights along the road. The map holds two layers, because roads cross above each other: brightness and height, twice.
-float lampAt(vec3 wp){vec2 q=(wp.xz-uLampB.xy)*uLampB.z;if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)return 0.;vec4 t=textureLod(uLampT,q,0.);vec2 h=abs(wp.y-t.yw*uLampB.w)-vec2(4.,4.);vec2 k=t.xz*t.xz*smoothstep(7.,0.,h);return max(k.x,k.y);}
+float lampAt(vec3 wp){vec2 q=(wp.xz-uLampB.xy)*uLampB.z;if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)return 0.;vec4 t=textureLod(uLampT,q,0.);vec2 h=wp.y-t.yw*uLampB.w;vec2 k=t.xz*t.xz*smoothstep(11.,4.,-h)*smoothstep(30.,9.,h);return max(k.x,k.y);}
 vec3 lampLight(vec3 wp,vec3 n){return uFlood>0.?uLampCol*(uFlood*lampAt(wp)*(.45+.55*sat(n.y))):vec3(0.);}
 // The car's own headlights: two beams close together, seen as one from a few metres on
 vec3 headLight(vec3 wp,vec3 n){if(uLamps<=0.)return vec3(0.);vec3 d=wp-uCar-uCarF.xyz*2.;float l=length(d)+.01;d/=l;float c=dot(d,uCarF.xyz);if(c<.6)return vec3(0.);
