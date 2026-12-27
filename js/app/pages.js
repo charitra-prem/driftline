@@ -13,6 +13,7 @@ import { $, H, W, allTracks, canvas, cfg, clamp, g, input, lerp, post, save, snd
 import { photo } from './frame.js';
 import * as friends from './friends.js';
 import { pacing, startPace } from './ghosts.js';
+import { isPhone, touchRows } from './phone.js';
 import { car, changeWeather, def, fx, load, path } from './load.js';
 import { place, startRun, syncPrev } from './race.js';
 import { startPage } from './startpage.js';
@@ -29,13 +30,14 @@ const TABS = {
     { label: 'Ghost', value: ['Off', 'Your best run', 'Pace car'][cfg.ghost], adj: d => { cfg.ghost = (cfg.ghost + d + 3) % 3; save(); if (cfg.ghost && !g.pace && !pacing()) startPace(); } },
     { label: 'Steering', value: pct(cfg.sens), bar: (cfg.sens - 50) / 100, adj: d => { adj('sens', d, 50, 150, 10); input.sens = cfg.sens / 100; } },
     { label: 'Car colour', value: cfg.livery[0].toUpperCase() + cfg.livery.slice(1), adj: d => { const L = Object.keys(LIVERIES).filter(x => x !== 'ghost'); cfg.livery = L[(L.indexOf(cfg.livery) + d + L.length) % L.length]; save(); makeCarViews(); } }],
+  Touch: () => touchRows(),
   Sound: () => [
     { label: 'Music', value: pct(cfg.music), bar: cfg.music / 100, adj: d => { adj('music', d, 0, 100, 5); snd.setVol('music', cfg.music / 100); } }, { label: 'Sound effects', value: pct(cfg.sfx), bar: cfg.sfx / 100, adj: d => { adj('sfx', d, 0, 100, 5); snd.setVol('sfx', cfg.sfx / 100); } },
     ...(inVR() || input.mode === 'pad' || input.buzz ? [{ label: 'Vibration', value: pct(cfg.haptic), bar: cfg.haptic / 100, adj: d => { adj('haptic', d, 0, 100, 25); input.haptic = cfg.haptic / 100; } }] : [])],
   Screen: () => [{ label: 'Size', value: cfg.size.toFixed(1) + ' m', adj: d => { adj('size', d, 1, 8, .2); tv.size = cfg.size; tv.place(); } }, { label: 'Distance', value: cfg.dist.toFixed(1) + ' m', adj: d => { adj('dist', d, .6, 9, .2); tv.dist = cfg.dist; tv.place(); } }, { label: 'Centre it in front of me', go: () => { cfg.lift = tv.lift = 0; save(); g.recenter = true; } }],
   Help: () => [{ label: 'How to drive', go: () => go('controls') }, { label: 'Report a problem', value: 'On the start page', go: () => startPage('help') }, { label: 'Version', value: String(report.VERSION), info: 1 }],
 };
-const tabs = () => Object.keys(TABS).filter(t => t !== 'Screen' || inVR());
+const tabs = () => Object.keys(TABS).filter(t => t === 'Screen' ? inVR() : t !== 'Touch' || isPhone);
 // Weather: the track's own, one that the player picks for every track, or a new one each time a track loads
 const skies = () => ['track', ...(THEMES[def.theme].weathers || []), 'surprise'], skyName = () => { const w = WEATHER[g.weather].name; return cfg.weather === 'surprise' ? 'Surprise me' : skies().includes(cfg.weather) && cfg.weather !== 'track' ? w : `Auto: ${w}`; };
 const weatherRow = () => THEMES[def?.theme]?.weathers && g.weather ? [{ label: 'Weather', value: skyName(), adj: d => { const L = skies(), i = Math.max(0, L.indexOf(cfg.weather)); changeWeather(L[(i + d + L.length) % L.length]); } }] : [];
@@ -82,7 +84,7 @@ export function point(e) { const t = spot(e); if (!t) return; if (t.k) input.pre
 export function hover(e) { const t = spot(e); canvas.style.cursor = t ? 'pointer' : ''; if (t?.i != null && e.pointerType === 'mouse' && t.i !== g.menuSel) { g.menuSel = t.i; g.sure = null; } }
 
 const KEYS = [['Left and right arrows', 'Steer'], ['Up arrow', 'Accelerate'], ['Down arrow or Shift', 'Brake'], ['Tap brake while turning', 'Drift. On tarmac this needs 190 km/h'], ['R', 'Back to checkpoint. Twice: from standstill'], ['Backspace', 'Restart the run'], ['C', 'Change camera'], ['Escape', 'Pause']];
-const TOUCH_KEYS = [['Left thumb, slide', 'Steer'], ['Right pedal', 'Accelerate'], ['Left pedal', 'Brake'], ['Tap brake while turning', 'Drift. On tarmac this needs 190 km/h'], ['Thumb between both', 'Gas and brake together'], ['Flag', 'Back to checkpoint. Twice: from standstill'], ['Round arrow', 'Restart the run'], ['Camera, two bars', 'Change camera, pause']];
+const touchKeys = () => [[{ arrows: 'Left and right arrows', slide: 'Left thumb, slide', tilt: 'Tilt the phone' }[cfg.touch], 'Steer'], ...(cfg.gas === 'auto' ? [['Gas', 'Automatic']] : [['Right pedal', 'Accelerate']]), [cfg.gas === 'auto' ? 'Right side' : 'Left pedal', 'Brake'], ['Tap brake while turning', 'Drift. On tarmac this needs 190 km/h'], ['Flag', 'Back to checkpoint. Twice: from standstill'], ['Round arrow', 'Restart the run'], ['Settings, Touch', 'Other ways to steer']];
 const padKeys = () => { const s = input.names.ok === 'X', n = input.names; return [['Left stick', 'Steer'], [s ? 'R2' : 'Right trigger', 'Accelerate'], [s ? 'L2' : 'Left trigger', 'Brake'], ['Tap brake while turning', 'Drift. On tarmac this needs 190 km/h'], [n.ok, 'Back to checkpoint. Twice: from standstill'], [n.back, 'Restart the run'], [n.cam, 'Change camera'], [s ? 'Options' : 'Menu', 'Pause']]; };
 const TIPS = ['Steer first, then tap the brake: the car slides and keeps its speed.', 'Dirt, grass and ice slide by themselves. Just steer.', 'Go back to a checkpoint twice in a row to start from standstill.', 'The ghost is your own best run. Settings can switch it to a pace car.'];
 export function drawUi() {
@@ -96,7 +98,7 @@ export function drawUi() {
     if (g.page === 'main') screens.title(h, { ...base, next: friends.target(def.id), items: PAGES.main(), hints: [both[0]] });
     if (g.page === 'pause') screens.paused(h, { ...base, time: g.time, items: PAGES.pause() });
     if (g.page === 'settings') screens.settings(h, { ...base, items: PAGES.settings(), tabs: tabs(), tab: Math.min(g.tab, tabs().length - 1), hints: both });
-    if (g.page === 'controls') screens.controls(h, { ...base, vr, keys: input.mode === 'touch' ? TOUCH_KEYS : input.mode === 'pad' ? padKeys() : KEYS, hints: [both[1]] });
+    if (g.page === 'controls') screens.controls(h, { ...base, vr, keys: input.mode === 'touch' ? touchKeys() : input.mode === 'pad' ? padKeys() : KEYS, hints: [both[1]] });
     if (g.page === 'friends') { const v = friends.view(ours); screens.friends(h, { ...base, ...v, hints: v.ready ? [...(input.mode === 'touch' && !vr ? [] : [[vr || input.mode === 'pad' ? 'Stick' : '< >', 'Track']]), [OK, v.lines[g.menuSel]?.run && !v.lines[g.menuSel].me ? 'Race this ghost' : 'Race', 'ok'], both[1]] : [[OK, 'Open the start page', 'ok'], both[1]] }); }
     if (g.page === 'tracks') { const L = [...cardList(), { add: 1, name: 'Add a Trackmania map', blurb: 'Opens the start page' }], c = L[Math.min(g.menuSel, L.length - 1)]; screens.tracks(h, { ...base, cards: L, top: g.top || 0, addText: vr ? 'Leaves the headset view, so you can pick a map file on the start page' : 'Pick a map file on the start page', hints: [[OK, c.add ? 'Open' : 'Race', 'ok'], ...(c.mine ? [[input.names.cam, g.sure === c.id ? 'Press again to remove' : 'Remove', 'cam']] : []), [NO, 'Back', 'menu']] }); }
   }

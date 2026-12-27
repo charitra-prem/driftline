@@ -38,7 +38,8 @@ export function frame(now, xf) {
 let wide = 1;
 function shape(xr) {
   if (!xr && isPhone && (canvas.clientWidth !== size.w || canvas.clientHeight !== size.h)) size(); // iPhones tell the new size late after turning
-  const k = !xr && isPhone && $('intro').hidden ? clamp(canvas.width / canvas.height / (W / H), 1, 1.35) : 1; if (hud) hud.wide = k; if (k === wide) return; wide = k; cam.aspect = post.u.asp.value = W / H * k; cam.updateProjectionMatrix();
+  const k = !xr && isPhone && $('intro').hidden ? clamp(canvas.width / canvas.height / (W / H), 1, 1.8) : 1; if (hud) hud.wide = k; if (k === wide) return; wide = k; cam.aspect = post.u.asp.value = W / H * k; cam.zoom = Math.max(1, k / 1.35); // very wide (Safari's bars showing): crop instead of bending the edges
+  cam.updateProjectionMatrix();
 }
 function toCanvas() { const w = canvas.width, h = canvas.height, X = W * (photo.on ? 1 : wide), s = Math[$('intro').hidden || photo.on ? 'min' : 'max'](w / X, h / H), x = (w - X * s) / 2, y = (h - H * s) / 2; r.setRenderTarget(null); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, r.properties.get(out).__webglFramebuffer); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.blitFramebuffer(0, 0, W, H, x, y, x + X * s, y + H * s, gl.COLOR_BUFFER_BIT, gl.LINEAR); r.resetState(); }
 // keep the headset or phone at full rate: shrink the 3D picture a little when frames run long, grow it back when there is room
@@ -46,10 +47,10 @@ function tune(dt, hz = tv.hz || 72) { perf.avg += dt; if (++perf.n < 45) return;
 // a still picture of the track for its card: `a` ahead of the car (negative = behind), `b` to its right, `c` up, looking `far` ahead of it
 export function photo(w, h, { a = -11, b = 5, c = 4.6, far = 12, up = 1, fov = 50 } = {}) {
   const P = carV.root.position, f = v1.set(0, 0, -1).applyQuaternion(carV.root.quaternion).setY(0).normalize(), s = v2.set(-f.z, 0, f.x), was = [cam.position.clone(), cam.quaternion.clone(), cam.fov, post.u.dim.value, post.u.blur.value];
-  cam.position.copy(P).addScaledVector(f, a).addScaledVector(s, b); cam.position.y = Math.max(P.y + c, land.h(cam.position.x, cam.position.z) + 1); cam.up.set(0, 1, 0); cam.lookAt(P.x + f.x * far, P.y + up, P.z + f.z * far); cam.fov = fov; cam.aspect = W / H; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  cam.position.copy(P).addScaledVector(f, a).addScaledVector(s, b); cam.position.y = Math.max(P.y + c, land.h(cam.position.x, cam.position.z) + 1); cam.up.set(0, 1, 0); cam.lookAt(P.x + f.x * far, P.y + up, P.z + f.z * far); cam.fov = fov; cam.zoom = 1; cam.aspect = W / H; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   world.update(cam.position, g.t, cam); post.u.dim.value = post.u.blur.value = 0; carV.root.visible = true; shC.fit(P, 4.2, 14); shScene.add(carV.root); carV.root.updateMatrixWorld(true); shC.render(r, shScene); scene.add(carV.root); post.begin(); r.render(scene, cam); post.end(out); photo.on = true; toCanvas(); photo.on = false;
   const k = Math.min(canvas.width / W, canvas.height / H), pic = document.createElement('canvas'); pic.width = w; pic.height = h; const x = pic.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(canvas, (canvas.width - W * k) / 2, (canvas.height - H * k) / 2, W * k, H * k, 0, 0, w, h);
-  cam.position.copy(was[0]); cam.quaternion.copy(was[1]); cam.fov = was[2]; cam.aspect = W / H * wide; cam.updateProjectionMatrix(); post.u.dim.value = was[3]; post.u.blur.value = was[4]; return pic.toDataURL('image/jpeg', .84);
+  cam.position.copy(was[0]); cam.quaternion.copy(was[1]); cam.fov = was[2]; cam.aspect = W / H * wide; cam.zoom = Math.max(1, wide / 1.35); cam.updateProjectionMatrix(); post.u.dim.value = was[3]; post.u.blur.value = was[4]; return pic.toDataURL('image/jpeg', .84);
 }
 export function size() { const d = Math.min(2, devicePixelRatio || 1); size.w = canvas.clientWidth || innerWidth; size.h = canvas.clientHeight || innerHeight; canvas.width = Math.round(size.w * d); canvas.height = Math.round(size.h * d); }
 let raf = 0; export const stopLoop = () => cancelAnimationFrame(raf), startLoop = () => { stopLoop(); perf.last = 0; raf = requestAnimationFrame(loop); };

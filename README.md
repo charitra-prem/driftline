@@ -15,7 +15,7 @@ It is a plain static website with no build step. Any HTTPS web host can serve th
 - `lab.html` is the test drive for the new look, not linked from the game: `js/assets.js` loads what is in `assets/` (sources in `ASSETS.md`), `js/look.js` holds the new materials, `js/lab.js` the scene and `js/labpage.js` the speed test. `node test/lab.mjs` takes its pictures and runs the speed test in an emulated headset.
 - `js/carmodel.js` is the car: colours, lacquer, lamps, rain on the panels, and the light one-piece ghost. Its shape and paint picture come from `tools/blender/car.py`. `node test/car.mjs <folder>` takes pictures from all sides, also in other colours and weather.
 - `node tools/version.mjs` raises the version and the file list in `index.html`. Run it last, just before pushing to `main`.
-- Phones: `js/app/phone.js` has the touch controls, full screen and the rule that tells a phone from a headset (Android phones also claim a headset view). `js/input.js` reads gamepads paired to the phone or computer, and `js/app/padsetup.js` lets the player teach it a controller whose buttons the browser does not know. `node test/phone.mjs` tests both with pretend fingers and controllers.
+- Phones: `js/app/phone.js` has the touch controls, full screen, the swipe that puts Safari's bars away on iPhones and the rule that tells a phone from a headset (Android phones also claim a headset view). `js/input.js` reads gamepads paired to the phone or computer, and `js/app/padsetup.js` lets the player teach it a controller whose buttons the browser does not know. `node test/phone.mjs` tests both with pretend fingers and controllers.
 - `js/xr.js` puts the picture on the screen in the headset.
 - `vendor/` holds three.js and the Barlow Condensed font with their licences.
 
