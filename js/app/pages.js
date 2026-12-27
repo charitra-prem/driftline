@@ -7,7 +7,7 @@ import { paintName } from '../paints.js';
 import * as report from '../report.js';
 import * as screens from '../screens.js';
 import { THEMES } from '../themes.js';
-import { TRACKS } from '../tracks/index.js';
+import { FIRST, TRACKS } from '../tracks/index.js';
 import { WEATHER } from '../weather.js';
 import { CAMS } from './camera.js';
 import { ghostV } from './carview.js';
@@ -74,7 +74,7 @@ export const cardPic = id => ours[id] ? `img/tracks/${id}.jpg?v=${report.VERSION
 export async function openTrack(id, part = 1) { await load(id, p => { g.loadP = p * part; }); toTitle(); if (!ours[id] && !cardPic(id) && !tv.session) { store.set('pic.' + id, photo(480, 270)); hud.forget(id); } cards = null; }
 const BUILD = .6; // how much of the loading bar is building the track; the rest is getting it ready to draw
 async function race(id) { if (id !== cfg.track) { await openTrack(id, BUILD); start(BUILD); } else start(); }
-export async function dropMap(id) { try { localStorage.removeItem('driftline.best2.' + id); localStorage.removeItem('driftline.pic.' + id); removeMap(id); } catch { /* storage is off */ } hud.forget(id); cards = null; if (id === cfg.track) await openTrack(TRACKS[0]); }
+export async function dropMap(id) { try { localStorage.removeItem('driftline.best2.' + id); localStorage.removeItem('driftline.pic.' + id); removeMap(id); } catch { /* storage is off */ } hud.forget(id); cards = null; if (id === cfg.track) await openTrack(FIRST); }
 
 let busyRun = false; const uiTick = k => { snd.ui(k); input.tap('tick'); };
 function trackMenu() {
