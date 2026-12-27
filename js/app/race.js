@@ -4,7 +4,7 @@ import { lostTime, through } from '../track.js';
 import { camS } from './camera.js';
 import { cfg, g, input, snd, store } from './core.js';
 import { GR, lapDone, snap } from './ghosts.js';
-import { car, def, fx, land, medalOf, path, pilot, targetMedal } from './load.js';
+import { car, def, fx, land, medalOf, path, pilot, targetMedal, world } from './load.js';
 
 export const prev = { p: [0, 0, 0], q: [0, 0, 0, 1] }; export const sim = { acc: 0, ctl: { steer: 0, gas: 0, brake: 0 } }; // acc: time not simulated yet, ctl: what the player holds now
 export function place(c, i, v) { const o = path.S[i]; c.s = o.s; c.reset([o.x, o.y, o.z], o.f, o.u, v); }
@@ -19,7 +19,7 @@ function passGate(k) {
 }
 export function step() {
   const racing = g.state === 'race'; let c = sim.ctl; if (g.state === 'title') c = pilot.drive(car); else if (g.state === 'finish') c = { steer: sim.ctl.steer * .5, gas: 0, brake: .75 };
-  if (racing && g.steps % GR === 0) snap(g.rec2, car); const s0 = car.s; car.step(c, path.pads); if (g.state === 'finish') { car.v[0] *= 1 - 1.3 * DT; car.v[2] *= 1 - 1.3 * DT; } if (racing) { g.steps++; g.time = g.steps * DT; g.maxV = Math.max(g.maxV, car.speed); }
+  if (racing && g.steps % GR === 0) snap(g.rec2, car); const s0 = car.s; car.step(c, path.pads); world.place.solids.hit(car, land.h); if (g.state === 'finish') { car.v[0] *= 1 - 1.3 * DT; car.v[2] *= 1 - 1.3 * DT; } if (racing) { g.steps++; g.time = g.steps * DT; g.maxV = Math.max(g.maxV, car.speed); }
   // gates count only when driven through in order, on or above the road
   if (racing) { const k = g.cpDone; if (through(path, k < path.cps.length ? path.cps[k] : path.finishI, car.p)) passGate(k); }
   if (g.state === 'title' && (car.s >= path.finishI * 2 - 10 || car.offroad > 1 || car.p[1] < -2)) { place(car, path.startI + 9); syncPrev(); fx.clear(); }

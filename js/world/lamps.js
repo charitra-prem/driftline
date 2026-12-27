@@ -20,13 +20,13 @@ export function lampSpots(path, land) {
   for (let i = 4; i < N - 4; i += GAP) {
     const o = S[i]; if (o.loop || o.gap) continue; side = -side; let done = false;
     for (const sd of [side, -side]) { if (done || o.lip?.[sd]) continue;
-      for (const d of [5.5, 7.5, 4.2, 10]) { const x = o.x + o.r[0] * sd * (o.w / 2 + d), z = o.z + o.r[2] * sd * (o.w / 2 + d); if (land.nearRoad(x, z) < 3.4) continue; const y = land.h(x, z); if (o.y - y > 16 || y > o.y + 7) continue; out.push({ x, y, z, o, sd, d: o.w / 2 + d }); done = true; break; } }
+      for (const d of [9, 11, 7.5, 13]) { const x = o.x + o.r[0] * sd * (o.w / 2 + d), z = o.z + o.r[2] * sd * (o.w / 2 + d); if (land.nearRoad(x, z) < 6.5) continue; const y = land.h(x, z); if (o.y - y > 16 || y > o.y + 7) continue; out.push({ x, y, z, o, sd, d: o.w / 2 + d }); done = true; break; } }
   }
   return out;
 }
-export function lamps(path, land, th, group) {
+export function lamps(path, land, th, group, solids) {
   if (th.decor) { bake(lampRows(path, th).rows.map(i => ({ o: path.S[i] })), land); return; } // the arches with bulbs light the road there
-  const g = new Geo(), steel = lin('#7f868e'), dark = lin('#23272e'), glow = [1, .95, .86], spots = lampSpots(path, land), air = [];
+  const g = solids.from(new Geo(), 'floodlight'), steel = lin('#7f868e'), dark = lin('#23272e'), glow = [1, .95, .86], spots = lampSpots(path, land), air = [];
   for (const { x, y, z, o, sd } of spots) {
     const top = Math.max(o.y + 11, y + 9), R = [-o.r[0] * sd, 0, -o.r[2] * sd], l = Math.hypot(R[0], R[2]) || 1; R[0] /= l; R[2] /= l; const F = [-R[2], 0, R[0]], at = (a, h) => [x + R[0] * a, h, z + R[2] * a];
     g.tube([at(0, y - 1), at(0, y + 1.2), at(0, top)], [.19, .16, .09], steel, [.5, .25, 0], 7); g.box([x, y + .2, z], .42, .5, .42, lin('#8d8f90'), [.15, .03, 0], R, F); g.tube([at(-.1, top - .1), at(1.5, top + .25)], .06, steel, [.5, .25, 0], 5);
@@ -35,8 +35,8 @@ export function lamps(path, land, th, group) {
   }
   // along a tall wall small lamps sit on its rail and light the wall
   const wall = []; for (let i = 5; i < path.N - 4; i += 10) for (const sd of [-1, 1]) {
-    const s = path.S[i], l = s.lip?.[sd]; if (!l || l.len < 2 || s.loop || s.gap) continue; const [a, b] = section(s, sd * reach(s, sd)), P = k => [0, 1, 2].map(c => [s.x, s.y, s.z][c] + s.r[c] * (a + sd * .5) + s.u[c] * (b + k)), F = s.f || [-s.r[2], 0, s.r[0]], ax = s.r;
-    g.box(P(1.1), .28, .16, .6, dark, [.4, .05, 0], ax, F); g.box(P(.92), .2, .03, .5, glow, [.6, .05, 1], ax, F); air.push([...P(.9), .55]); wall.push({ o: { x: s.x + s.r[0] * a * .6, y: s.y, z: s.z + s.r[2] * a * .6 } });
+    const s = path.S[i], l = s.lip?.[sd]; if (!l || l.len < 2 || s.loop || s.gap) continue; const [a, b] = section(s, sd * reach(s, sd)), P = k => [0, 1, 2].map(c => [s.x, s.y, s.z][c] + s.r[c] * (a + sd * 2.1) + s.u[c] * (b + k)), F = s.f || [-s.r[2], 0, s.r[0]], ax = s.r;
+    g.tube([P(-.4).map((v, c) => v - s.r[c] * sd * 1.8), P(1)], .05, steel, [.5, .25, 0], 4); g.box(P(1.1), .28, .16, .6, dark, [.4, .05, 0], ax, F); g.box(P(.92), .2, .03, .5, glow, [.6, .05, 1], ax, F); air.push([...P(.9), .55]); wall.push({ o: { x: s.x + s.r[0] * a * .6, y: s.y, z: s.z + s.r[2] * a * .6 } });
   }
   if (!g.count) return; const m = mat({ vs: solidVS, vertexColors: true, fs: 'varying vec3 vW,vN,vC,vM,vL;void main(){vec3 n=normalize(vN);float on=vM.z*uFlood;vec3 c=lit(vC*mix(1.,.55,vM.z),n,vW,vM.x,vM.y,1.,shadowS(vW,n))+vC*on*4.;gl_FragColor=vec4(enc(haze(c,vW)),on);}' }), me = new THREE.Mesh(g.build(), m); me.renderOrder = 9; me.frustumCulled = false; group.add(me); bake([...spots, ...wall], land); return halos(air, group);
 }

@@ -1,12 +1,13 @@
 // Who stands where. Everything that stands on the ground is registered here before it is built, so that nothing ends up on the road,
 // under a bridge that is too low for it, or inside something else. Fixed things come first (gates, signs, supports, lamps), then stands and houses, then trees.
 // test/clip.mjs checks the finished world against this list and against the real shapes.
+import { Solids } from '../solids.js';
 import { section, reach } from '../track.js';
 
 const CELL = 24, UP = 5.6; // UP: free height above the road
 export class Placement {
   constructor(path, land) {
-    this.path = path; this.land = land; this.items = []; this.grid = new Map(); this.road = new Map();
+    this.path = path; this.land = land; this.items = []; this.grid = new Map(); this.road = new Map(); this.solids = new Solids(); // what the car can't drive through (js/solids.js)
     path.S.forEach((o, i) => { // how far the road reaches to each side as seen from above, and how high its walls are
       const e = {}; for (const sd of [-1, 1]) { const [x, y] = section(o, sd * reach(o, sd)); e[sd] = [Math.abs(x) + (o.lip?.[sd] ? 1.2 : 0), Math.max(0, y)]; }
       const q = { o, e, i }, R = Math.max(e[-1][0], e[1][0]) + 2; this.each(o.x, o.z, R, k => { let a = this.road.get(k); if (!a) this.road.set(k, a = []); a.push(q); });

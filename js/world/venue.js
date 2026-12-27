@@ -13,21 +13,23 @@ function truss(g, a, b, X, Y, hx, hy, col, bay = 1.5, r = .075) {
   for (let s = 0; s < 4; s++) for (let i = 0; i < n; i++) { const p = Q[s], q = Q[(s + 1) % 4], e = i & 1 ? [q, p] : [p, q]; g.tube([at(i / n, ...e[0]), at((i + 1) / n, ...e[1])], r * .55, col, METAL, 3); }
 }
 // row 0 start, 1 checkpoint, 2 finish
-export function gate(g, boards, o, hw, H, row) {
+// hw: from the middle of the road to each mast (-1 left, 1 right), foot: how high above the road's plane its ground is
+export function gate(g, boards, o, hw, foot, H, row) {
   const R = o.r, U = o.u, F = o.f, c = [o.x, o.y, o.z], at = (u, h, d = 0) => add(c, [R, u], [U, h], [F, d]), tone = row === 1 ? TONE.dark : TONE.steel, lamp = row === 1 ? lin('#39bfff') : lin('#ffffff'), wrap = row === 1 ? TONE.black : row === 2 ? TONE.red : TONE.blue;
   for (const s of [-1, 1]) {
-    const u = s * (hw + .5); g.box(at(u, -.75), .95, 1.25, .95, TONE.concrete, ROUGH, R, F, 1, U); truss(g, at(u, .5), at(u, H + 2.3), R, F, .52, .52, tone, 1.45);
-    g.box(at(u, 2.55), .66, 1.75, .66, wrap, PAINT, R, F, 1, U); g.box(at(u, 4.36), .7, .06, .7, TONE.white, PAINT, R, F, 1, U); // banner round the foot
-    for (const d of [-1, 1]) g.box(at(u - s * .1, (H + 4.6) / 2, d * .6), .07, (H - 5) / 2, .03, lamp, [.3, .04, 1], R, F, 1, U); // a strip of light up each mast
+    const u = s * (hw[s] + .5), b = foot[s], y = Math.max(b, -1.5); g.box(at(u, b - .2), .95, 1.25, .95, TONE.concrete, ROUGH, R, F, 1, U); truss(g, at(u, b + 1), at(u, H + 2.3), R, F, .52, .52, tone, b < -8 ? 2.6 : 1.45);
+    g.box(at(u, y + 3), .66, 1.75, .66, wrap, PAINT, R, F, 1, U); g.box(at(u, y + 4.81), .7, .06, .7, TONE.white, PAINT, R, F, 1, U); // banner round the foot
+    const l0 = y + 5.2, l1 = H - .1; if (l1 > l0 + 1) for (const d of [-1, 1]) g.box(at(u - s * .1, (l0 + l1) / 2, d * .6), .07, (l1 - l0) / 2, .03, lamp, [.3, .04, 1], R, F, 1, U); // a strip of light up each mast
   }
-  truss(g, at(-hw, H + 1), at(hw, H + 1), U, F, 1.05, .62, tone, 1.9);
-  const w = Math.min(hw - .3, 8.4); for (const s of [1, -1]) { const d = -.98 * s; g.box(at(0, H + 1, d * .88), w + .14, 1.12, .1, TONE.black, PAINT, R, F, 1, U); boards.add(row, at(-w * s, H - .02, d), at(w * s, H - .02, d), at(w * s, H + 2.02, d), at(-w * s, H + 2.02, d)); }
+  truss(g, at(-hw[-1], H + 1), at(hw[1], H + 1), U, F, 1.05, .62, tone, 1.9);
+  const w = Math.min(hw[-1], hw[1], 9) - .3; for (const s of [1, -1]) { const d = -.98 * s; g.box(at(0, H + 1, d * .88), w + .14, 1.12, .1, TONE.black, PAINT, R, F, 1, U); boards.add(row, at(-w * s, H - .02, d), at(w * s, H - .02, d), at(w * s, H + 2.02, d), at(-w * s, H + 2.02, d)); }
   for (let q = -2; q <= 2; q++) g.box(at(q * w * .42, H - .32), .32, .1, .22, lamp, [.3, .04, 1], R, F, 1, U); // lamps that light the road below
 }
 // P(a, y, e): a along the board, y up, e towards the driver. s: 1 when the bend goes to the driver's right
-export function chevrons(g, boards, P, W, y0, y1, s, r, f) {
+// legs: how far the ground is below the board's foot
+export function chevrons(g, boards, P, W, y0, y1, s, r, f, legs, solids) {
   boards.add(7, P(-W, y0, .14), P(W, y0, .14), P(W, y1, .14), P(-W, y1, .14), s > 0 ? [0, 278 / 1024] : [278 / 1024, 0]);
-  g.box(P(0, (y0 + y1) / 2, .04), W + .05, (y1 - y0) / 2 + .05, .07, TONE.steel, METAL, r, f); for (const a of [-1.7, 1.7]) g.box(P(a, (y0 + y1) / 2 - 1.6, -.1), .06, (y1 - y0) / 2 + 1.4, .06, TONE.steel, METAL, r, f);
+  g.box(P(0, (y0 + y1) / 2, .04), W + .05, (y1 - y0) / 2 + .05, .07, TONE.steel, METAL, r, f); for (const a of [-1.9, 1.9]) { const h = (y1 + legs + .8) / 2, c = P(a, y1 - h, -.1); g.box(c, .07, h, .07, TONE.steel, METAL, r, f); if (legs > .1) solids.post(c[0], c[2], .1, c[1] - h, c[1] + h, 'corner board'); }
 }
 // P(a, b, h): a along the road, b away from it, h up. Calls sit(x, y, z) for every spectator
 export function stand(g, boards, P, F, R, sd, len, rows, base, hh, r, sit) {

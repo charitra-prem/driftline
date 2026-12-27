@@ -7,6 +7,8 @@ import { look } from './world/grove.js';
 import { footShade } from './world/foot.js';
 import { lampSpots, lamps } from './world/lamps.js';
 import { landMeshes } from './world/land.js';
+import { roadSolids } from './solids.js';
+import { SURF } from './track.js';
 import { Placement } from './world/placement.js';
 import { planting } from './world/planting.js';
 import { props } from './world/props.js';
@@ -24,8 +26,9 @@ function nextGate(gates, at, cam) {
 export function buildWorld(path, road, def, th, land, kit) {
   const group = new THREE.Group(); group.matrixAutoUpdate = false;
   const place = new Placement(path, land); // fixed things claim their spot first, plants last: whoever comes later makes room
+  roadSolids(place.solids, path, road, SURF.wood);
   if (land.surf) for (const q of lampSpots(path, land)) place.take('floodlight', q.x, q.z, .45, q.y - 1, Math.max(q.o.y + 11, q.y + 9));
-  roadMeshes(path, road, th, group, land.surf); landMeshes(land, th, group, land.surf, path); const halo = land.surf && lamps(path, land, th, group); const sky = land.surf && air(group); const gates = structures(path, road, land, th, group, place);
+  roadMeshes(path, road, th, group, land.surf); landMeshes(land, th, group, land.surf, path); const halo = land.surf && lamps(path, land, th, group, place.solids); const sky = land.surf && air(group); const gates = structures(path, road, land, th, group, place);
   const pr = props(path, land, th, def, group, place), deco = decorate(path, land, th, def, group, Scatter, place, kit), scat = [...planting(path, land, th, def, group, place, kit, deco.firs), ...deco.scat]; if (pr.crowd) scat.push(pr.crowd);
   if (land.surf) footShade(place, land);
   group.traverse(o => { o.matrixAutoUpdate = o.parent && o.parent.children.includes(o) && o.userData.y !== undefined; if (!o.matrixAutoUpdate) o.updateMatrix(); });
