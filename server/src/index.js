@@ -38,9 +38,11 @@ async function join(env, code, me) {
 }
 const line = r => ({ player: r.player, name: r.name, run: r.id, ms: r.ms, splits: JSON.parse(r.splits), top: r.top, at: r.at });
 
+const colour = c => typeof c === 'string' && /^[a-z]{2,12}$/.test(c) ? c : null; // the car's colour, one of js/paints.js. The game knows what to do with a name it does not have
+
 const ROUTES = [
-  // the player: choose or change the name, or delete everything about them
-  ['PUT', /^\/me$/, async (q, env) => { const id = await who(q), name = clean((await body(q)).name, 20, 'a player'); await env.DB.prepare('INSERT INTO players (id, name, created) VALUES (?1, ?2, ?3) ON CONFLICT (id) DO UPDATE SET name = ?2').bind(id, name, Date.now()).run(); return json({ id, name }); }],
+  // the player: choose or change the name and the colour of the car, or delete everything about them
+  ['PUT', /^\/me$/, async (q, env) => { const id = await who(q), b = await body(q), name = clean(b.name, 20, 'a player'), p = await env.DB.prepare('INSERT INTO players (id, name, created, car) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (id) DO UPDATE SET name = ?2, car = COALESCE(?4, car) RETURNING id, name, car').bind(id, name, Date.now(), colour(b.car)).first(); return json(p); }],
   ['GET', /^\/me$/, async (q, env) => { const p = await player(q, env), g = await env.DB.prepare('SELECT g.code, g.name FROM members m JOIN groups g ON g.code = m.code WHERE m.player = ? ORDER BY m.joined').bind(p.id).all(); return json({ ...p, groups: g.results }); }],
   ['DELETE', /^\/me$/, async (q, env) => {
     const id = await who(q), D = env.DB; await D.batch([D.prepare('DELETE FROM laps WHERE run IN (SELECT id FROM runs WHERE player = ?)').bind(id), D.prepare('DELETE FROM runs WHERE player = ?').bind(id),
@@ -55,7 +57,7 @@ const ROUTES = [
   // everything the game shows about a group: for each track, each player's best time, fastest first. `before` has the boards from before a change to the track or the handling
   ['GET', /^\/groups\/([A-Z0-9]{8})$/, async (q, env, code) => {
     const g = await group(env, code), D = env.DB, now = await boards(env).catch(() => ({}));
-    const [m, r] = await D.batch([D.prepare('SELECT p.id, p.name FROM members m JOIN players p ON p.id = m.player WHERE m.code = ? ORDER BY m.joined').bind(code),
+    const [m, r] = await D.batch([D.prepare('SELECT p.id, p.name, p.car FROM members m JOIN players p ON p.id = m.player WHERE m.code = ? ORDER BY m.joined').bind(code),
       D.prepare('SELECT * FROM (SELECT r.*, p.name, ROW_NUMBER() OVER (PARTITION BY r.player, r.board ORDER BY r.ms, r.at) nth FROM members m JOIN runs r ON r.player = m.player JOIN players p ON p.id = r.player WHERE m.code = ?) WHERE nth = 1 ORDER BY ms, at').bind(code)]);
     const tracks = {}; for (const x of r.results) { const t = tracks[x.track] ??= { board: now[x.track]?.board ?? null, players: [], before: {} }; if (x.board === t.board) t.players.push(line(x)); else (t.before[x.board] ??= []).push(line(x)); }
     return json({ ...g, members: m.results, tracks });

@@ -1,6 +1,6 @@
 // Highlights: recorded laps shown again in the game itself through the cameras in tv.js. `film.now` is the clip on screen.
 // `watch` shows the best of one lap from first to last. Behind the results the clips of the lap just driven follow each other without an end.
-import { LIVERIES, repaint } from '../carmodel.js';
+import { repaint } from '../carmodel.js';
 import * as net from '../net.js';
 import * as report from '../report.js';
 import { Replay, moments, reel } from '../replay.js';
@@ -15,7 +15,7 @@ const WIPE = .32, SLOW = .4; let turn = 0, ready = new Map(), place = null, frie
 // a lap made ready for showing: { rep, name, me, pace, livery, lap }
 function prepare(lap, who) { let x = ready.get(lap.d); if (!x) { ready.set(lap.d, x = { rep: new Replay(lap, path, col, land.h), lap }); if (ready.size > 8) ready.delete(ready.keys().next().value); } return Object.assign(x, who); }
 const mine = lap => prepare(lap, { name: net.state.my.name || 'You', me: true, livery: cfg.livery });
-function theirs(l) { const L = Object.keys(LIVERIES).filter(x => x !== cfg.livery); let h = 0; for (const c of l.player || l.name) h = (h * 31 + c.charCodeAt(0)) >>> 0; return prepare(l, { name: l.name, me: false, livery: L[h % L.length] }); }
+const theirs = l => prepare(l, { name: l.name, me: false, livery: net.carOf(l.player) });
 // the friend to show next to your own best lap: the closest one ahead, or the fastest
 export const friend = () => { askFriends(); const L = friends.filter(l => g.best != null && l.t < g.best).sort((a, b) => b.t - a.t); return L[0] || friends[0] || null; };
 const usable = l => l?.d?.length > 700;

@@ -1,4 +1,5 @@
 // The menus and the results, drawn on the 1920x1080 page. What a row does is decided in main.js; this file is only looks.
+import { PAINTS } from './paints.js';
 import { fmt, gap, PAL as P, MEDAL, menu, addHit } from './hud.js';
 const ease = t => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
 
@@ -78,7 +79,8 @@ export function results(h, d) {
 const cut = (h, t, s, w) => { if (h.width(t, s) <= w) return t; let u = [...t]; while (u.length > 1 && h.width(u.join('') + '...', s) > w) u.pop(); return u.join('') + '...'; };
 function boardLine(h, r, x, y, w, H, { on = false, s = 42 } = {}) {
   const b = y + H / 2 + s * .35; h.rect(x, y, w, H, on ? P.hot : P.white, on ? 1 : r.me ? .2 : .05, 3); h.text(r.n ? String(r.n) : '-', x + 44, b, s, { f: 0, al: 'c', c: on || r.n !== 1 ? P.white : P.yel, a: r.n ? 1 : .5, sh: 0 });
-  const t = r.t != null ? fmt(r.t) : 'No time yet', tw = h.width(t, s) + 24; h.text(cut(h, r.me ? r.name + ' (you)' : r.name, s, w - 92 - 28 - tw - (r.gap ? 190 : 0)), x + 92, b, s, { a: r.t != null ? 1 : .6, sh: 0 });
+  const rgb = PAINTS[r.car]?.[2].match(/\w\w/g).map(v => parseInt(v, 16) / 255), nx = rgb ? 130 : 92; if (rgb) { h.rect(x + 86, y + H / 2 - s * .36, 26, s * .72, P.ink, .5, 5); h.rect(x + 89, y + H / 2 - s * .36 + 3, 20, s * .72 - 6, rgb, 1, 3); }
+  const t = r.t != null ? fmt(r.t) : 'No time yet', tw = h.width(t, s) + 24; h.text(cut(h, r.me ? r.name + ' (you)' : r.name, s, w - nx - 28 - tw - (r.gap ? 190 : 0)), x + nx, b, s, { a: r.t != null ? 1 : .6, sh: 0 });
   if (r.gap) h.text(r.gap, x + w - 28 - tw, b, s * .86, { al: 'r', c: on ? P.white : P.dim, sh: 0 }); h.text(t, x + w - 28, b, s, { al: 'r', mono: r.t != null ? 1 : 0, a: r.t != null ? 1 : .6, sh: 0 });
 }
 function finishBoard(h, d, x, y, w, slide) { // the lines around the player

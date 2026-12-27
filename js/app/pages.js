@@ -1,16 +1,17 @@
 // Menus and what each row does, the track list, and which screen is drawn when. How they look is in ../screens.js.
 import { highlights, wipe } from '../broadcast.js';
-import { LIVERIES } from '../carmodel.js';
 import { PAL, clearMenu, hitAt, raceHud } from '../hud.js';
 import * as net from '../net.js';
 import { getMap, removeMap } from '../mymaps.js';
+import { paintName } from '../paints.js';
 import * as report from '../report.js';
 import * as screens from '../screens.js';
 import { THEMES } from '../themes.js';
 import { TRACKS } from '../tracks/index.js';
 import { WEATHER } from '../weather.js';
 import { CAMS } from './camera.js';
-import { ghostV, makeCarViews } from './carview.js';
+import { ghostV } from './carview.js';
+import { nextCar } from './colour.js';
 import { $, H, W, allTracks, canvas, cfg, clamp, g, input, lerp, post, save, snd, store, tv } from './core.js';
 import { photo } from './frame.js';
 import * as film from './film.js';
@@ -36,7 +37,7 @@ const TABS = {
     { label: 'Camera', value: CAMS[cfg.cam].n, adj: d => { cfg.cam = (cfg.cam + d + CAMS.length) % CAMS.length; save(); } },
     { label: 'Ghost', value: ['Off', 'Your best run', 'Pace car'][cfg.ghost], adj: d => { cfg.ghost = (cfg.ghost + d + 3) % 3; save(); if (cfg.ghost && !g.pace && !pacing()) startPace(); } },
     { label: 'Steering', value: pct(cfg.sens), bar: (cfg.sens - 50) / 100, adj: d => { adj('sens', d, 50, 150, 10); input.sens = cfg.sens / 100; } },
-    { label: 'Car colour', value: cfg.livery[0].toUpperCase() + cfg.livery.slice(1), adj: d => { const L = Object.keys(LIVERIES).filter(x => x !== 'ghost'); cfg.livery = L[(L.indexOf(cfg.livery) + d + L.length) % L.length]; save(); makeCarViews(); } }],
+    { label: 'Car colour', value: paintName(cfg.livery), adj: nextCar }],
   Touch: () => touchRows(),
   Sound: () => [
     { label: 'Music', value: pct(cfg.music), bar: cfg.music / 100, adj: d => { adj('music', d, 0, 100, 5); snd.setVol('music', cfg.music / 100); } }, { label: 'Sound effects', value: pct(cfg.sfx), bar: cfg.sfx / 100, adj: d => { adj('sfx', d, 0, 100, 5); snd.setVol('sfx', cfg.sfx / 100); } },

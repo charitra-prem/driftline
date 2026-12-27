@@ -3,6 +3,7 @@
 // Without a server address, or before the player has chosen a name, nothing leaves the device.
 import { BOARDS } from './boards.js';
 import { pack, unpack, wrong } from './lap.js';
+import { freePaint, isPaint, NAMES } from './paints.js';
 import { log } from './report.js';
 
 const SERVER = 'https://driftline.charitraarora.workers.dev'; // the address of the score server, without a slash at the end. Empty: friends are switched off
@@ -12,9 +13,9 @@ export const online = !!server;
 
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem('driftline.' + k)) ?? d; } catch { return d; } }, write = (k, v) => { try { localStorage.setItem('driftline.' + k, JSON.stringify(v)); return true; } catch { return false; } };
 const hex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
-// key: the player's secret, it stays on this device. groups: [{ code, name }], group: the code of the one shown. seen: when the player last looked at the news
-const my = Object.assign({ key: null, id: null, name: '', groups: [], group: null, seen: 0 }, read('net', {})), save = () => write('net', my);
-export const state = { my, board: null, error: null, invite: null, host: null }; // board: the group as the server last sent it. invite: a group code from the link, not joined yet, and host: that group
+// key: the player's secret, it stays on this device. groups: [{ code, name }], group: the code of the one shown. seen: when the player last looked at the news. car: the colour of their car. taken: per group, the colours of the others
+const my = Object.assign({ key: null, id: null, name: '', groups: [], group: null, seen: 0, car: null, taken: {} }, read('net', {})), save = () => write('net', my);
+export const state = { my, board: null, error: null, invite: null, host: null, moved: null }; // board: the group as the server last sent it. invite: a group code from the link, not joined yet, and host: that group. moved: { name, car }, the friend whose colour made yours change
 { const c = (query.get('group') || '').toUpperCase(); if (online && /^[A-Z0-9]{8}$/.test(c) && !my.groups.some(g => g.code === c)) state.invite = c; else if (my.groups.some(g => g.code === c)) { my.group = c; save(); } }
 
 const watchers = new Set(); export const onChange = f => { watchers.add(f); return () => watchers.delete(f); };
@@ -27,28 +28,46 @@ async function ask(method, path, data, how = 'json') {
 }
 
 // --- the player and their groups. These may fail: whoever calls them shows the error to the player
-export async function setName(name) { my.key ??= hex(32); save(); const p = await ask('PUT', '/me', { name }); my.id = p.id; my.name = p.name; save(); if (state.invite) await joinGroup(state.invite).catch(e => { state.error = e.message; }); changed(); send(); return p; }
+export async function setName(name) { my.key ??= hex(32); save(); const p = await ask('PUT', '/me', { name, ...(my.car && { car: my.car }) }); my.id = p.id; my.name = p.name; save(); if (state.invite) await joinGroup(state.invite).catch(e => { state.error = e.message; }); changed(); send(); return p; }
 // the group in the link, so the player can see who invites them before joining
 export const peek = () => state.invite && !state.host ? ask('GET', '/groups/' + state.invite).then(g => { state.host = g; }, e => { if (e.status === 404) { state.invite = null; state.error = 'This invite link no longer works. Ask your friend for a new one.'; } else state.error = e.message; }).then(changed) : Promise.resolve();
 const enter = g => { my.groups = [...my.groups.filter(x => x.code !== g.code), g]; my.group = g.code; if (state.invite === g.code) state.invite = null; save(); state.board = null; changed(); return refresh().then(() => g); };
 export const makeGroup = async name => enter(await ask('POST', '/groups', { name }));
 export const joinGroup = async code => enter(await ask('PUT', `/groups/${code}/me`));
-export async function leaveGroup(code) { await ask('DELETE', `/groups/${code}/me`); my.groups = my.groups.filter(g => g.code !== code); if (my.group === code) my.group = my.groups[0]?.code ?? null; save(); state.board = null; changed(); return refresh(); }
+export async function leaveGroup(code) { await ask('DELETE', `/groups/${code}/me`); my.groups = my.groups.filter(g => g.code !== code); delete my.taken[code]; if (my.group === code) my.group = my.groups[0]?.code ?? null; save(); state.board = null; changed(); return refresh(); }
 export function showGroup(code) { if (!my.groups.some(g => g.code === code)) return; my.group = code; save(); state.board = null; changed(); return refresh(); }
 export const inviteLink = (track, code = my.group) => { const u = new URL('./', location.href); u.searchParams.set('group', code); if (BOARDS[track]) u.searchParams.set('track', track); return u.href; };
 // deletes the player and all their laps on the server, and forgets them here. Best times on this device stay
-export async function deleteMe() { await ask('DELETE', '/me'); Object.assign(my, { key: null, id: null, name: '', groups: [], group: null, seen: 0 }); box = []; keepBox(); save(); state.board = null; changed(); }
+export async function deleteMe() { await ask('DELETE', '/me'); Object.assign(my, { key: null, id: null, name: '', groups: [], group: null, seen: 0, taken: {} }); box = []; keepBox(); save(); state.board = null; changed(); }
+
+// --- car colours: everyone in a group has their own
+const members = () => state.board?.members || [];
+// a player's colour. Someone whose game is too old to say gets one that is free, the same on every device
+export function carOf(id) {
+  if (id === my.id && my.car) return my.car; const M = members(), m = M.find(m => m.id === id); if (isPaint(m?.car)) return m.car; if (!m) { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return NAMES[h % NAMES.length]; }
+  const used = M.map(m => m.car).filter(isPaint); for (const x of M) if (!isPaint(x.car)) { const c = freePaint(used) ?? NAMES[used.length % NAMES.length]; if (x === m) return c; used.push(c); } return NAMES[0];
+}
+// the friend in the group on show who has this colour, or undefined. With more friends than colours, all may be shared
+export const driverOf = c => { const M = members().filter(m => m.id !== my.id), all = new Set(M.map(m => m.car)); return NAMES.every(n => all.has(n) || n === my.car) ? undefined : M.find(m => m.car === c); };
+export function useCar(car) { if (car === my.car) return; my.car = car; state.moved = null; save(); changed(); tellCar(); }
+const tellCar = () => { const m = members().find(m => m.id === my.id); if (!m || !('car' in m) || m.car === my.car) return; const car = my.car; ask('PUT', '/me', { name: my.name, car }).then(() => { m.car = car; if (my.car !== car) tellCar(); }, e => log('friends: the car colour is waiting,', e)); }; // tried again with every look at the board
+// Two with the same colour: whoever joined the group later gets a free one, if possible one that is free in all of their groups
+let hopped = false; // with every colour taken in one group or another: only once per visit, not back and forth
+function settle(b) {
+  if (!my.car) return; const M = b.members, at = M.findIndex(m => m.id === my.id), cars = M.filter(m => m.id !== my.id).map(m => m.car).filter(isPaint); if (at < 0) return; my.taken[b.code] = cars;
+  const other = M.slice(0, at).find(m => m.car === my.car), c = other && (freePaint(Object.values(my.taken).flat()) ?? (hopped ? null : freePaint(cars))); if (c) { hopped = true; state.moved = { name: other.name, car: my.car }; my.car = c; } save(); tellCar();
+}
 
 // --- times
 let busy = null, again = false;
 export function refresh() { // -> never fails, state.error says what went wrong
   if (!online || !my.group) return Promise.resolve(); if (busy) { again = true; return busy; } const code = my.group;
-  return busy = ask('GET', '/groups/' + code).then(b => { if (my.group === code) { state.board = b; state.error = null; } }, e => { state.error = e.message; log('friends: no times,', e); }).then(() => { busy = null; changed(); if (again) { again = false; return refresh(); } });
+  return busy = ask('GET', '/groups/' + code).then(b => { if (my.group === code) { state.board = b; state.error = null; settle(b); } }, e => { state.error = e.message; log('friends: no times,', e); }).then(() => { busy = null; changed(); if (again) { again = false; return refresh(); } });
 }
 // The board of a track: one line per player, fastest first. { player, name, run, ms, splits, top, at, me }
-export const times = track => (state.board?.tracks[track]?.board === BOARDS[track]?.board && state.board?.tracks[track]?.players || []).map(r => ({ ...r, me: r.player === my.id }));
+export const times = track => (state.board?.tracks[track]?.board === BOARDS[track]?.board && state.board?.tracks[track]?.players || []).map(r => ({ ...r, me: r.player === my.id, car: carOf(r.player) }));
 // the same, then the friends in the group without a time: { player, name, me }
-export const everyone = track => { const T = times(track); return [...T, ...(state.board?.members || []).filter(m => !T.some(r => r.player === m.id)).map(m => ({ player: m.id, name: m.name, me: m.id === my.id }))]; };
+export const everyone = track => { const T = times(track); return [...T, ...(state.board?.members || []).filter(m => !T.some(r => r.player === m.id)).map(m => ({ player: m.id, name: m.name, me: m.id === my.id, car: carOf(m.id) }))]; };
 // Who beat the player since they last looked: [{ track, player, name, ms, by, at, run }], newest first. Call `newsSeen` once it has been shown
 export const news = () => Object.keys(BOARDS).flatMap(track => { const T = times(track), me = T.find(r => r.me); return me ? T.filter(r => !r.me && r.ms < me.ms && r.at > Math.max(my.seen, me.at)).map(r => ({ track, player: r.player, name: r.name, run: r.run, ms: r.ms, by: me.ms - r.ms, at: r.at })) : []; }).sort((a, b) => b.at - a.at);
 export const newsSeen = () => { my.seen = Math.max(my.seen, ...Object.keys(BOARDS).flatMap(t => times(t).map(r => r.at))); save(); };

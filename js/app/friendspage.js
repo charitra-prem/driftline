@@ -2,7 +2,9 @@
 // The styles are in index.html under "friends". Names come from other people: they are only ever set as text.
 import { fmt } from '../hud.js';
 import * as net from '../net.js';
+import { NAMES, PAINTS, paintName } from '../paints.js';
 import { TRACKS } from '../tracks/index.js';
+import { choose as wear, startColour } from './colour.js';
 import { $, cfg } from './core.js';
 import { choose } from './friends.js';
 import { ours } from './pages.js';
@@ -29,11 +31,19 @@ function invite() {
   return el('div', { className: 'invite' }, el('div', { className: 'row' }, b, url), say);
 }
 
+const mark = car => { const i = el('i', { className: 'car' }); i.style.background = PAINTS[car][2]; return i; };
+// your car: every colour, those of friends cannot be pressed
+function drawCars() {
+  cars.replaceChildren(...NAMES.map(c => { const by = net.driverOf(c), b = el('button', { type: 'button', disabled: !!by, title: by ? `${paintName(c)}: ${by.name}` : paintName(c), 'aria-label': by ? `${paintName(c)}, taken by ${by.name}` : paintName(c), 'aria-pressed': String(c === cfg.livery), onclick: () => { wear(c); drawCars(); cars.querySelector('[aria-pressed=true]').focus(); } }); b.style.background = PAINTS[c][2]; return b; }));
+  const m = state.moved; said.textContent = m ? `${m.name} already drives ${paintName(m.car)}, so your car is now ${paintName(my.car)}.` : `Your car is ${paintName(cfg.livery)}. Friends see your ghost in this colour.`;
+}
+const cars = el('div', { className: 'cars', role: 'group', 'aria-label': 'Colour of your car' }), said = el('p', { className: 'say', role: 'status' }), yourCar = () => { drawCars(); return el('div', { className: 'yourcar' }, cars, said); };
+
 function drawBoard() {
   const L = net.everyone(track), top = L[0]?.ms, seen = new Set(net.news().map(n => n.track));
   board.replaceChildren(
     el('div', { className: 'chips', role: 'group', 'aria-label': 'Track' }, ...TRACKS.map(id => el('button', { textContent: name(id), className: 'chip' + (seen.has(id) ? ' new' : ''), 'aria-pressed': String(id === track), onclick: () => { track = id; drawBoard(); board.querySelector('[aria-pressed=true]').focus(); } }))),
-    L.length ? el('table', {}, el('tbody', {}, ...L.map((r, i) => el('tr', { className: r.me ? 'me' : '' }, el('td', { textContent: r.ms != null ? i + 1 : '' }), el('td', { textContent: r.name + (r.me ? ' (you)' : '') }), el('td', { textContent: r.ms == null ? 'No time yet' : fmt(r.ms / 1000) }), el('td', { textContent: i && r.ms != null ? fmt((r.ms - top) / 1000, 1) : '' }), el('td', {}, r.ms != null && !r.me ? el('button', { className: 'quiet small', textContent: 'Race', 'aria-label': `Race the ghost of ${r.name}`, onclick: () => raceThem(track, r) }) : null, r.run ? el('button', { className: 'link', textContent: 'Watch', 'aria-label': `Watch the highlights of ${r.name}`, onclick: () => { $('friends').close(); showRun(track, r); } }) : null)))))
+    L.length ? el('table', {}, el('tbody', {}, ...L.map((r, i) => el('tr', { className: r.me ? 'me' : '' }, el('td', { textContent: r.ms != null ? i + 1 : '' }), el('td', {}, mark(r.car), r.name + (r.me ? ' (you)' : '')), el('td', { textContent: r.ms == null ? 'No time yet' : fmt(r.ms / 1000) }), el('td', { textContent: i && r.ms != null ? fmt((r.ms - top) / 1000, 1) : '' }), el('td', {}, r.ms != null && !r.me ? el('button', { className: 'quiet small', textContent: 'Race', 'aria-label': `Race the ghost of ${r.name}`, onclick: () => raceThem(track, r) }) : null, r.run ? el('button', { className: 'link', textContent: 'Watch', 'aria-label': `Watch the highlights of ${r.name}`, onclick: () => { $('friends').close(); showRun(track, r); } }) : null)))))
       : el('p', { className: 'say', textContent: state.error || 'Loading the times' }),
     ...(L.length && state.error ? [el('p', { className: 'say', textContent: 'These times may be old. ' + state.error })] : []));
 }
@@ -41,7 +51,7 @@ async function raceThem(id, r) { choose(id, r); $('friends').close(); if (id !==
 
 const modeNow = () => !my.name ? 'name' + (state.host?.code || '') : !my.group ? 'group' : 'board' + my.group + my.groups.length + my.name;
 export function drawFriends(fresh) {
-  if (!$('friends').open) return; if (fresh) track = TRACKS.includes(cfg.track) ? cfg.track : TRACKS[0]; if (!fresh && mode === modeNow()) { if (board) drawBoard(); return; } mode = modeNow(); board = null; const box = $('fbody'), set = (...k) => box.replaceChildren(...k.filter(Boolean)), p = t => el('p', { textContent: t });
+  if (!$('friends').open) return; if (fresh) track = TRACKS.includes(cfg.track) ? cfg.track : TRACKS[0]; if (!fresh && mode === modeNow()) { if (board) { drawBoard(); drawCars(); } return; } mode = modeNow(); board = null; const box = $('fbody'), set = (...k) => box.replaceChildren(...k.filter(Boolean)), p = t => el('p', { textContent: t });
   if (!my.name) {
     const n = net.waiting(), from = state.host; $('friendsh').textContent = from ? `Join ${from.name}` : 'Race your friends'; return set(p(from ? `${from.members.length > 3 ? `${from.members.slice(0, 2).map(m => m.name).join(', ')} and ${from.members.length - 2} others race` : `${from.members.map(m => m.name).join(', ').replace(/, ([^,]*)$/, ' and $1') || 'Nobody'} race${from.members.length > 1 ? '' : 's'}`} here. Choose a name to see their times and race their ghosts.` : 'See each other\'s times on every track and race each other\'s ghosts, whenever you like. No account needed.'),
       ask({ label: 'Your name', button: from ? 'Join' : 'Save', most: 20, big: true, go: v => net.setName(v).then(() => '') }), el('p', { className: 'fine', textContent: `From then on, your name and every lap you finish go to Driftline's score server${n ? `, together with ${n === 1 ? 'the lap' : `the ${n} laps`} you have already driven` : ''}. Anyone with your group's link can see them. You can delete it all here at any time. Your own Trackmania maps are never sent.` }));
@@ -51,7 +61,7 @@ export function drawFriends(fresh) {
   const me = [ask({ label: 'Your name', button: 'Change', value: my.name, most: 20, go: v => net.setName(v).then(() => { net.refresh(); return 'Saved.'; }) }), el('p', {}, twice('Delete me and all my laps', net.deleteMe))];
   if (!my.group) { $('friendsh').textContent = `Hello, ${my.name}`; return set(p('Make a group and send your friends the link, or join one of theirs.'), make, code, el('details', {}, el('summary', { textContent: 'Your name and data' }), ...me)); }
   $('friendsh').textContent = groupOf(my.group)?.name || 'Friends'; board = el('div', { className: 'board' });
-  set(my.groups.length > 1 ? el('label', { className: 'which' }, el('span', { textContent: 'Group' }), el('select', { onchange: e => net.showGroup(e.target.value) }, ...my.groups.map(g => el('option', { value: g.code, textContent: g.name, selected: g.code === my.group })))) : null, board, invite(),
+  set(my.groups.length > 1 ? el('label', { className: 'which' }, el('span', { textContent: 'Group' }), el('select', { onchange: e => net.showGroup(e.target.value) }, ...my.groups.map(g => el('option', { value: g.code, textContent: g.name, selected: g.code === my.group })))) : null, board, yourCar(), invite(),
     el('details', {}, el('summary', { textContent: 'Your name, groups and data' }), ...me, el('h3', { textContent: 'Another group' }), make, code, el('p', {}, twice(`Leave ${groupOf(my.group)?.name || 'this group'}`, () => net.leaveGroup(my.group))))); drawBoard();
 }
 
@@ -62,4 +72,4 @@ function drawCall() {
   else if (state.invite === null && state.error && !my.group) status(state.error);
   else if (a) show(n.length > 1 ? `${n.length} times beaten` : `${a.name} beat you on ${name(a.track)}`, n.length > 1 ? 'Show' : 'Race', () => { if (n.length > 1) { dialog('friends'); return; } net.newsSeen(); drawCall(); raceThem(a.track, a); });
 }
-export function startFriends() { if (!net.online) return; $('fbtn').hidden = false; net.onChange(() => { drawCall(); drawFriends(); }); drawCall(); $('friends').addEventListener('close', () => { net.newsSeen(); drawCall(); }); }
+export function startFriends() { if (!net.online) return; $('fbtn').hidden = false; startColour(status); net.onChange(() => { drawCall(); drawFriends(); }); drawCall(); $('friends').addEventListener('close', () => { net.newsSeen(); drawCall(); }); }

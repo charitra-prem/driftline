@@ -1,9 +1,9 @@
 // The car: its shape and paint come from tools/blender/car.py (see ASSETS.md), its materials, colours and lamps are here.
 import { carParts } from './assets.js';
 import { THREE, U, mat } from './gfx.js';
+import { PAINTS } from './paints.js';
 
-// colour of the paint (linear) and how much it lights up when seen straight on
-export const LIVERIES = { ember: [[.32, .022, .004], .15], azure: [[.006, .075, .36], .45], lime: [[.19, .33, .008], .15] };
+export { PAINTS as LIVERIES };
 const RED = '.50,.040,.006'; // PAINT in car.py. Whatever has this colour in the files is repainted
 
 const LACQUER = /* glsl */`uniform vec3 uPaint;
@@ -40,12 +40,14 @@ void main(){vec3 n=normalize(vN),c0=vC;float gl=vM.x,f0=vM.y,glow=vM.z,red=step(
  // lamps: white ones in front, red ones behind that flare under braking, and the rain light (.996 to .999) that blinks in the wet
  float g=0.;if(glow>.03){float rain=step(.9905,glow)*step(glow,.9985);g=red>.5?mix(.8+.6*uLamps+1.9*uBrake,step(.05,uWet)*step(.5,fract(uTime*2.))*3.,rain):.75+.75*uLamps;c=mix(vC*.06,vC*3.2*g+vec3(.6,.03,.02)*(uBrake*red*(1.-rain)),sat(g*4.));}
  gl_FragColor=vec4(enc(haze(c,vW)),sat(g)*mix(.75,.45+.5*uBrake,red)*step(.03,glow));}` });
-export const ghostMaterial = () => mat({ transparent: true, vs: 'varying vec3 vW,vN;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}', uniforms: { uFade: { value: 1 } }, fs: 'varying vec3 vW,vN;uniform float uFade;void main(){vec3 v=normalize(cameraPosition-vW);float f=pow(1.-abs(dot(normalize(vN),v)),2.);gl_FragColor=vec4(enc(mix(vec3(.12,.45,.95),vec3(.6,.9,1.),f)),(.08+.55*f)*uFade);}' });
+// See-through, in the colour of a friend's car, or pale ice for your own best run and the pace car
+export const ghostMaterial = () => mat({ transparent: true, vs: 'varying vec3 vW,vN;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}', uniforms: { uFade: { value: 1 }, uTint: { value: new THREE.Vector3(.42, .68, .95) }, uSolid: { value: .08 } }, fs: 'varying vec3 vW,vN;uniform float uFade,uSolid;uniform vec3 uTint;void main(){vec3 n=normalize(vN),v=normalize(cameraPosition-vW);float f=pow(1.-abs(dot(n,v)),2.);gl_FragColor=vec4(enc(mix(uTint*(.75+.45*n.y),mix(uTint*1.3,vec3(1.),.35),f)),(uSolid+(.63-uSolid)*f)*uFade);}' });
+export function tintGhost(m, livery) { const [c] = PAINTS[livery] || PAINTS.ember, k = .62 / Math.max(.25, ...c); m.uniforms.uTint.value.set(...c).multiplyScalar(k); m.uniforms.uSolid.value = .34; }
 
 let parts = null, wait = null; export const loadCar = () => wait ??= carParts().then(p => { parts = p; }, e => { wait = null; throw e; });
 const SPOT = [[-.87, -1.42], [.87, -1.42], [-.91, 1.3], [.91, 1.3]], paint = { uPaint: { value: new THREE.Vector3() }, uFlake: { value: 0 } }, brake = { value: 0 }; let painted, trimmed;
 // every car on the picture shares one paint; this changes it at once
-export function repaint(livery) { const [c, flake] = LIVERIES[livery] || LIVERIES.ember; paint.uPaint.value.set(...c); U.uCarP.value.set(...c); paint.uFlake.value = flake; }
+export function repaint(livery) { const [c, flake] = PAINTS[livery] || PAINTS.ember; paint.uPaint.value.set(...c); U.uCarP.value.set(...c); paint.uFlake.value = flake; }
 // 'ghost' is one light shape without separate wheels. Call loadCar first. body holds everything that leans, wheels[i].h is moved and steered, wheels[i].m turns
 export function buildCar(livery = 'ember') {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body); let wheels;

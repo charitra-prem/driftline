@@ -1,8 +1,9 @@
 // Recorded laps: position and rotation 20 times a second, the pace car that is driven in the background, and showing recordings as ghosts: your own best run or the pace car, and a friend's lap.
 import { Autopilot } from '../autopilot.js';
-import { buildCar, ghostMaterial } from '../carmodel.js';
+import { buildCar, ghostMaterial, tintGhost } from '../carmodel.js';
 import { THREE } from '../gfx.js';
 import * as net from '../net.js';
+import { PAINTS } from '../paints.js';
 import { Car, DT, WHEELS } from '../physics.js';
 import * as report from '../report.js';
 import { carV, ghostV } from './carview.js';
@@ -33,16 +34,17 @@ function choose() { // who to race, looked up while the countdown runs so that a
   const track = g.def.id, r = pick?.track === track ? net.times(track).find(r => r.player === pick.line.player) || pick.line : net.nextUp(track), key = track + ' ' + (r?.run || ''); stale = false; if (key === want) return; want = key; g.rival = null; if (r) net.lapOf(r).then(l => { if (want === key) { g.rival = l; if (!l) { want = ''; pick = null; } } });
 }
 const rival = () => net.online && want.startsWith(g.def.id + ' ') ? g.rival : null;
-function makeRival(name) {
+function makeRival(name, car) {
   if (!rivalV) { rivalV = buildCar('ghost'); rivalV.mat = ghostMaterial(); rivalV.root.traverse(o => { if (o.isMesh) { o.material = rivalV.mat; o.renderOrder = 70; } }); tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(Object.assign(document.createElement('canvas'), { width: 512, height: 96 })), transparent: true, depthWrite: false })); tag.renderOrder = 71; tag.scale.set(4.8, .9, 1); tag.position.y = 1.9; rivalV.root.add(tag); }
   if (rivalV.root.parent !== scene) scene.add(rivalV.root); // every track has its own scene
-  if (tag.name !== name) { tag.name = name; const c = tag.material.map.image, x = c.getContext('2d'); x.clearRect(0, 0, 512, 96); x.font = '600 64px "Barlow Condensed"'; x.textAlign = 'center'; x.lineWidth = 10; x.lineJoin = 'round'; x.strokeStyle = '#070b14'; x.fillStyle = '#fff'; x.strokeText(name, 256, 70, 490); x.fillText(name, 256, 70, 490); tag.material.map.needsUpdate = true; }
+  if (rivalV.car !== car) { rivalV.car = car; tintGhost(rivalV.mat, car); }
+  if (tag.name !== name + car) { tag.name = name + car; const c = tag.material.map.image, x = c.getContext('2d'); x.clearRect(0, 0, 512, 96); x.font = '600 64px "Barlow Condensed"'; x.textAlign = 'center'; x.lineWidth = 10; x.lineJoin = 'round'; x.strokeStyle = '#070b14'; x.fillStyle = '#fff'; x.strokeText(name, 256, 70, 490); x.fillText(name, 256, 70, 490); const w = Math.min(490, x.measureText(name).width); x.fillStyle = PAINTS[car][2]; x.fillRect(256 - w / 2, 82, w, 9); tag.material.map.needsUpdate = true; }
 }
 // another lap beside the one in a replay, with its driver's name. Without a lap: none
-export function showBeside(L, t) { if (!L) { if (rivalV) rivalV.root.visible = false; return; } makeRival(L.name); pose(rivalV, L, t); tag.material.opacity = rivalV.mat.uniforms.uFade.value; }
+export function showBeside(L, t) { if (!L) { if (rivalV) rivalV.root.visible = false; return; } makeRival(L.name, L.player && L.player !== net.state.my.id ? net.carOf(L.player) : cfg.livery); pose(rivalV, L, t); tag.material.opacity = rivalV.mat.uniforms.uFade.value; }
 function showRival(t) {
   if (g.state === 'count' && (stale || !want.startsWith(g.def.id + ' '))) choose(); const G = cfg.ghost ? rival() : null; g.rivalProg = null; if (!G) { if (rivalV) rivalV.root.visible = false; return; }
-  makeRival(G.name);
+  makeRival(G.name, net.carOf(G.player));
   g.rivalProg = pose(rivalV, G, t); tag.material.opacity = rivalV.mat.uniforms.uFade.value;
 }
 // race.js calls this at every finish. It must never throw or hold up the finish screen

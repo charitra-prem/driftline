@@ -8,7 +8,7 @@ Keeps each player's times and the recording of their best lap, so friends can ra
 ## Rules
 
 - **Boards:** one per track, and in it one line per player with their best time. The id of a board comes from `js/boards.js` and changes when the track's road or the handling changes. The server reads that file from the published game, so it needs no update for a new track. Old times stay readable under `before`.
-- **Players:** a random key made on the device. The server knows only its hash, the chosen name and the laps. Clearing the browser's storage, or moving the game to another address, loses the key.
+- **Players:** a random key made on the device. The server knows only its hash, the chosen name, the colour of the car and the laps. Clearing the browser's storage, or moving the game to another address, loses the key.
 - **Groups:** whoever has the code can read the times and join. Anyone with a lap's id can load that lap.
 - **Kept:** each player's best lap on each board with its recording, and the 20 latest times without. Loaded Trackmania maps have no board and are never sent.
 - **Refused:** missed checkpoints, jumps, times that don't match the recording, more than 400 laps a day from one player. This is enough among friends. It does not stop someone who writes a program to cheat.
