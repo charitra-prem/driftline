@@ -34,15 +34,15 @@ export function props(path, land, th, def, group, place) {
   // crowd: a detailed person near the camera, a simple one farther off. Colours, pose and movement come from the CROWD part of the shader in gfx.js
   if (people.length) {
     const geos = [0, 1].map(far => {
-      const G = new Geo(), W = [1, 1, 1], s = far ? 4 : L ? 6 : 8, m = (part, arm = 0) => [part, arm, 0];
+      const G = new Geo(), W = [1, 1, 1], s = far ? 4 : L ? 6 : 8, m = (part, arm = 0) => [part, arm, 0], less = (a, ...no) => far && L ? a.filter((_, i) => !no.includes(i)) : a; // fewer rings on people far away
       const oval = (pts, part, seg = s) => { let k0; pts.forEach(([y, rx, rz, z = 0], i) => { const k = G.count, q = pts[Math.min(pts.length - 1, i + 1)], b = pts[Math.max(0, i - 1)], ny = (b[1] - q[1]) / ((q[0] - b[0]) || 1); for (let j = 0; j <= seg; j++) { const a = j / seg * 6.2832 + (far ? 0.785 : 0), c = Math.cos(a), d = Math.sin(a), l = Math.hypot(1, ny); G.v(c * rx, y, d * rz + z, c / l, ny / l, d / l, W, m(part)); if (i && j) { const v = G.count - 1; G.i.push(k0 + j - 1, v - 1, k0 + j, k0 + j, v - 1, v); } } k0 = k; }); };
       for (const q of [-1, 1]) {
-        G.tube([[q * 0.1, 0.06, 0], [q * 0.105, 0.48, 0.015], [q * 0.095, 0.9, 0]], [0.055, 0.07, 0.095], W, m(3), far ? 3 : L ? 4 : 6); if (!far) G.box([q * 0.1, 0.045, 0.05], 0.055, 0.045, 0.13, W, m(4));
-        G.tube([[q * 0.2, 1.42, 0], [q * 0.235, 1.18, 0]], [0.062, 0.052], W, m(0, q), far ? 3 : L ? 4 : 6); G.tube([[q * 0.235, 1.18, 0], [q * 0.24, 0.93, 0.04], [q * 0.24, 0.83, 0.05]], [0.043, 0.036, 0.045], W, m(1, q), far ? 3 : L ? 4 : 6);
+        G.tube(less([[q * 0.1, 0.06, 0], [q * 0.105, 0.48, 0.015], [q * 0.095, 0.9, 0]], 1), less([0.055, 0.07, 0.095], 1), W, m(3), far ? 3 : L ? 4 : 6); if (!far) G.box([q * 0.1, 0.045, 0.05], 0.055, 0.045, 0.13, W, m(4));
+        G.tube([[q * 0.2, 1.42, 0], [q * 0.235, 1.18, 0]], [0.062, 0.052], W, m(0, q), far ? 3 : L ? 4 : 6); G.tube(less([[q * 0.235, 1.18, 0], [q * 0.24, 0.93, 0.04], [q * 0.24, 0.83, 0.05]], 1), less([0.043, 0.036, 0.045], 1), W, m(1, q), far ? 3 : L ? 4 : 6);
       }
-      oval([[0.84, 0.15, 0.105], [0.95, 0.165, 0.115], [1.12, 0.155, 0.105], [1.32, 0.205, 0.12], [1.43, 0.19, 0.1], [1.48, 0.07, 0.06]], 0);
-      oval([[1.45, 0.055, 0.055], [1.53, 0.055, 0.06, 0.01], [1.56, 0.075, 0.085, 0.015], [1.62, 0.092, 0.105, 0.012], [1.7, 0.094, 0.108, 0.005], [1.77, 0.07, 0.08]], 1);
-      oval([[1.6, 0.085, 0.07, -0.045], [1.66, 0.104, 0.1, -0.022], [1.72, 0.108, 0.118, -0.006], [1.78, 0.088, 0.1, -0.004], [1.825, 0.04, 0.045], [1.83, 0.001, 0.001]], 2);
+      oval(less([[0.84, 0.15, 0.105], [0.95, 0.165, 0.115], [1.12, 0.155, 0.105], [1.32, 0.205, 0.12], [1.43, 0.19, 0.1], [1.48, 0.07, 0.06]], 1, 4), 0);
+      oval(less([[1.45, 0.055, 0.055], [1.53, 0.055, 0.06, 0.01], [1.56, 0.075, 0.085, 0.015], [1.62, 0.092, 0.105, 0.012], [1.7, 0.094, 0.108, 0.005], [1.77, 0.07, 0.08]], 2, 4), 1);
+      oval(less([[1.6, 0.085, 0.07, -0.045], [1.66, 0.104, 0.1, -0.022], [1.72, 0.108, 0.118, -0.006], [1.78, 0.088, 0.1, -0.004], [1.825, 0.04, 0.045], [1.83, 0.001, 0.001]], 1, 3), 2);
       return G.build();
     });
     const cm = mat({ vs: solidVS, fs: solidFS, vertexColors: true, defines: { CROWD: 1 }, side: THREE.DoubleSide }), sc = new Scatter(geos, cm, 22, L ? 24 : 48, 240), pal = (L ? ['#8e2f28', '#c9c5bb', '#b08a3a', '#2c5377', '#3d5f4d', '#23272f', '#6d7278', '#e3e0d8', '#54657a', '#4b3a34'] : ['#d8453c', '#f1efe9', '#e9b234', '#2f7fc4', '#3b8f68', '#3a4152', '#dd7a3a', th.accent, '#8fb7d6', '#7a4a8c']).map(h => lin(h));

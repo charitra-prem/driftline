@@ -88,9 +88,9 @@ void main(){float u=vS.x,s=vS.y,hw=vS.z,au=abs(u),edge=hw-au;vec3 gn=normalize(v
    em=a2*(e*2.4+e2*1.3)+a2*.16*exp(-max(edge-.55,0.)*.9)+uAcc*ch*.75*exp(-au*.12);glow=sat(e*.7+e2*.3+ch*.25);}}
  else if(vF==1){vec2 uv=vec2(u,s)/2.9;vec3 a=col(uv,2.),b=col(uv.yx*.31+.2,4.);q=texture(uSurfN,vec3(uv,2.)).rgb;float l=dot(a,vec3(.4,.4,.2));c=mix(a*1.15,vec3(l)*vec3(1.35,1.02,.74),.45)*uDirt*(.62+.55*m);
   c=mix(c,b*uDirt*.62,.40*sat((m-.75)*2.));float loose=smoothstep(2.8,.4,edge+(m-.8)*3.);c*=1.-grip*.30*(1.-loose);c=mix(c,c*1.28+.012,loose*.6);gl=.10+.14*grip;bump=1.25;ny=(q.g-.5)*.4;f0=.025;}
- else if(vF==2){vec2 uv=vec2(u,s)/6.5;vec3 a=col(uv,7.),b=col(uv*.37+.4,7.);q=texture(uSurfN,vec3(uv,7.)).rgb;float crack=sat(dot(a,vec3(1.1))-.10);c=mix(vec3(.10,.23,.31),vec3(.44,.60,.68),sat(crack*1.1+dot(b,vec3(.55))))*(.50+.2*m);
+ else if(vF==2){vec2 uv=vec2(u,s)/6.5;vec3 a=col(uv,7.),b=col(uv*.37+.4,7.);q=texture(uSurfN,vec3(uv,7.)).rgb;float crack=sat(dot(a,vec3(1.1))-.10);c=mix(vec3(.10,.23,.31),vec3(.44,.60,.68),sat(crack*1.1+dot(b,vec3(.55))))*(.40+.17*m);
   float scr=texture(uSurf,vec3(vec2(u*.9,s*.021),6.)).r;c=mix(c,vec3(.44,.52,.57),.30*smoothstep(.60,.72,scr)*(.4+.6*grip));gl=.90-.25*smoothstep(.60,.72,scr);f0=.045;bump=.18;soak=0.;
-  float sn=smoothstep(3.6,.8,edge+(m-.8)*3.5);vec3 w=col(vec2(u,s)/3.1,6.);c=mix(c,w*1.22*vec3(.92,1.,1.10),sn);gl=mix(gl,.22,sn);bump=mix(bump,.7,sn);q=mix(q,texture(uSurfN,vec3(vec2(u,s)/3.1,6.)).rgb,sn);
+  float sn=smoothstep(3.6,.8,edge+(m-.8)*3.5);vec3 w=col(vec2(u,s)/3.1,6.);c=mix(c,w*.66*vec3(.92,1.,1.10),sn);gl=mix(gl,.22,sn);bump=mix(bump,.7,sn);q=mix(q,texture(uSurfN,vec3(vec2(u,s)/3.1,6.)).rgb,sn);
   float ln2=ln(abs(fract(s/24.)-.5)*24.,0.,.13)*(1.-sn);c=mix(c,vec3(.36,.05,.04),ln2*.55);}
  else if(vF==3){vec2 uv=vec2(u,s)*.31;vec3 a=col(uv,1.),b=col(uv.yx*.14+.4,1.);q=texture(uSurfN,vec3(uv,1.)).rgb;float l=dot(mix(a,b,.35),vec3(.3,.55,.15)),f=fwidth(s/16.)+1e-3,st=smoothstep(.25-f,.25+f,abs(fract(s/16.)-.5));
   c=l*uTint*mix(.92,1.25,st)*(.70+.40*m);float wear=sat(exp(-pow(u/3.6,2.))*1.1*sat(m*1.6-.75)+grip*.45*sat(m*1.5-.5));c=mix(c,col(uv*.9,2.)*uDirt*.75,wear*.85);float pl=ln(edge,1.15,.11);c=mix(c,vec3(.60)*(.55+l*2.6),pl*.85);gl=.10;bump=1.1;f0=.025;}

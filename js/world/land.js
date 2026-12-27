@@ -15,18 +15,20 @@ export function buildLand(path, def, th) {
   { const want = S.map(o => o.loop ? 2.4 : o.lip ? L.hug || 2.4 : STEP_DOWN), R = 14; S.forEach((o, i) => { let a = 0; for (let d = -R; d <= R; d++) a += want[Math.max(0, Math.min(N - 1, i + d))]; o.dep = Math.max(want[i] === STEP_DOWN ? STEP_DOWN : 0, a / (2 * R + 1)); }); }
   const water = (def.water || []), sea = L.sea || [];
   // the land before the road is laid into it; it goes on for ever, so the far hills use it too
-  const wild = (x, z) => {
+  const wild = (x, z, hills = 1) => {
     let h = L.base + L.amp * (nz.fbm(x * L.scale, z * L.scale) * 1.1 + 0.12); const rd = nz.fbm(x * L.scale * 2.3 + 40, z * L.scale * 2.3, 4); h += Math.max(0, h - L.base) * rd * 1.6;
     let shore = 0; const wob = nz.fbm(x * 0.006 + 9, z * 0.006, 4) * 70; for (const [sx, sz, d] of sea) { const l = Math.hypot(sx, sz), q = ((x - cx) * sx + (z - cz) * sz) / l - d + wob; h = mix(h, -9, sst(-70, 30, q)); shore = Math.max(shore, sst(-420, 60, q)); if (q > -70) h = Math.min(h, 9 - (q + 70) * 0.12 + rd * 3); }
     // the far rim falls away into the sea so the world has an edge you believe
-    const rr = Math.hypot(x - cx, z - cz) + wob; if (th.look) { const far = sst(half + 40, half + 620, rr), out = sst(half + 500, half + 2600, rr); if (far > 0) h += (1 - shore) * (far * (16 + 74 * Math.max(0, nz.fbm(x * 0.0031 + 5, z * 0.0031, 4) + 0.3)) + out * (L.peaks ?? 1) * (110 + 620 * Math.abs(nz.fbm(x * 0.00095 + 2, z * 0.00095 + 7, 5)) ** 1.15)); } else h = mix(h, -10, sst(ext * 0.86, ext * 1.02, rr));
+    const rr = Math.hypot(x - cx, z - cz) + wob; if (th.look) { const far = hills * sst(half + 40, half + 620, rr), out = hills * sst(half + 500, half + 2600, rr); if (far > 0) h += (1 - shore) * (far * (16 + 74 * Math.max(0, nz.fbm(x * 0.0031 + 5, z * 0.0031, 4) + 0.3)) + out * (L.peaks ?? 1) * (110 + 620 * Math.abs(nz.fbm(x * 0.00095 + 2, z * 0.00095 + 7, 5)) ** 1.15)); } else h = mix(h, -10, sst(ext * 0.86, ext * 1.02, rr));
     for (const w of water) { let d = 1e9; for (let k = 0; k < w.pts.length - 1; k++) { const [ax, az] = w.pts[k], [qx, qz] = w.pts[k + 1], ex = qx - ax, ez = qz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez))); d = Math.min(d, Math.hypot(x - ax - ex * t, z - az - ez * t)); } d += wob * 0.12; h = mix(-7, h, sst(w.r * 0.55, w.r * 1.7, d)); }
     return h;
   };
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
-    const x = bx(i), z = Z0 + j * step; let h = wild(x, z);
+    const x = bx(i), z = Z0 + j * step; const gx = Math.floor((x - X0) / B), gz = Math.floor((z - Z0) / B);
+    let by = 200; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of buckets.get(key(gx + a, gz + b)) || []) by = Math.min(by, Math.hypot(x - o.x, z - o.z) - o.w / 2);
+    let h = wild(x, z, sst(26, 40, by)); // the far hills keep away from the road: the ground a car can reach is the same in every look
     // road: never above it, hugging it on dirt and grass
-    const gx = Math.floor((x - X0) / B), gz = Math.floor((z - Z0) / B); let cap = 1e9, hugW = 0, hugY = 0, nd = 200;
+    let cap = 1e9, hugW = 0, hugY = 0, nd = 200;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = buckets.get(key(gx + a, gz + b)); if (!l) continue; for (const o of l) {
       const dist = Math.hypot(x - o.x, z - o.z), d = dist - o.w / 2; nd = Math.min(nd, o.lip ? d - 14 : d); const own = !o.loop && (o.surf === SURF.dirt || o.surf === SURF.grass), tame = !o.loop && Math.abs(o.r[1]) < 0.5 && !(o.lip && d > -2);
       // height of the road surface at this side, carried on past its edge, so the ground meets both edges of a leaning road
@@ -95,7 +97,7 @@ function newLand(land, th, group, m, path) {
   const mesh = (p, n, r, ix, far) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('aN', new THREE.Float32BufferAttribute(r, 1)); g.setIndex(ix); const o = new THREE.Mesh(g, m); o.renderOrder = far ? 21 : 20; if (far) o.userData.noShadow = true; group.add(o); };
   for (let cj = 0; cj < W - 1; cj += CH) for (let ci = 0; ci < W - 1; ci += CH) {
     const nx = Math.min(CH, W - 1 - ci), nz = Math.min(CH, W - 1 - cj); let hi = -99, nr = 999; for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const k = (cj + j) * W + ci + i; hi = Math.max(hi, H[k]); nr = Math.min(nr, near[k]); } if (hi < -4) continue;
-    const q = nr > 70 && nx % 2 === 0 && nz % 2 === 0 ? 2 : 1, A = nx / q, B = nz / q, p = [], n = [], r = [], ix = [], put = (i, j, dy = 0) => { const a = ci + i * q, b = cj + j * q, x = (h(a - q, b) - h(a + q, b)) / (2 * q * step), z = (h(a, b - q) - h(a, b + q)) / (2 * q * step), l = Math.hypot(x, 1, z); p.push(X0 + a * step, h(a, b) + dy, Z0 + b * step); n.push(x / l, 1 / l, z / l); r.push(near[b * W + a]); return p.length / 3 - 1; };
+    const q = nr > 50 && nx % 2 === 0 && nz % 2 === 0 ? 2 : 1, A = nx / q, B = nz / q, p = [], n = [], r = [], ix = [], put = (i, j, dy = 0) => { const a = ci + i * q, b = cj + j * q, x = (h(a - q, b) - h(a + q, b)) / (2 * q * step), z = (h(a, b - q) - h(a, b + q)) / (2 * q * step), l = Math.hypot(x, 1, z); p.push(X0 + a * step, h(a, b) + dy, Z0 + b * step); n.push(x / l, 1 / l, z / l); r.push(near[b * W + a]); return p.length / 3 - 1; };
     for (let j = 0; j <= B; j++) for (let i = 0; i <= A; i++) put(i, j); for (let j = 0; j < B; j++) for (let i = 0; i < A; i++) { const k = j * (A + 1) + i; ix.push(k, k + A + 1, k + 1, k + 1, k + A + 1, k + A + 2); }
     if (q > 1) { const rim = []; for (let i = 0; i < A; i++) rim.push([i, 0]); for (let j = 0; j < B; j++) rim.push([A, j]); for (let i = A; i > 0; i--) rim.push([i, B]); for (let j = B; j > 0; j--) rim.push([0, j]); const low = rim.map(([i, j]) => put(i, j, -2.5)); rim.forEach(([i, j], k) => { const [i2, j2] = rim[(k + 1) % rim.length], a = j * (A + 1) + i, b = j2 * (A + 1) + i2, c = low[k], d = low[(k + 1) % rim.length]; ix.push(a, b, c, b, d, c); }); } // a skirt closes the seam towards finer squares
     mesh(p, n, r, ix);

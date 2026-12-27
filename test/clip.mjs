@@ -1,13 +1,13 @@
-// Finds things that stand in the way or in each other: node test/clip.mjs [track ids] [--new]
+// Finds things that stand in the way or in each other: node test/clip.mjs [track ids] [--old]
 // 1. The list of footprints kept by js/world/placement.js must not have two things in one spot, or anything on the road.
 // 2. That list is not trusted alone: every point of the finished shapes (trees, stands, gates, signs, decorations) is checked against the real road,
 //    from just above the surface to 4.5 m up. The road itself, the lights strung high above it and the ground are left out.
 // Two plants may touch with their outer twigs: their trunks and inner crowns may not.
 import { createRequire } from 'module'; import http from 'http'; import fs from 'fs'; import path from 'path'; import { TRACKS } from '../js/tracks/index.js'; const { chromium } = createRequire('/opt/node-tools/node_modules/')('playwright');
 const mt = { '.js': 'text/javascript', '.html': 'text/html', '.webp': 'image/webp', '.json': 'application/json', '.woff2': 'font/woff2' }, srv = http.createServer((q, s) => { const f = path.join('.', decodeURIComponent(q.url.split('?')[0])); fs.readFile(f, (e, d) => { s.writeHead(e ? 404 : 200, { 'content-type': mt[path.extname(f)] || 'application/octet-stream' }); s.end(d); }); }).listen(0);
-const args = process.argv.slice(2), NEW = args.includes('--new'), only = args.filter(a => a !== '--new'), b = await chromium.launch(); let bad = 0;
+const args = process.argv.slice(2), OLD = args.includes('--old'), only = args.filter(a => a !== '--old'), b = await chromium.launch(); let bad = 0;
 const run = async id => {
-  const p = await b.newPage({ viewport: { width: 320, height: 180 } }), out = []; p.on('pageerror', e => { bad++; out.push('ERROR ' + e.stack); }); await p.goto(`http://localhost:${srv.address().port}/index.html?track=${id}${NEW ? '&new' : ''}`); await p.waitForFunction("window.__game?.ready", null, { timeout: 90000 }).catch(e => { console.log(out.join("\n")); throw e; });
+  const p = await b.newPage({ viewport: { width: 320, height: 180 } }), out = []; p.on('pageerror', e => { bad++; out.push('ERROR ' + e.stack); }); await p.goto(`http://localhost:${srv.address().port}/index.html?track=${id}${OLD ? '&old' : ''}`); await p.waitForFunction("window.__game?.ready", null, { timeout: 90000 }).catch(e => { console.log(out.join("\n")); throw e; });
   const q = await p.evaluate(async () => {
     const { world, path: P } = await import('./js/app/load.js'), pl = world.place, lap = new Map(), road = new Map(), say = (m, k, w) => { const e = m.get(k) || [0, w]; e[0]++; m.set(k, e); }, spot = i => `x ${i.x.toFixed(0)} z ${i.z.toFixed(0)}`;
     for (const it of pl.items) for (const o of pl.hits({ ...it, r: it.r - .02 })) if (o !== it && pl.items.indexOf(o) > pl.items.indexOf(it)) say(lap, `${it.name} in ${o.name}`, spot(it));
