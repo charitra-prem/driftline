@@ -35,6 +35,10 @@ const DRIFT_FROM = 191 / 3.6, NEO_FROM = 90 / 3.6, WIND = 0.12, FADE = 0.75, AUT
 // Speedslide: hold a fast corner on hard road without braking and the tyres start to slide a few degrees along the curve, leaving marks.
 // The car keeps its line. Above 400 km/h the slide pulls a steady 10 m/s², more than the engine alone, unless the steering is too sharp.
 const GLIDE_FROM = 185 / 3.6, GLIDE_FULL = 245 / 3.6, GLIDE_GAIN = 400 / 3.6, GLIDE_AFTER = 0.25;
+// Special pads: they act from the moment the car drives over one until their time is up, a turbo pad ends them early, and nothing else about the car changes.
+// 3 reactor: takes most of the weight off, for long floating jumps. 4 engine off: the car rolls freely and still steers and slides.
+// 5 springboard: throws the car up. 6 cruise: holds the speed it came with, whatever the pedals say.
+const SPECIAL = { 3: 1.8, 4: 3, 5: 0.6, 6: 3 }, FLOAT = 0.72 * G, SPRING = 13;
 export const GEARS = [0, 28.3, 45, 65.3, 95, 150];
 
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -51,7 +55,7 @@ export class Car {
     this.v = v ? v.slice() : [0, 0, 0]; this.w = [0, 0, 0];
     const r = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]];
     this.q = quatFromAxes(r, u, [-f[0], -f[1], -f[2]]);
-    Object.assign(this, { steer: 0, drift: false, hold: 0, glide: 0, steerT: 0, steerDir: 0, freeT: 1, armed: 0, pressed: false, pressT: 9, landT: 9, rev: false, caught: false, ease: 0, icy: 0, slip: 0, boost: 0, boostA: 0, boostK: 0, speed: 0, surf: 0, grounded: 0, air: 0, rpm: 0, gear: 1, shift: 0, s: this.s ?? 0, u: 0, offroad: 0, impact: 0, scrape: 0, landed: 0, brakeOn: 0, gas: 0, load: G, flipped: 0, padT: 0, slipPow: 0, throttle: 0 });
+    Object.assign(this, { steer: 0, drift: false, hold: 0, glide: 0, steerT: 0, steerDir: 0, freeT: 1, armed: 0, pressed: false, pressT: 9, landT: 9, rev: false, caught: false, ease: 0, icy: 0, slip: 0, boost: 0, boostA: 0, boostK: 0, speed: 0, surf: 0, grounded: 0, air: 0, rpm: 0, gear: 1, shift: 0, s: this.s ?? 0, u: 0, offroad: 0, impact: 0, scrape: 0, landed: 0, brakeOn: 0, gas: 0, load: G, flipped: 0, padT: 0, fx: 0, fxT: 0, fxV: 0, slipPow: 0, throttle: 0 });
     this.axes();
   }
   axes() {
@@ -69,6 +73,10 @@ export class Car {
     if (press && !this.pressed) this.armed = this.steerDir ? (this.freeT > 0.02 ? 2 : 1) : 0; // 1: braked while steering, 2: braked just after letting go of the stick
     if (!press && this.pressT > 0.3) this.armed = 0; // a short tap is remembered for a moment
     this.pressed = press;
+  }
+  special(pad, nx, ny, nz) {
+    const v = this.v; this.padId = pad; this.padWait = 1; this.padT = 1; this.boostK = this.fx = pad.k; this.fxT = pad.time || SPECIAL[pad.k]; this.fxV = this.speed; if (pad.k !== 5) return;
+    const up = (pad.up || SPRING) - (v[0] * nx + v[1] * ny + v[2] * nz); v[0] += nx * up; v[1] += ny * up; v[2] += nz * up;
   }
   // steer -1..1 (right +), gas 0..1, brake 0..1
   step(input, pads) {
@@ -182,9 +190,11 @@ export class Car {
       }
       // engine, brakes, drag
       let a = 0; const slid = this.drift ? clamp(ab / (FULL * D), 0, 1) : 0; // the more it slides, the more the engine becomes a flat 10
-      if (input.gas > 0.02 && vf > -1) { const fast = glide * clamp((sp - GLIDE_GAIN) * 0.2, 0, 1) * (1 - 0.6 * clamp((as - 0.85) / 0.15, 0, 1)), flat = Math.max(slid, fast); a += (engine(sp) * (1 - flat) + 10 * flat) * T.pull * input.gas * (this.shift > 0 ? 0.6 : 1); this.throttle = input.gas; }
+      if (this.fx === 6 && vf > 1) a = clamp((this.fxV - vf) * 6, -60, 60);
+      else if (this.fx === 4 && input.gas > 0.02) a = 0;
+      else if (input.gas > 0.02 && vf > -1) { const fast = glide * clamp((sp - GLIDE_GAIN) * 0.2, 0, 1) * (1 - 0.6 * clamp((as - 0.85) / 0.15, 0, 1)), flat = Math.max(slid, fast); a += (engine(sp) * (1 - flat) + 10 * flat) * T.pull * input.gas * (this.shift > 0 ? 0.6 : 1); this.throttle = input.gas; }
       else if (input.gas > 0.02) a += 34;
-      if (input.brake > 0.02) { if (vf > 1) a -= T.brake * input.brake * (this.drift ? 0.12 : 1); else if (input.gas < 0.1 && vf > -16 && (rev || sp < 6)) a -= 13 * input.brake; }
+      if (input.brake > 0.02 && this.fx !== 6) { if (vf > 1) a -= T.brake * input.brake * (this.drift ? 0.12 : 1); else if (input.gas < 0.1 && vf > -16 && (rev || sp < 6)) a -= 13 * input.brake; }
       const lift = 1 - Math.min(1, input.gas * 1.5); // off the gas the car slows a lot: 1 + 30% of its speed each second
       a -= Math.sign(vf) * (T.drag + Math.max(0, sp - 95) * 0.03 + lift * (1 + 0.3 * sp * (T.auto && this.surf === 2 ? 0.25 : 1)) + (this.surf === 5 ? 0 : as * sp * 0.012)) * Math.min(1, Math.abs(vf));
       ax += fx * a; ay += fy * a; az += fz * a;
@@ -209,10 +219,11 @@ export class Car {
     }
     // boost pads: each gives one push, not one for every moment spent on it
     this.padWait = (this.padWait || 0) - dt;
-    if (pads && hits && roadS >= 0) for (const pad of pads) if (Math.abs(roadS - pad.s) < pad.len / 2 && Math.abs(roadU - pad.u) < pad.half + 0.6 && (this.padId !== pad || this.padWait <= 0)) { this.boost = pad.k > 1 ? 0.9 : 0.65; this.boostA = pad.k > 1 ? 42 : 32; this.boostTo = pad.to || 0; if (pad.to) this.boost = pad.time; this.boostK = pad.k; this.padId = pad; this.padT = 1; this.padWait = 1; }
+    if (pads && hits && roadS >= 0) for (const pad of pads) if (Math.abs(roadS - pad.s) < pad.len / 2 && Math.abs(roadU - pad.u) < pad.half + 0.6 && (this.padId !== pad || this.padWait <= 0)) { if (pad.k > 2) { this.special(pad, nx, ny, nz); continue; } this.fx = 0; this.boost = pad.k > 1 ? 0.9 : 0.65; this.boostA = pad.k > 1 ? 42 : 32; this.boostTo = pad.to || 0; if (pad.to) this.boost = pad.time; this.boostK = pad.k; this.padId = pad; this.padT = 1; this.padWait = 1; }
     if (this.boost > 0) { this.boost -= dt; if (this.boostTo) { const a = clamp((this.boostTo - this.speed) / Math.max(this.boost, 0.08), 0, 320); ax -= bx * a; ay -= by * a; az -= bz * a; } } // a pad from a recorded drive brings the car to the speed it gave there
     if (this.boost > 0 && !this.boostTo) { const a = this.boostA * clamp(this.boost * 2.5, 0, 1) * clamp((135 - this.speed) / 40, 0, 1); if (hits) { ax -= bx * a; ay -= by * a; az -= bz * a; } }
 
+    if (this.fx) { if (this.fx === 3) ay += FLOAT; this.fxT -= dt; if (this.fxT <= 0) this.fx = 0; }
     v[0] += ax * dt; v[1] += ay * dt; v[2] += az * dt;
     p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt;
     // body against walls and road

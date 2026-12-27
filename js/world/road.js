@@ -44,7 +44,13 @@ export function roadMeshes(path, road, th, group, surf) {
   // boost pads
   const pm = mat({ transparent: true, glow: true, offset: -2, vs: 'attribute vec4 aS;varying vec3 vW;varying vec4 vS;void main(){vW=position+normal*.035;vS=aS;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}', fs: /* glsl */`varying vec3 vW;varying vec4 vS;
     void main(){float u=vS.x,t=vS.y,k=vS.z;float f=fract(t*3.+abs(u)*.75-uTime*2.6);float fw=fwidth(t*3.+abs(u)*.75)*1.5;float ch=smoothstep(0.,fw+.03,f)*smoothstep(.52+fw,.5,f);float b=max(smoothstep(.93,.96,abs(u)),max(smoothstep(.03,.015,t),smoothstep(.97,.985,t)));
-    vec3 a=k>1.5?vec3(1.,.09,.04):vec3(1.,.62,.03),h=k>1.5?vec3(1.,.5,.2):vec3(1.,.95,.5);vec3 c=mix(a*${surf ? '.05' : '.22'},mix(a,h,ch*.3)*${surf ? '.60' : '1.05'},max(ch,b));float g=max(ch*${surf ? '.16' : '.5'},b*${surf ? '.3' : '.7'});gl_FragColor=vec4(enc(haze(c,vW)),.94);gl_FragColor.a=.94;}` });
+    vec3 a=k>1.5?vec3(1.,.09,.04):vec3(1.,.62,.03),h=k>1.5?vec3(1.,.5,.2):vec3(1.,.95,.5);
+    if(k>2.5){a=k<3.5?vec3(.42,.10,1.):k<4.5?vec3(.42,.47,.54):k<5.5?vec3(.03,.85,.28):vec3(.05,.36,1.);h=mix(a,vec3(1.),.6);float x,q=(t-.5)*2.;
+     if(k<3.5){x=fract(t*2.-abs(u)*.5-uTime*1.2);ch=smoothstep(0.,fw,x)*smoothstep(.3+fw,.3,x);} /* rising wings */
+     else if(k<4.5){x=fract((u+t*2.5)*2.);float f2=fwidth((u+t*2.5)*2.);ch=smoothstep(0.,f2,x)*smoothstep(.5+f2,.5,x);} /* hazard stripes */
+     else if(k<5.5){x=fract(length(vec2(u,q))*2.2-uTime*1.6);float f2=fwidth(length(vec2(u,q))*2.2)*1.5;ch=smoothstep(0.,f2,x)*smoothstep(.45+f2,.45,x);} /* rings */
+     else{float f2=fwidth(u);ch=smoothstep(.12+f2,.12,abs(abs(u)-.4));}} /* two rails */
+    vec3 c=mix(a*${surf ? '.05' : '.22'},mix(a,h,ch*.3)*${surf ? '.60' : '1.05'},max(ch,b));float g=max(ch*${surf ? '.16' : '.5'},b*${surf ? '.3' : '.7'});gl_FragColor=vec4(enc(haze(c,vW)),.94);gl_FragColor.a=.94;}` });
   const p = [], n = [], s = [], ix = []; let c = 0;
   const at = (i, u) => { const c0 = i * C, e0 = road.U[c0], t = (u - e0) / (road.U[c0 + C - 1] - e0) * (C - 1), j = Math.max(0, Math.min(C - 2, Math.floor(t))), f = t - j, a = (i * C + j) * 3, b = a + 3; return [0, 1, 2].map(k => mix(pos[a + k], pos[b + k], f)).concat([0, 1, 2].map(k => mix(nor[a + k], nor[b + k], f))); };
   road.at = at;
