@@ -101,6 +101,7 @@ export class Car {
     }
     const wasAir = this.air; this.grounded = hits; this.air = hits ? 0 : this.air + dt;
     if (roadS >= 0) { this.s = roadS; this.u = roadU; }
+    else { const S = this.col.path?.S; if (S) { let i = Math.round(this.s / 2); const far = o => (o.x - p[0]) ** 2 + (o.z - p[2]) ** 2 + (o.y - p[1]) ** 2; while (i < S.length - 2 && far(S[i + 1]) < far(S[i])) i++; this.s = Math.max(this.s, i * 2); } } // in the air: keep up with the road below
     if (hits) this.surf = surfVote; this.offroad = hits && surfVote === 6 ? this.offroad + dt : hits ? 0 : this.offroad;
     // torque -> spin (per unit mass inertia)
     const iR = 1 / 1.5, iU = 1 / 2.2, iB = 1 / 0.9;
@@ -199,8 +200,9 @@ export class Car {
     }
     // boost pads: each gives one push, not one for every moment spent on it
     this.padWait = (this.padWait || 0) - dt;
-    if (pads && hits && roadS >= 0) for (const pad of pads) if (Math.abs(roadS - pad.s) < pad.len / 2 && Math.abs(roadU - pad.u) < pad.half + 0.6 && (this.padId !== pad || this.padWait <= 0)) { this.boost = pad.k > 1 ? 0.9 : 0.65; this.boostA = pad.k > 1 ? 42 : 32; this.boostK = pad.k; this.padId = pad; this.padT = 1; this.padWait = 1; }
-    if (this.boost > 0) { this.boost -= dt; const a = this.boostA * clamp(this.boost * 2.5, 0, 1) * clamp((135 - this.speed) / 40, 0, 1); if (hits) { ax -= bx * a; ay -= by * a; az -= bz * a; } }
+    if (pads && hits && roadS >= 0) for (const pad of pads) if (Math.abs(roadS - pad.s) < pad.len / 2 && Math.abs(roadU - pad.u) < pad.half + 0.6 && (this.padId !== pad || this.padWait <= 0)) { this.boost = pad.k > 1 ? 0.9 : 0.65; this.boostA = pad.k > 1 ? 42 : 32; this.boostTo = pad.to || 0; if (pad.to) this.boost = pad.time; this.boostK = pad.k; this.padId = pad; this.padT = 1; this.padWait = 1; }
+    if (this.boost > 0) { this.boost -= dt; if (this.boostTo) { const a = clamp((this.boostTo - this.speed) / Math.max(this.boost, 0.08), 0, 320); ax -= bx * a; ay -= by * a; az -= bz * a; } } // a pad from a recorded drive brings the car to the speed it gave there
+    if (this.boost > 0 && !this.boostTo) { const a = this.boostA * clamp(this.boost * 2.5, 0, 1) * clamp((135 - this.speed) / 40, 0, 1); if (hits) { ax -= bx * a; ay -= by * a; az -= bz * a; } }
 
     v[0] += ax * dt; v[1] += ay * dt; v[2] += az * dt;
     p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt;

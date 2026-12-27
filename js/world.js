@@ -19,7 +19,7 @@ export function buildLand(path, def, th) {
   const { S, N } = path; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const o of S) { x0 = Math.min(x0, o.x); x1 = Math.max(x1, o.x); z0 = Math.min(z0, o.z); z1 = Math.max(z1, o.z); }
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, half = Math.max(x1 - x0, z1 - z0) / 2 + 40, ext = half + 330, step = 5, W = Math.ceil(ext * 2 / step) + 1, H = new Float32Array(W * W), near = new Float32Array(W * W).fill(200);
   const nz = noise2(def.seed || 7), L = th.land, bx = i => cx - ext + i * step, X0 = cx - ext, Z0 = cz - ext;
-  const buckets = new Map(), B = 50, key = (a, b) => a * 1000 + b; for (let i = 0; i < N; i += 2) { const o = S[i]; if (o.gap || (o.loop && o.u[1] < 0.8)) continue; const k = key(Math.floor((o.x - X0) / B), Math.floor((o.z - Z0) / B)); let a = buckets.get(k); if (!a) buckets.set(k, a = []); a.push(o); }
+  const buckets = new Map(), B = 50, key = (a, b) => a * 1000 + b; for (let i = 0; i < N; i += 2) { const o = S[i]; if (o.gap || (o.loop && o.u[1] < 0.8 && !path.flat)) continue; const k = key(Math.floor((o.x - X0) / B), Math.floor((o.z - Z0) / B)); let a = buckets.get(k); if (!a) buckets.set(k, a = []); a.push(o); }
   const water = (def.water || []), sea = L.sea || [];
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
     const x = bx(i), z = Z0 + j * step; let h = L.base + L.amp * (nz.fbm(x * L.scale, z * L.scale) * 1.1 + 0.12); const rd = nz.fbm(x * L.scale * 2.3 + 40, z * L.scale * 2.3, 4); h += Math.max(0, h - L.base) * rd * 1.6;
@@ -29,7 +29,7 @@ export function buildLand(path, def, th) {
     for (const w of water) { let d = 1e9; for (let k = 0; k < w.pts.length - 1; k++) { const [ax, az] = w.pts[k], [qx, qz] = w.pts[k + 1], ex = qx - ax, ez = qz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez))); d = Math.min(d, Math.hypot(x - ax - ex * t, z - az - ez * t)); } d += wob * 0.12; h = mix(-7, h, sst(w.r * 0.55, w.r * 1.7, d)); }
     // road: never above it, hugging it on dirt and grass
     const gx = Math.floor((x - X0) / B), gz = Math.floor((z - Z0) / B); let cap = 1e9, hugW = 0, hugY = 0, nd = 200;
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = buckets.get(key(gx + a, gz + b)); if (!l) continue; for (const o of l) { const d = Math.hypot(x - o.x, z - o.z) - o.w / 2; nd = Math.min(nd, o.lip ? d - 14 : d); const low = o.y - Math.abs(Math.sin(o.bank)) * o.w / 2; const own = o.surf === SURF.dirt || o.surf === SURF.grass, hug = own || L.hug, c = low - (own ? 1.0 : L.hug || 2.4) + Math.max(0, d - 5) * 0.62; if (c < cap) cap = c; if (hug) { const w = (1 - sst(4, 42, d)); if (w > hugW) { hugW = w; hugY = low - (own ? 1.0 : L.hug); } } } }
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = buckets.get(key(gx + a, gz + b)); if (!l) continue; for (const o of l) { const d = Math.hypot(x - o.x, z - o.z) - o.w / 2; nd = Math.min(nd, o.lip ? d - 14 : d); const low = o.y - Math.abs(o.r[1]) * o.w / 2; const own = !o.loop && (o.surf === SURF.dirt || o.surf === SURF.grass), hug = own || (L.hug && !o.loop), c = low - (own ? 1.0 : L.hug || 2.4) + Math.max(0, d - 5) * 0.62; if (c < cap) cap = c; if (hug) { const w = (1 - sst(4, 42, d)); if (w > hugW) { hugW = w; hugY = low - (own ? 1.0 : L.hug); } } } }
     if (hugW > 0) h = mix(h, Math.max(hugY, -20), hugW * (h < -2 && hugY > 12 ? 0.0 : 1)); h = Math.min(h, cap);
     H[j * W + i] = h; near[j * W + i] = nd;
   }

@@ -12,6 +12,7 @@ const lerp = (a, b, t) => a + (b - a) * t, mix = lerp;
 const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
 export function buildPath(def) {
+  if (def.line) return linePath(def.line);
   const P = def.points.map(p => p.on?.surf ? { ...p, on: { ...p.on, surf: SURF[p.on.surf] } } : p), PADS = def.pads;
   // 1. plan path: dense points {x,z,h heading,k curvature} plus keys at each polyline point
   const raw = []; const keys = []; let len = 0;
@@ -122,6 +123,21 @@ export function buildPath(def) {
   return { S, N, DS, length: len, startI, finishI, cps, pads, loopRange: raw.loopRange, lip, lat: lip ? 28 : LAT };
 }
 
+// A track given as a dense line instead of corner points, one entry every 2 m: `p` positions in cm, `u` which way is up in thousandths,
+// `w` widths in tenths of a metre, `on` changes of surface and barriers, `gaps` jumps. Made from recorded drives, see js/tmrun.js.
+function linePath(l) {
+  const N = l.p.length / 3, S = []; let cur = {}, e = 0; const clampI = i => Math.max(0, Math.min(N - 1, i)), gap = new Uint8Array(N); for (const [a, b] of l.gaps) gap.fill(1, a, b);
+  for (let i = 0; i < N; i++) { while (e < l.on.length && l.on[e][0] <= i) { const o = l.on[e++][1]; cur = { ...cur, ...o, surf: SURF[o.surf] }; } S.push({ s: i * DS, x: l.p[i * 3] / 100, y: l.p[i * 3 + 1] / 100, z: l.p[i * 3 + 2] / 100, bump: 0, lipL: 0, lipR: 0, lip: null, ...cur, w: l.w[i] / 10, gap: !!gap[i], bm: 1, la: 0 }); }
+  for (let i = 0; i < N; i++) {
+    const o = S[i], p = S[clampI(i - 1)], q = S[clampI(i + 1)]; let f = [q.x - p.x, q.y - p.y, q.z - p.z], n = Math.hypot(...f); f = f.map(x => x / n); const v = [l.u[i * 3], l.u[i * 3 + 1], l.u[i * 3 + 2]];
+    let r = [f[1] * v[2] - f[2] * v[1], f[2] * v[0] - f[0] * v[2], f[0] * v[1] - f[1] * v[0]]; n = Math.hypot(...r); r = r.map(x => x / n);
+    o.f = f; o.r = r; o.u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]]; o.loop = o.u[1] < 0.55 ? 1 : 0; o.h = Math.atan2(f[0], -f[2]); o.bank = o.loop ? 0 : Math.asin(Math.max(-1, Math.min(1, -r[1])));
+  }
+  for (let i = 0; i < N; i++) { const a = S[clampI(i - 3)], b = S[clampI(i + 3)]; let d = b.h - a.h; d = Math.atan2(Math.sin(d), Math.cos(d)); S[i].k = S[i].loop ? 0 : d / (Math.max(1, b.s - a.s)); }
+  const pads = (l.pads || []).map(([i, k, to, time]) => ({ s: i * DS, i, u: 0, k, to, time, len: 14, half: Math.min(6, S[i].w / 2 - 2) }));
+  return { S, N, DS, length: (N - 1) * DS, startI: l.start, finishI: l.finish, cps: l.cps, pads, loopRange: null, lip: false, lat: LAT, flat: true };
+}
+
 // Tall lips: beyond its flat part the road can curl up into a wall you ride, like a quarter pipe. `lipL` and `lipR` are the height
 // in metres. The wall is a circular arc of fixed radius, and it grows out of the road edge and shrinks back into it over about 40 m.
 const LIP_BLEND = 11, LIP_STEEP = 1.42; // samples, radians at the top
@@ -162,7 +178,7 @@ export function buildRoad(path) {
   const pos = new Float32Array(N * C * 3), nor = new Float32Array(N * C * 3), U = new Float32Array(N * C);
   const across = (o, t) => mix(-reach(o, -1), reach(o, 1), t);
   // blend the bowl height between surfaces
-  const bh = S.map((o, i) => { const v = new Float32Array(C); let c = 0; for (let d = -8; d <= 8; d++) { const q = S[i + d]; if (!q || (q.gap !== o.gap)) continue; c++; for (let j = 0; j < C; j++) { if (!path.lip) { v[j] += o.loop ? 0 : bowl(q.surf, (j / LAT - 0.5) * q.w, q.w / 2, q.bump); continue; } const u = across(o, j / LAT), l = o.lip?.[u < 0 ? -1 : 1]; v[j] += o.loop ? 0 : bowl(q.surf, Math.max(-1, Math.min(1, u / (o.w / 2))) * q.w / 2, q.w / 2, q.bump) * (1 - (l?.a || 0)); } } for (let j = 0; j < C; j++) v[j] /= c; return v; });
+  const bh = S.map((o, i) => { const v = new Float32Array(C); if (path.flat) return v; let c = 0; for (let d = -8; d <= 8; d++) { const q = S[i + d]; if (!q || (q.gap !== o.gap)) continue; c++; for (let j = 0; j < C; j++) { if (!path.lip) { v[j] += o.loop ? 0 : bowl(q.surf, (j / LAT - 0.5) * q.w, q.w / 2, q.bump); continue; } const u = across(o, j / LAT), l = o.lip?.[u < 0 ? -1 : 1]; v[j] += o.loop ? 0 : bowl(q.surf, Math.max(-1, Math.min(1, u / (o.w / 2))) * q.w / 2, q.w / 2, q.bump) * (1 - (l?.a || 0)); } } for (let j = 0; j < C; j++) v[j] /= c; return v; });
   for (let i = 0; i < N; i++) {
     const o = S[i]; o.edge = bh[i][0];
     for (let j = 0; j < C; j++) {

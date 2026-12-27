@@ -1,0 +1,9 @@
+// Trackmania maps and replays that you have on your disk, each through the real game: the load button, then a full race by the game's own driver.
+// node test/realmap.mjs one.Map.Gbx two.Replay.Gbx
+import {createRequire} from 'module';import http from 'http';import fs from 'fs';import path from 'path';const {chromium}=createRequire('/opt/node-tools/node_modules/')('playwright');
+const files=process.argv.slice(2);const mt={'.js':'text/javascript','.html':'text/html','.woff2':'font/woff2'};const srv=http.createServer((q,s)=>{const f=path.join('.',decodeURIComponent(q.url.split('?')[0]));fs.readFile(f,(e,d)=>{s.writeHead(e?404:200,{'content-type':mt[path.extname(f)]||'application/octet-stream'});s.end(d)})}).listen(0);
+const b=await chromium.launch(),p=await b.newPage({viewport:{width:640,height:360}});p.on('pageerror',e=>console.log('PE',e.message));await p.goto(`http://localhost:${srv.address().port}/index.html`);await p.waitForFunction('window.__game?.ready',null,{timeout:90000});
+await p.evaluate(`(()=>{const g=__game;g.manual=true;g.bot=true;document.getElementById('intro').hidden=true;const R=g.api.r,rr=R.render;g.skip=true;R.render=function(...a){if(!g.skip)rr.apply(R,a)};g.fixedDt=1/60})()`);
+for(const f of files){await p.setInputFiles('#file',f);await p.waitForFunction('__game.adding===true',null,{timeout:8000}).catch(()=>{});await p.waitForFunction('!__game.adding',null,{timeout:90000});
+ console.log(path.basename(f),'|',await p.evaluate(`(()=>{const g=__game;g.now=(g.now||0)+20;g.api.startRun(false);let n=0,lost=0,was=0;while(g.state!=='finish'&&n++<9000){g.frame(g.now+=16.67);if(g.lastResp!==was){if(g.lastResp)lost++;was=g.lastResp}}return g.def.name+' | '+g.state+' '+g.time.toFixed(1)+' s | gates '+g.cpDone+'/'+(g.cpFrac.length+1)+' | resets '+lost+' | '+document.getElementById('status').textContent})()`))}
+await b.close();srv.close();
