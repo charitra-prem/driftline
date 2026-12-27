@@ -55,11 +55,15 @@ function swipe(inGame) {
 
 // menus: a finger presses when it lifts, so that sliding can scroll the tracks
 let tap = null;
-function menuDown(e) { if (e.pointerType !== 'touch') { point(e); return; } input.mode = 'touch'; tap = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.clientY, slid: false }; }
+function menuDown(e) {
+  if (e.pointerType !== 'touch') { point(e); return; }
+  if (isPhone && input.mode === 'pad' && (g.state === 'race' || g.state === 'count') && input.padReady) { if (performance.now() - input.used < 5000) return; aside = true; } // a hand on the glass while driving with a controller; after 5 s without the controller a tap brings the touch controls back
+  input.mode = 'touch'; tap = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.clientY, slid: false };
+}
 function menuMove(e) { if (tap?.id !== e.pointerId) return; if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 14) tap.slid = true; if (tap.slid && g.page === 'tracks' && Math.abs(e.clientY - tap.at) > 60) { input.pressed.add(e.clientY < tap.at ? 'down' : 'up'); tap.at = e.clientY; } }
 function menuUp(e) { if (tap?.id !== e.pointerId) return; const t = tap; tap = null; if (!t.slid) point(e); }
 
-let lock = null, shown = null, pads = 0;
+let lock = null, shown = null, pads = 0, was = false, aside = false; // aside: a controller is connected, but the player chose to touch
 async function awake(on) { try { if (on && !lock) { lock = 'asking'; lock = await navigator.wakeLock?.request('screen') ?? null; lock?.addEventListener('release', () => { lock = null; }); } else if (!on && lock?.release) { const l = lock; lock = null; await l.release(); } } catch { lock = null; } }
 
 // when the game takes over: fill the phone's screen and turn it sideways, where the browser allows that (iPhones don't)
@@ -69,11 +73,13 @@ const upright = () => isPhone && innerHeight > innerWidth;
 export function watch() { // once per picture
   const inGame = $('intro').hidden, live = inGame && (g.state === 'race' || g.state === 'count');
   if (inGame && upright() && live) pause();
+  // a connected controller takes the touch controls off the picture, also when the race was started or resumed with a finger
+  const n = input.pads().length, p = isPhone && input.padReady; if (p) { if (n > pads || performance.now() - input.used < 300) aside = false; if (input.mode === 'touch' && !aside && live && (!was || n > pads || performance.now() - input.used < 300)) { input.mode = 'pad'; input.padId = p.id; } } was = live;
   const show = live && input.mode === 'touch' && !upright(); if (show !== shown) { shown = show; box.hidden = !show; box.dataset.steer = cfg.by; letGo(); } if (show) { steer(); pedal(); } swipe(inGame); $('turn').hidden = !(inGame && upright());
   if (!inGame) { // the page before the game: a gamepad's bottom button presses Race
     input.nav.k = '0,0'; if (input.mode === 'pad' && input.pressed.has('ok') && !document.querySelector('dialog[open]') && !$('go').hidden && !$('flat').disabled) $('flat').click(); if (input.mode === 'pad') input.flush();
   }
-  const n = input.pads().length; if (n !== pads) { if (n < pads && input.mode === 'pad') { pause(); if (isPhone) input.mode = 'touch'; } pads = n; padNote(); }
+  if (n !== pads) { if (n < pads && input.mode === 'pad') { pause(); if (isPhone) input.mode = 'touch'; } pads = n; padNote(); }
 }
 // the controller button on the start page: there on phones and with a controller, marked when its buttons have to be set up first
 export function padNote() { const p = input.pads()[0], b = $('padset'), todo = !!p && p.mapping !== 'standard' && !input.layouts[p.id], say = todo ? 'Set up the buttons of your controller' : 'Controller'; b.hidden = !p && !isPhone; b.classList.toggle('new', todo); b.setAttribute('aria-label', say); b.title = say; if (p) report.log('controller', p.id, p.mapping || 'no standard layout', p.buttons.length + ' buttons', p.axes.length + ' axes'); }

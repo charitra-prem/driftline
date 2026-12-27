@@ -13,7 +13,7 @@ const NAMES = {
 export class Input {
   constructor() {
     this.k = new Set(); this.pressed = new Set(); this.prev = {}; this.session = null; this.sens = 1; this.nav = { x: 0, y: 0, t: 0 }; this.steer = 0; this.haptic = .75; this.queue = []; this.quiet = {};
-    this.mode = 'keys'; this.touch = { steer: 0, gas: 0, brake: 0 }; this.buzz = false; this.padId = ''; this.awake = {}; try { this.layouts = JSON.parse(localStorage.getItem(LAYOUTS)) || {}; } catch { this.layouts = {}; }
+    this.mode = 'keys'; this.touch = { steer: 0, gas: 0, brake: 0 }; this.buzz = false; this.padId = ''; this.used = -1e9; this.awake = {}; try { this.layouts = JSON.parse(localStorage.getItem(LAYOUTS)) || {}; } catch { this.layouts = {}; }
     addEventListener('keydown', e => { if (e.repeat) return; const c = e.code; this.mode = 'keys'; this.k.add(c); const m = { Enter: 'ok', Space: 'ok', Escape: 'menu', Backspace: 'restart', KeyR: 'respawn', KeyC: 'cam', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[c]; if (m) { this.pressed.add(m); if (m !== 'ok' || document.activeElement === document.body) e.preventDefault(); } });
     addEventListener('keyup', e => this.k.delete(e.code)); addEventListener('blur', () => this.k.clear());
   }
@@ -35,6 +35,7 @@ export class Input {
     return { steer: Math.max(-1, Math.min(1, steer)), gas, brake };
   }
   get names() { return NAMES[this.session ? 'quest' : this.mode === 'pad' && isSony(this.padId) ? 'sony' : this.mode]; }
+  get padReady() { return this.pads().find(p => p.mapping === 'standard' || this.layouts[p.id]); } // one whose buttons are known
   pads() { try { return [...navigator.getGamepads()].filter(p => p && p.connected && p.buttons.length > 3); } catch { return []; } }
   // The buttons sit where they do on the Quest controllers: right trigger gas, left trigger brake, bottom button back to the
   // checkpoint, right one restart, left one camera, top one or Options pause. A layout the player set up (app/padsetup.js) wins.
@@ -47,7 +48,7 @@ export class Input {
     let steer = a > 0 ? Math.sign(x) * Math.min(1, Math.pow(Math.min(1, a), 1.35) * this.sens) : 0, gas = pull('gas', 7); const brake = pull('brake', 6); if (std && dx) steer = Math.sign(dx);
     if (gp.mapping === 'standard' && !own && ax(3) < -.15) gas = Math.max(gas, Math.min(1, (-ax(3) - .15) / .55));
     const keys = [['ok', get('ok', 0), 'ok', 'respawn'], ['back', get('back', 1), 'back', 'restart'], ['cam', get('cam', 2), 'cam'], ['menu', get('menu', 9), 'menu'], ...(own ? [] : [['top', b(3), 'menu']])], nx = Math.abs(x) > .6 ? Math.sign(x) : std ? Math.sign(dx) : 0, ny = Math.abs(y) > .6 ? Math.sign(y) : std ? Math.sign(dy) : 0;
-    const busy = nx || ny || keys.some(k => k[1] > .5) || gas > .5; if (busy && !this.prev[n + 'busy']) { this.mode = 'pad'; this.padId = gp.id; } this.prev[n + 'busy'] = !!busy;
+    const busy = nx || ny || keys.some(k => k[1] > .5) || gas > .5; if (busy && !this.prev[n + 'busy']) { this.mode = 'pad'; this.padId = gp.id; } this.prev[n + 'busy'] = !!busy; if (busy || gas || brake || Math.abs(steer) > .3) this.used = performance.now();
     for (const [id, v, ...does] of keys) this.edge(n + id, v > .5, ...does); this.edge(n + 'gas', gas > .6, 'trig'); return { steer, gas, brake, nx, ny };
   }
   setLayout(id, L) { if (L) this.layouts[id] = L; else delete this.layouts[id]; this.awake = {}; try { localStorage.setItem(LAYOUTS, JSON.stringify(this.layouts)); } catch { /* private mode */ } }

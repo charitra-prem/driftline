@@ -26,7 +26,7 @@ export async function load(id, note = () => {}) {
   if (th.look) { surf ??= await surfaces(); note(.22); await applyWeather(r, g.weather, th); } else { noWeather(); skyT = await makeSky(r, th, wait); } note(.3);
   path = buildPath(def); road = buildRoad(path); col = new Collider(path, road); note(.4); await wait(); land = buildLand(path, def, th); land.surf = th.look ? surf : null; note(.55); await wait(); const kit = await trackside(th, def.theme); world = buildWorld(path, road, def, th, land, kit); note(.8); await wait();
   scene = new THREE.Scene(); scene.add(world.group); shS ??= new ShadowMap(LITE ? 2048 : 4096, U.uShS, U.uMS); shC ??= new ShadowMap(1024, U.uShC, U.uMC); shadows(th); note(.88); await wait();
-  scene.add(th.look ? skyDome(PANO_U) : skyMesh()); makeCarViews(); fx = new Fx(scene); fx.flames.forEach(f => carV.root.add(f)); car = new Car(col, (x, z) => land.h(x, z)); pilot = new Autopilot(path, .92);
+  const dome = th.look ? skyDome(PANO_U) : skyMesh(); dome.layers.enable(1); scene.add(dome); makeCarViews(); fx = new Fx(scene); fx.flames.forEach(f => carV.root.add(f)); car = new Car(col, (x, z) => land.h(x, z)); pilot = new Autopilot(path, .92);
   g.def = def; g.car = car; g.fx = fx; g.cpFrac = path.cps.map(i => frac(i * path.DS)); g.rec = store.get('best2.' + def.id, null); g.best = g.rec?.t ?? null; g.pace = null; g.target = targetMedal(); stopPace(); if (cfg.ghost) startPace(); note(1);
 }
 // shadows of everything that stands still, drawn once for each position of the sun

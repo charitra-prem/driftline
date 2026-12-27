@@ -1,6 +1,6 @@
 // Grand Tour: the classic. Smooth tarmac, long drifts, one tall wall and one jump.
 export default {
-  id: 'grand-tour', name: 'Grand Tour', theme: 'coast', weather: 'sunset', seed: 63, blurb: 'Classic road: long drifts, a tall wall and one big jump',
+  id: 'grand-tour', name: 'Grand Tour', theme: 'coast', weather: 'sunset', puddles: .17, seed: 63, blurb: 'Classic road: long drifts, a tall wall and one big jump',
   medals: [33.5, 35, 40, 53],
   points: [
     { x: -340, z: 220, y: 9, on: { surf: 'tarmac', w: 25 } },

@@ -4,7 +4,7 @@ import { repaint } from '../carmodel.js';
 import * as net from '../net.js';
 import * as report from '../report.js';
 import { Replay, moments, reel } from '../replay.js';
-import { aim, cameras } from './tv.js';
+import { aim, cameras, fresh } from './tv.js';
 import { cfg, clamp, g, input, snd } from './core.js';
 import { showBeside } from './ghosts.js';
 import { col, fx, land, path } from './load.js';
@@ -33,7 +33,7 @@ function cut(c) { film.now = c; fx.clear(); if (c) film.now.age = 0; }
 // Watch the best of one lap. lap: { t, d, name?, player? } on the track that is loaded, beside: another lap to show as a ghost. done is called at the end
 export function watch(lap, beside, done) {
   if (!usable(lap)) return false; const other = usable(beside) ? beside : null, x = lap.player && lap.player !== net.state.my.id ? theirs(lap) : lap === g.pace ? prepare(lap, { name: 'Pace car', pace: true, me: false, livery: cfg.livery }) : mine(lap), y = other && (other.player ? theirs(other) : mine(other));
-  const list = reel(moments(x.rep, y && { rep: y.rep, name: y.name })); if (!list.length) return false; film.show = { x, list, i: 0, end: 0, done, beside: other && { ...other, name: y.name }, by: other ? lap.t - other.t : null }; cut(clipOf(x, list[0], turn++)); input.flush(); report.log('highlights', list.length, 'clips'); return true;
+  const list = reel(moments(x.rep, y && { rep: y.rep, name: y.name })); if (!list.length) return false; film.show = { x, list, i: 0, end: 0, done, beside: other && { ...other, name: y.name }, by: other ? lap.t - other.t : null }; fresh(); cut(clipOf(x, list[0], turn++)); input.flush(); report.log('highlights', list.length, 'clips'); return true;
 }
 export function stop() { const s = film.show; film.show = null; film.wipe = 0; cut(null); repaint(cfg.livery); showBeside(null); input.settle(); s?.done?.(); }
 export const forget = () => { film.now = film.show = null; film.wipe = 0; ready.clear(); friends = []; asked = ''; stale = true; seen = []; };

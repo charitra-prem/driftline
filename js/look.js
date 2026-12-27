@@ -2,6 +2,7 @@
 import { cv, mat, NOISE, Pass, THREE, U } from './gfx.js';
 import { LITE } from './quality.js';
 import { FOOT } from './world/foot.js';
+import { POOL } from './world/water.js';
 // the sky picture in use: weather.js swaps it
 export const PANO_U = { uPano: { value: null }, uPanoSun: { value: 0 }, uSunAz: { value: 0 }, uPanoPow: { value: 1 } };
 const PANO = /* glsl */`uniform sampler2D uPano;uniform float uPanoSun,uSunAz,uPanoPow;
@@ -72,6 +73,11 @@ vec2 rings(vec3 p,float dist){if(uRain<=0.||dist>38.)return vec2(0.);vec2 g=vec2
 vec3 streaks(vec3 p,vec3 r,float gl,float fr){if(uFlood<=0.)return vec3(0.);if(r.y>.24||r.y<.05)return vec3(0.);float k=11./r.y;float a=lampAt(vec3(p.x+r.x*k,p.y,p.z+r.z*k));return uLampCol*uFlood*pow(a,9.)*fr*gl*gl*1.6*smoothstep(.24,.10,r.y);}
 #endif
 `;
+// Standing water that belongs to the track (world/water.js), whatever the weather: x damp margin, y water. z is how well the mirror picture fits here.
+const POOLS = /* glsl */`uniform sampler2D uPud,uMir;uniform vec3 uPuds;uniform mat4 uMirM;uniform vec4 uMirP;
+vec2 pool(vec3 p,vec3 n,float fine){float a=texture(uPud,p.xz/uPuds.y).r-(1.-uPuds.x)+(fine-.5)*.10;return vec2(smoothstep(-.17,.02,a),smoothstep(.0,.035,a))*smoothstep(.965,.985,n.y);}
+vec3 mirror(vec3 p,vec2 wob,float blur){p-=uMirP.xyz*(dot(p,uMirP.xyz)+uMirP.w);vec4 q=uMirM*vec4(p,1.);vec2 u=q.xy/q.w+wob;vec3 c=vec3(0.);for(int i=0;i<4;i++)c+=texture(uMir,clamp(u+vec2(0.,(float(i)-1.5)*blur),.002,.998)).rgb;return c*.25;}
+`;
 // The road in every surface: 0 tarmac, 1 dirt, 2 ice, 3 grass, 4 neon, 5 wood. aS: across, along, half width, surface. aK: how much of a bend. aL: how far up a tall wall, light of festive lamps.
 export const FRESH = { value: 0 }; // snow on the road itself, only while it snows
 // What a shiny road mirrors besides the sky: the car, as a soft box with a light bar at the back, and the lit gate ahead. Worked out per pixel, so nothing is drawn twice.
@@ -83,8 +89,8 @@ vec3 gateIn(vec3 p,vec3 r,float gl){if(uGate.w<=0.)return vec3(0.);float dn=r.x*
  float sign=smoothstep(w+.4*s,w-.4*s,x)*exp(-pow(q.y/(1.1*s),2.))/s,mast=exp(-pow((x-uGate.w-.4)/(.22+.10*s),2.))*smoothstep(-uGateF.z,2.5-uGateF.z,q.y)*smoothstep(1.,-2.,q.y);
  return mix(vec3(.10,.52,1.),vec3(.95,.97,1.),uGateF.w)*(sign*.55+mast*1.5)*smoothstep(150.,90.,t);}
 `;
-export const courseMat = (s, th) => mat({ uniforms: { ...s, uFresh: FRESH, uAcc: { value: cv(th.accent) }, uAcc2: { value: cv(th.accent2) }, uWood: { value: new THREE.Vector3(...(th.wood || [1.66, 1.5, 1.32])) }, uDirt: { value: new THREE.Vector3(...(th.dirt || [1.02, .94, .84])) }, uTint: { value: new THREE.Vector3(...(th.turf || [.46, .66, .30])) } },
-  vs: 'attribute vec4 aS;attribute float aK;attribute vec2 aL;varying vec2 vL;varying vec3 vW,vN;varying vec4 vS;varying float vK;flat out int vF;void main(){vW=position;vN=normal;vS=aS;vK=aK;vL=aL;vF=int(aS.w+.5);gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fs: SURF + WATER + MIRROR + /* glsl */`
+export const courseMat = (s, th) => mat({ uniforms: { ...s, ...POOL, uFresh: FRESH, uAcc: { value: cv(th.accent) }, uAcc2: { value: cv(th.accent2) }, uWood: { value: new THREE.Vector3(...(th.wood || [1.66, 1.5, 1.32])) }, uDirt: { value: new THREE.Vector3(...(th.dirt || [1.02, .94, .84])) }, uTint: { value: new THREE.Vector3(...(th.turf || [.46, .66, .30])) } },
+  vs: 'attribute vec4 aS;attribute float aK;attribute vec2 aL;varying vec2 vL;varying vec3 vW,vN;varying vec4 vS;varying float vK;flat out int vF;void main(){vW=position;vN=normal;vS=aS;vK=aK;vL=aL;vF=int(aS.w+.5);gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fs: SURF + WATER + MIRROR + POOLS + /* glsl */`
 varying vec2 vL;varying vec3 vW,vN;varying vec4 vS;varying float vK;flat in int vF;uniform vec3 uAcc,uAcc2,uWood,uDirt,uTint;uniform float uFresh;
 float ln(float x,float c,float w){float f=fwidth(x)*.8+1e-4;return smoothstep(w+f,w-f,abs(x-c))*min(1.,w/f+.35);}
 float ruts(float u,float s){float t=0.;for(int i=0;i<3;i++){float o=(float(i)-1.)*2.7+sin(s*.021+float(i)*2.)*1.3;t=max(t,max(exp(-pow((u-o-.86)/.36,2.)),exp(-pow((u-o+.86)/.36,2.))));}return t;}
@@ -116,15 +122,19 @@ void main(){float u=vS.x,s=vS.y,hw=vS.z,au=abs(u),edge=hw-au;vec3 gn=normalize(v
  vec2 nn=vec2((q.r-.5)*2.,(q.g-.5)*2.)*bump*.55/(1.+dist*.03)+vec2(0.,ny);
  // wet: darker and shinier, with puddles where the road lies flat
  float pd=0.;if(uWet>0.&&soak>0.){pd=puddle(vW,gn,vF==1||vF==3?1.:.5+.5*grip)*(vF==3?.45:1.)*(vF==5?.6:1.);float w=uWet*(vF==1||vF==3?.65:1.);c*=1.-.42*w;gl=mix(gl,vF==1||vF==3?.50:.80,w);f0=max(f0,.03);nn*=1.-.45*w;c*=1.-.5*pd;gl=mix(gl,.97,pd);nn=mix(nn,rings(vW,dist),pd);}
+ vec2 wl=vec2(0.);if(uPuds.x>0.&&(vF==0||vF==4)){wl=pool(vW,gn,mid.g*.9+big.g*1.1)*(1.-uFresh);c*=1.-.34*wl.x*(1.-uWet);gl=mix(gl,max(gl,.55),wl.x);nn*=1.-.6*wl.x;c*=1.-.35*wl.y;gl=mix(gl,.97,wl.y);f0=mix(f0,.03,wl.y);nn=mix(nn,rings(vW,dist),wl.y);}
  if(uFresh>0.&&vF!=2){float lay=uFresh*sat(smoothstep(4.2,.4,edge+(m-.8)*4.)+.62*sat((m-.62)*2.2)*(1.-.75*grip))*smoothstep(.55,.85,gn.y);if(vF>=4)lay*=.5;vec3 w=col(vec2(u,s)/3.1,6.)*1.3*vec3(.94,1.,1.08);c=mix(c,w,lay);gl=mix(gl,.22,lay);em*=1.-lay;}
  n=normalize(n+R*nn.x+T*nn.y);float un=under(vW),ao=vF==4||vF==2?1.:mix(.78,1.,smoothstep(0.,1.2,edge));
  vec3 o=lit0(c,n,vW,gl,f0,un*ao,shadowS(vW,gn)*shadowC(vW)*mix(.4,1.,un))+em+c*vec3(1.5,.92,.42)*vL.y*.30*uLamps;
+ float mk=0.;vec3 mc=vec3(0.);
  if(gl>.45){vec3 v=normalize(cameraPosition-vW),r=reflect(-v,normalize(mix(gn,n,.5)));float fr=f0+(1.-f0)*pow(1.-sat(dot(n,v)),5.);o+=streaks(vW,r,gl,fr);
 #ifndef LITE
-  vec4 cr=carIn(vW,r,gn);if(cr.a>0.)o=mix(o,max(o-textureLod(uEnv,r,(1.-gl)*7.).rgb*fr,o*.25)+cr.rgb*min(1.,fr*2.2+.05)*gl,cr.a);else o+=gateIn(vW,r,gl)*fr*3.*gl*gl;
+  vec4 cr=carIn(vW,r,gn);vec3 sky=textureLod(uEnv,r,(1.-gl)*7.).rgb*fr;
+  if(uPuds.z>0.&&wl.x>0.){float fit=smoothstep(1.3,.3,abs(dot(vW,uMirP.xyz)+uMirP.w));mk=fit*(1.-cr.a)*mix(.30*wl.x*wl.x,1.,wl.y)*sat(.24+fr*1.2);vec2 w=(texture(uSurfN,vec3(vW.xz*.11+uTime*.03,2.)).rg+texture(uSurfN,vec3(vW.zx*.17-uTime*.04,2.)).gr-1.)*.012;mc=mirror(vW,w+n.xz*.02*(1.-wl.y),mix(.030,.0016,wl.y));o=max(o-sky*fit*(1.-cr.a)*wl.x,0.);}
+  if(cr.a>0.)o=mix(o,max(o-sky,o*.25)+cr.rgb*min(1.,fr*2.2+.05)*gl,cr.a);else if(mk<=0.)o+=gateIn(vW,r,gl)*fr*3.*gl*gl;
 #endif
  }
- gl_FragColor=vec4(enc(haze(o,vW)),glow);}` });
+ gl_FragColor=vec4(mix(enc(haze(o,vW)),mc,mk),glow);}` });
 
 // The land. aN: metres to the nearest road edge. A theme's `ground` sets the two tints of what grows there, which picture it is and how much bare earth shows.
 export const groundMat = (s, th) => { const g = th.ground || {}; return mat({ uniforms: { ...s, ...FOOT, uT0: { value: new THREE.Vector3(...(g.t0 || [.60, .80, .36])) }, uT1: { value: new THREE.Vector3(...(g.t1 || [1, .94, .50])) }, uRk: { value: new THREE.Vector3(...(g.rock || [.98, .95, .92])) }, uEarth: { value: new THREE.Vector3(...(g.earth || [1.05, .98, .86])) }, uCfg: { value: new THREE.Vector4(g.layer ?? 1, g.bare ?? 0, g.woods ?? .75, th.snow ? 1 : 0) } },

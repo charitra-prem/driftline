@@ -19,6 +19,7 @@ export default {
   medals: [30, 32, 36, 45],  // seconds: author, gold, silver, bronze
   points: [ ... ],           // the road, in driving order
   pads: [ ... ],             // boost pads
+  puddles: 0.18,             // optional, part of the flat tarmac under standing water (a look only, same grip)
   water: [ ... ],            // optional inlets and lakes
 };
 ```
