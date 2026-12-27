@@ -21,6 +21,7 @@ import { isPhone, touchRows } from './phone.js';
 import { car, changeWeather, def, frac, fx, load, path } from './load.js';
 import { place, startRun, syncPrev } from './race.js';
 import { race as start, ready, whenReady } from './ready.js';
+import { sheet } from './sheet.js';
 import { showroom } from './showroom.js';
 import { startPage } from './startpage.js';
 
@@ -31,6 +32,8 @@ const go = (page, sel = 0) => { g.page = page; g.menuSel = sel; g.pt = 0; g.sure
 export const openSettings = () => { g.home = true; go('settings'); };
 const openTracks = () => { cards = null; go('tracks', Math.max(0, allTracks().indexOf(cfg.track))); g.top = Math.max(0, Math.floor(g.menuSel / screens.COLS) - 1); };
 const openFriends = () => go('friends', friends.open());
+// phones have one main menu, the start page; elsewhere it is drawn in the game too, for the headset
+const home = open => { toTitle(); if (isPhone && !inVR()) startPage(open); };
 const TABS = {
   Driving: () => [
     ...weatherRow(),
@@ -53,8 +56,8 @@ const PAGES = {
   main: () => [{ label: 'Race', go: () => start() }, { label: 'Tracks', go: openTracks }, ...(friends.online ? [{ label: 'Friends', value: friends.teaser(), go: openFriends }] : []), { label: 'Highlights', go: () => { waiting = !ready() || !watchBest(); if (waiting && !g.pace && !pacing()) startPace(); } }, { label: 'Settings', go: () => go('settings') }, { label: 'Exit', go: () => startPage() }],
   settings: () => [{ adj: d => { g.tab = (g.tab + d + tabs().length) % tabs().length; }, go: () => { g.menuSel = 1; } }, ...TABS[tabs()[Math.min(g.tab, tabs().length - 1)]](), { label: 'Back', go: back }],
   controls: () => [{ label: 'Back', go: back }],
-  pause: () => [{ label: 'Resume', go: resume }, { label: 'Restart', go: () => { g.pausedPage = null; startRun(false); } }, { label: 'Settings', go: () => go('settings') }, { label: 'How to drive', go: () => go('controls') }, { label: 'Quit to menu', go: toTitle }],
-  finish: () => [{ label: 'Race again', go: () => startRun(false) }, { label: 'Next track', value: info(nextTrack())?.name, go: () => race(nextTrack()) }, { label: 'All tracks', go: () => { toTitle(); openTracks(); } }, ...(friends.online && !friends.named() ? [{ label: 'Race your friends', go: () => startPage('friends') }] : []), { label: 'Main menu', go: toTitle }],
+  pause: () => [{ label: 'Resume', go: resume }, { label: 'Restart', go: () => { g.pausedPage = null; startRun(false); } }, { label: 'Settings', go: () => go('settings') }, { label: 'How to drive', go: () => go('controls') }, { label: 'Quit to menu', go: () => home() }],
+  finish: () => [{ label: 'Race again', go: () => startRun(false) }, { label: 'Next track', value: info(nextTrack())?.name, go: () => race(nextTrack()) }, { label: 'All tracks', go: () => { if (isPhone) home('tracks'); else { toTitle(); openTracks(); } } }, ...(friends.online && !friends.named() ? [{ label: 'Race your friends', go: () => startPage('friends') }] : []), { label: 'Main menu', go: () => home() }],
 };
 export function pause() { if (g.state !== 'race' && g.state !== 'count') return; g.resumeTo = g.state; g.state = 'pause'; g.pausedPage = 'pause'; go('pause'); input.settle(); }
 function resume() { g.state = g.resumeTo; g.pausedPage = null; input.flush(); }
@@ -104,16 +107,22 @@ const KEYS = [['Left and right arrows', 'Steer'], ['Up arrow', 'Accelerate'], ['
 const touchKeys = () => [[{ stick: 'Joystick', arrows: 'Left and right arrows', tilt: 'Tilt the phone' }[cfg.by], 'Steer'], ['Right pedal', 'Accelerate'], ['Left pedal', 'Brake'], ['Tap brake while turning', 'Drift. On tarmac this needs 190 km/h'], ['Thumb between both', 'Gas and brake together'], ['Flag', 'Back to checkpoint. Twice: from standstill'], ['Round arrow', 'Restart the run']];
 const padKeys = () => { const s = input.names.ok === 'X', n = input.names; return [['Left stick', 'Steer'], [s ? 'R2' : 'Right trigger', 'Accelerate'], [s ? 'L2' : 'Left trigger', 'Brake'], ['Tap brake while turning', 'Drift. On tarmac this needs 190 km/h'], [n.ok, 'Back to checkpoint. Twice: from standstill'], [n.back, 'Restart the run'], [n.cam, 'Change camera'], [s ? 'Options' : 'Menu', 'Pause']]; };
 const TIPS = ['Steer first, then tap the brake: the car slides and keeps its speed.', 'Dirt, grass and ice slide by themselves. Just steer.', 'Go back to a checkpoint twice in a row to start from standstill.', 'The ghost is your own best run. Settings can switch it to a pace car.'];
+// phones show these pages as a sheet (sheet.js) instead of drawing them on the picture
+const sheetPage = () => !isPhone || inVR() || !$('intro').hidden || film.film.show ? null : g.state === 'finish' ? g.finT > .9 ? 'finish' : null : (g.state === 'pause' || g.state === 'title') && ['pause', 'settings', 'controls'].includes(g.page) ? g.page : null;
+function drawSheet() {
+  const page = sheetPage(); if (!page) { sheet(null); return false; } const T = tabs();
+  sheet({ page, def, items: PAGES[page](), fresh: () => PAGES[page](), sel: g.menuSel, back, tabs: T, tab: Math.min(g.tab, T.length - 1), time: g.time, result: g.result, friends: page === 'finish' ? friends.finish(def.id, g.result.t) : null, keys: page === 'controls' ? input.mode === 'pad' ? padKeys() : touchKeys() : null, more: page === 'finish' ? [['Highlights', () => watchBest()]] : null }); return true;
+}
 export function drawUi() {
-  const h = hud; h.begin(); clearMenu(); const D = post.u.dim; if (!tv.session && !$('intro').hidden) { const w = innerWidth / innerHeight, f = Math.min(1, w / (W / H)); D.value = 0; showroom.near = Math.min(1, .14 + f); showroom.shift = w > 1.2 ? .3 : 0; showroom.lift = w > 1.2 ? 0 : .3; return; }
+  const onSheet = drawSheet(), h = hud; h.begin(); clearMenu(); const D = post.u.dim; if (!tv.session && !$('intro').hidden) { const w = innerWidth / innerHeight, f = Math.min(1, w / (W / H)); D.value = 0; showroom.near = Math.min(1, .14 + f); showroom.shift = w > 1.2 ? .3 : 0; showroom.lift = w > 1.2 ? 0 : .3; return; }
   showroom.near = 1; showroom.shift = .3; showroom.lift = 0; D.value = lerp(D.value, g.state === 'pause' ? .5 : g.state === 'title' && g.page !== 'main' ? .45 : 0, .2);
   if (g.state === 'load') { const d = info(g.loadId) || {}; screens.loading(h, { id: g.loadId, name: d.name || 'Driftline', blurb: d.blurb || '', p: g.loadP || 0, tip: TIPS[allTracks().indexOf(g.loadId) % TIPS.length] }); return; }
   if (film.film.show) { D.value = 0; const s = film.film.show, c = film.film.now; if (c) { highlights(h, { clip: c, i: s.i, list: s.list, end: s.end, name: c.x.name, time: Math.max(0, c.t), total: c.x.lap.t, by: s.by, vs: s.beside?.name, speed: c.car?.speed || 0, frac: frac(c.car?.s ?? 0), marks: s.list.map(m => frac(c.x.rep.along(m.at))), def, hints: [[input.names.back, 'Close', 'ok']] }); wipe(h, film.film.wipe); } return; }
   const vr = inVR(), OK = input.names.ok, NO = input.names.back, both = [[OK, 'Select', 'ok'], [NO, 'Back', 'menu']], base = { def, best: g.best, sel: g.menuSel, pt: g.pt };
   if (g.state === 'count' && g.intro) screens.starting(h, { def, a: clamp(g.count * 2, 0, 1) });
   if (g.state === 'race' || g.state === 'count' || (g.state === 'pause' && g.page === 'pause')) raceHud(h, g, input.mode === 'touch' && !vr);
-  if (g.state === 'finish') wipe(h, film.film.wipe); if (g.state === 'finish') screens.results(h, { ...base, result: g.result, friends: friends.finish(def.id, g.result.t), t: g.finT, items: PAGES.finish(), hints: [[input.names.cam, 'Highlights', 'cam'], both[0]] });
-  else if (g.state === 'title' || g.state === 'pause') {
+  if (g.state === 'finish') wipe(h, film.film.wipe); if (g.state === 'finish' && !isPhone) screens.results(h, { ...base, result: g.result, friends: friends.finish(def.id, g.result.t), t: g.finT, items: PAGES.finish(), hints: [[input.names.cam, 'Highlights', 'cam'], both[0]] });
+  else if (!onSheet && (g.state === 'title' || g.state === 'pause')) {
     if (g.page === 'main') screens.title(h, { ...base, items: PAGES.main() });
     if (g.page === 'pause') screens.paused(h, { ...base, time: g.time, items: PAGES.pause() });
     if (g.page === 'settings') screens.settings(h, { ...base, items: PAGES.settings(), tabs: tabs(), tab: Math.min(g.tab, tabs().length - 1), hints: both });

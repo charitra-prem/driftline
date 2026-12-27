@@ -49,7 +49,7 @@ const tuck = $('tuck'), tall = $('tall'), noFull = isPhone && !document.document
 const bars = () => tall.offsetHeight - innerHeight > 24; let asking = false, skip = false, mine = false, moved = 0;
 function askSwipe(on) { asking = on; tuck.hidden = !on; if (on) { tuck.classList.remove('stuck'); moved = 0; scrollTo(0, 0); mine = g.state === 'race' || g.state === 'count'; if (mine) pause(); report.log('asking for a swipe', innerWidth + 'x' + innerHeight, 'of', tall.offsetHeight); } else { report.log('swipe', bars() ? 'did not hide the bars' : 'hid the bars', innerHeight); if (mine && g.state === 'pause' && g.page === 'pause') input.pressed.add('menu'); mine = false; } }
 function swipe(inGame) {
-  if (!noFull || skip) return; const want = inGame && !upright() && bars(), live = g.state === 'race' || g.state === 'count';
+  if (!noFull || skip) return; const want = inGame && !upright() && bars() && (asking || $('sheet').hidden), live = g.state === 'race' || g.state === 'count';
   if (!asking) { if (want && g.state !== 'load' && !(live && g.time > 0)) askSwipe(true); } else if (!want) askSwipe(false); else if (moved && performance.now() - moved > 1200) tuck.classList.add('stuck');
 }
 
@@ -63,21 +63,27 @@ function menuDown(e) {
 function menuMove(e) { if (tap?.id !== e.pointerId) return; if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 14) tap.slid = true; if (tap.slid && g.page === 'tracks' && Math.abs(e.clientY - tap.at) > 60) { input.pressed.add(e.clientY < tap.at ? 'down' : 'up'); tap.at = e.clientY; } }
 function menuUp(e) { if (tap?.id !== e.pointerId) return; const t = tap; tap = null; if (!t.slid) point(e); }
 
-let lock = null, shown = null, pads = 0, was = false, aside = false; // aside: a controller is connected, but the player chose to touch
+let turn = false, lock = null, shown = null, pads = 0, was = false, aside = false; // aside: a controller is connected, but the player chose to touch
 async function awake(on) { try { if (on && !lock) { lock = 'asking'; lock = await navigator.wakeLock?.request('screen') ?? null; lock?.addEventListener('release', () => { lock = null; }); } else if (!on && lock?.release) { const l = lock; lock = null; await l.release(); } } catch { lock = null; } }
 
 // when the game takes over: fill the phone's screen and turn it sideways, where the browser allows that (iPhones don't)
 export async function fill() { if (!isPhone) return; try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); await screen.orientation?.lock?.('landscape'); } catch { /* the player turns the phone */ } }
 
 const upright = () => isPhone && innerHeight > innerWidth;
+// a controller on the page before the game: the stick moves over the buttons, the bottom button presses, the right one closes
+function padNav() {
+  if ($('pad').open || $('go').hidden) return; const D = [...document.querySelectorAll('dialog[open]')].pop(), at = document.activeElement, L = [...(D || $('intro')).querySelectorAll('button,a[href],input,select,summary')].filter(e => !e.disabled && e.offsetParent && e.type !== 'file'), i = L.indexOf(at);
+  const go = d => { const e = i < 0 ? D ? L[0] : $('flat') : L[(i + d + L.length) % L.length]; e?.focus({ focusVisible: true }); e?.scrollIntoView({ block: 'nearest' }); }; document.body.classList.toggle('bypad', true);
+  if (input.take('up') | input.take('left')) go(-1); else if (input.take('down') | input.take('right')) go(1); else if (input.take('ok')) (i < 0 ? D ? null : $('flat') : at)?.click(); else if (input.take('back')) D?.close();
+}
 export function watch() { // once per picture
   const inGame = $('intro').hidden, live = inGame && (g.state === 'race' || g.state === 'count');
-  if (inGame && upright() && live) pause();
+  if (inGame && upright() && live) { pause(); turn = true; } if (!upright() || !inGame) turn = false; // the menus also work upright, driving doesn't
   // a connected controller takes the touch controls off the picture, also when the race was started or resumed with a finger
   const n = input.pads().length, p = isPhone && input.padReady; if (p) { if (n > pads || performance.now() - input.used < 300) aside = false; if (input.mode === 'touch' && !aside && live && (!was || n > pads || performance.now() - input.used < 300)) { input.mode = 'pad'; input.padId = p.id; } } was = live;
-  const show = live && input.mode === 'touch' && !upright(); if (show !== shown) { shown = show; box.hidden = !show; box.dataset.steer = cfg.by; letGo(); } if (show) { steer(); pedal(); } swipe(inGame); $('turn').hidden = !(inGame && upright());
+  const show = live && input.mode === 'touch' && !upright(); if (show !== shown) { shown = show; box.hidden = !show; box.dataset.steer = cfg.by; letGo(); } if (show) { steer(); pedal(); } swipe(inGame); $('turn').hidden = !(inGame && upright() && (turn || $('sheet').hidden)); $('noturn').hidden = !turn;
   if (!inGame) { // the page before the game: a gamepad's bottom button presses Race
-    input.nav.k = '0,0'; if (input.mode === 'pad' && input.pressed.has('ok') && !document.querySelector('dialog[open]') && !$('go').hidden && !$('flat').disabled) $('flat').click(); if (input.mode === 'pad') input.flush();
+    if (input.mode === 'pad') { padNav(); input.flush(); }
   }
   if (n !== pads) { if (n < pads && input.mode === 'pad') { pause(); if (isPhone) input.mode = 'touch'; } pads = n; padNote(); }
 }
@@ -89,7 +95,8 @@ export function setupPhone() {
   box.addEventListener('pointerdown', down); box.addEventListener('pointermove', move); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) box.addEventListener(k, up);
   canvas.addEventListener('pointerdown', menuDown); canvas.addEventListener('pointermove', menuMove); canvas.addEventListener('pointerup', menuUp); canvas.addEventListener('pointercancel', () => { tap = null; });
   for (const k of ['touchstart', 'touchmove', 'gesturestart', 'contextmenu', 'dblclick']) for (const el of [box, canvas]) el.addEventListener(k, e => { if (isPhone) e.preventDefault(); }, { passive: false });
-  document.addEventListener('touchend', askTilt); $('noswipe').onclick = () => { skip = true; askSwipe(false); }; addEventListener('scroll', () => { if (asking && scrollY > 60) moved = performance.now(); }, { passive: true }); document.documentElement.classList.toggle('scrolls', noFull);
+  document.addEventListener('touchend', askTilt); $('noturn').onclick = () => { turn = false; }; document.addEventListener('pointerdown', () => document.body.classList.remove('bypad'));
+  $('noswipe').onclick = () => { skip = true; askSwipe(false); }; addEventListener('scroll', () => { if (asking && scrollY > 60) moved = performance.now(); }, { passive: true }); document.documentElement.classList.toggle('scrolls', noFull);
   // phones cut the sound off after a call or a trip to another app: any touch or key brings it back
   for (const k of ['pointerup', 'keydown']) addEventListener(k, () => { if (snd.c && snd.c.state !== 'running') snd.c.resume().catch(() => {}); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { letGo(); if (!input.session) pause(); snd.c && !input.session && snd.c.suspend().catch(() => {}); lock = null; } else { snd.c?.resume().catch(() => {}); if (isPhone && $('intro').hidden) awake(true); } });
