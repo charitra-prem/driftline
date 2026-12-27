@@ -83,11 +83,11 @@ function step() {
 }
 function watchLost(dt) { // off the road, upside down or in the sea
   const o = path.S[clamp(Math.round(car.s / 2), 0, path.N - 1)], wet = car.p[1] < 1.1 && land.h(car.p[0], car.p[2]) < .3, off = car.offroad > .6 || car.flipped > .6 || (car.p[1] < o.y - 9 && !o.loop && !o.gap) || wet;
-  g.lost = off ? g.lost + dt : 0; g.hint = off ? (input.session ? 'Press A to go back to the checkpoint' : 'Press R to go back to the checkpoint') : g.time < 7 && !g.best && g.state === 'race' ? (input.session ? 'Above 190 km/h, tap the left trigger in a turn to drift' : 'Above 190 km/h, tap down in a turn to drift') : null; if (g.lost > (wet ? .7 : 4)) respawn(true);
+  g.lost = off ? g.lost + dt : 0; g.hint = off ? (input.session ? 'Press A to go back to the checkpoint' : 'Press R to go back to the checkpoint') : g.time < 7 && !g.best && g.state === 'race' ? [1, 2, 3].includes(car.surf) ? 'Loose ground slides by itself, just steer' : (input.session ? 'Above 190 km/h, tap the left trigger in a turn to drift' : 'Above 190 km/h, tap down in a turn to drift') : null; if (g.lost > (wet ? .7 : 4)) respawn(true);
 }
 
 // ---- camera ----
-const camS = { init: false, y: 0, vy: 0, t: new THREE.Vector3(), d: new THREE.Vector3(), u: new THREE.Vector3(0, 1, 0), p: new THREE.Vector3(), fov: 70, calm: 0, h: 0 }; const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), mL = new THREE.Matrix4();
+const camS = { init: false, y: 0, vy: 0, t: new THREE.Vector3(), d: new THREE.Vector3(), u: new THREE.Vector3(0, 1, 0), p: new THREE.Vector3(), fov: 70, calm: 0, h: 0 }; const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), v5 = new THREE.Vector3(), mL = new THREE.Matrix4();
 const CAMS = [{ n: 'Chase', d: 6.1, h: 2.05, look: 1.05, fov: 68 }, { n: 'Far chase', d: 8.4, h: 3.1, look: 1.1, fov: 64 }, { n: 'Bonnet', d: 0, h: .74, fov: 80 }];
 function camera(dt, P, Q) {
   const C = CAMS[cfg.cam % CAMS.length], fwd = v1.set(0, 0, -1).applyQuaternion(Q), up = v2.set(0, 1, 0).applyQuaternion(Q), sp = car.speed; camS.calm = Math.max(0, camS.calm - dt / 1.4); // after a hit the camera turns slowly instead of whipping round with the car
@@ -98,11 +98,18 @@ function camera(dt, P, Q) {
   const dir = v3.copy(fwd); if (sp > 6 && car.vf > -1) { const w = car.grounded ? .74 : .85, i = 1 / Math.max(1, Math.hypot(...car.v)); dir.set(lerp(fwd.x, car.v[0] * i, w), lerp(fwd.y, car.v[1] * i, w), lerp(fwd.z, car.v[2] * i, w)).normalize(); }
   const loop = path.S[clamp(Math.round(car.s / 2), 0, path.N - 1)].loop; if (!car.grounded) { up.lerp(new THREE.Vector3(0, 1, 0), .7).normalize(); }
   if (!loop && (camS.calm > 0 || up.y < .4)) { up.lerp(v4.set(0, 1, 0), up.y < .4 ? 1 : camS.calm).normalize(); dir.y *= 1 - .8 * camS.calm; if (dir.lengthSq() < .05) dir.copy(camS.d); dir.normalize(); }
+  // Look where the road goes: mostly the road's own direction over the next third of a second, partly the way the car travels.
+  // The nose of the car does not count, so a slide turns the car on the screen and not the whole view.
+  if (!loop && sp > 6) {
+    const i0 = clamp(Math.round(car.s / 2), 0, path.N - 1), n = Math.max(3, Math.min(14, Math.round(sp * .19))); v4.set(0, 0, 0); for (let i = i0; i < Math.min(path.N, i0 + n) && !path.S[i].loop; i++) v4.add(v5.fromArray(path.S[i].f)); v4.normalize();
+    const go = 1 / Math.max(1, Math.hypot(...car.v)), along = (v4.x * car.v[0] + v4.y * car.v[1] + v4.z * car.v[2]) * go; // not when driving backwards or across the road
+    v5.set(car.v[0] * go, car.v[1] * go, car.v[2] * go); if (car.vf < -1) v5.copy(fwd); dir.copy(v5).lerp(v4, .72 * clamp((along - .3) / .4, 0, 1)); dir.y = lerp(dir.y, v5.y, .5) * (1 - .8 * camS.calm); if (dir.lengthSq() < .05) dir.copy(camS.d); dir.normalize();
+  }
   // The picture is a screen in someone's room, so it stays steady: no shake, little roll, gentle zoom, bumps filtered out.
   if (!loop) up.lerp(v4.set(0, 1, 0), .65).normalize();
   if (!camS.init) { camS.t.copy(dir); camS.d.copy(dir); camS.u.copy(up); camS.init = true; camS.fov = C.fov; camS.back = 0; camS.y = P.y; camS.vy = 0; }
-  const slow = 1 - .82 * Math.min(1, camS.calm * 1.5), ease = (v, to, rate) => v.lerp(to, 1 - Math.exp(-rate * dt)).normalize();
-  if (loop) { camS.t.copy(dir); ease(camS.d, dir, 16); ease(camS.u, up, 14); } else { ease(camS.t, dir, 16 * slow); ease(camS.d, camS.t, 12 * slow); ease(camS.u, up, 5); }
+  const slow = 1 - .6 * camS.calm, ease = (v, to, rate) => v.lerp(to, 1 - Math.exp(-rate * dt)).normalize();
+  if (loop) { camS.t.copy(dir); ease(camS.d, dir, 16); ease(camS.u, up, 14); } else { ease(camS.t, dir, 14 * slow); ease(camS.d, camS.t, 10 * slow); ease(camS.u, up, 5); }
   const boost = car.boost > 0 ? 1 : 0; camS.back = lerp(camS.back, boost * .5 + clamp(sp * .011, 0, 1.2), 1 - Math.exp(-2.5 * dt)); camS.fov = lerp(camS.fov, C.fov + clamp(sp * .08, 0, 8) + boost * 2, 1 - Math.exp(-2.5 * dt));
   // height: follows slopes and jumps without lag but irons out bumps, kerbs and landings
   if (dt > 0) { const th = Math.exp(-(loop ? 60 : 11) * dt), e = P.y - (camS.y + camS.vy * dt); if (Math.abs(e) > 2) { camS.y = P.y; camS.vy = 0; } else { camS.y += camS.vy * dt + (1 - th * th) * e; camS.vy += (1 - th) * (1 - th) * e / dt; } }
