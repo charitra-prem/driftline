@@ -2,7 +2,7 @@
 export default {
   id: 'tidebreaker', name: 'Tidebreaker', theme: 'coast', seed: 7, blurb: 'Every surface, one loop, two big jumps',
   // seconds: author, gold, silver, bronze (measured with test/drive.mjs)
-  medals: [79, 85, 94, 111],
+  medals: [83, 89, 98, 115],
   points: [
   { x: -430, z: 250, y: 8, on: { surf: 'tarmac', w: 18, wl: 1, wr: 1 } },
   { x: -400, z: 250, y: 8, start: 1 },

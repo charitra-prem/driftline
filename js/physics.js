@@ -11,10 +11,10 @@ const TOP = 0.35, RIDE = 0.52, TRAVEL = 0.24;
 // is killed, drag = rolling loss, brake. auto = slides by itself when asked for more than its grip.
 const D = Math.PI / 180;
 export const TYRE = [
-  { pull: 1.0, grip: 1, slide: 114, scrub: 50, auto: 0, ang: 23, bite: 14, drag: 0, brake: 25 }, // tarmac
+  { pull: 1.0, grip: 1, slide: 114, scrub: 34, auto: 0, ang: 23, bite: 14, drag: 0, brake: 25 }, // tarmac
   { pull: 0.9, grip: 0.25, slide: 84, scrub: 18, auto: 1, ang: 21, bite: 7, drag: 0.4, brake: 11 }, // dirt
   { pull: 0.62, grip: 0.05, slide: 27, scrub: 4, auto: 1, ang: 32, bite: 2.4, drag: 0.1, brake: 7 }, // ice
-  { pull: 0.7, grip: 0.18, slide: 62, scrub: 15, auto: 1, ang: 19, bite: 5, drag: 0.8, brake: 6 }, // grass
+  { pull: 0.55, grip: 0.15, slide: 58, scrub: 14, auto: 1, ang: 19, bite: 5, drag: 0.4, brake: 2.2 }, // grass
   { pull: 1.1, grip: 1, slide: 116, scrub: 44, auto: 0, ang: 22, bite: 18, drag: 0, brake: 26 }, // neon
   { pull: 1.0, grip: 1, slide: 116, scrub: 50, auto: 0, ang: 20, bite: 20, drag: 0.2, brake: 28 }, // wood
   { pull: 0.5, grip: 0.1, slide: 30, scrub: 9, auto: 1, ang: 28, bite: 4, drag: 6, brake: 14 }, // landscape, off the road
@@ -28,7 +28,10 @@ const TURN = [[0, 2.6], [28, 2.4], [42, 2.15], [56, 1.9], [89, 1.48], [136, 1.39
 const LIMIT = [[28, 320], [56, 300], [83, 268], [111, 240], [139, 220]];
 export const cornering = (v, surf) => { const T = TYRE[surf] || TYRE[0]; return Math.max(Math.min(v * curve(TURN, v), curve(LIMIT, v) * T.grip), T.auto ? T.slide * 0.85 : 0); };
 const FULL = 14; // slide angle (deg) at which the tyres push their hardest
-const DRIFT_FROM = 191 / 3.6; // a brake tap on road starts a slide above this speed
+// Road drift, as the Trackmania guides describe it: steer into the corner, then press the brake above 191 km/h. Braking first and
+// steering later only grips. Letting go of the stick for a moment just as you brake starts one at lower speeds too (a "neo" slide).
+// The slide lasts while the brake is held and fades out after it is released; another tap makes it longer.
+const DRIFT_FROM = 191 / 3.6, NEO_FROM = 90 / 3.6, WIND = 0.3, FADE = 0.75, AUTO_FROM = 598 / 3.6;
 export const GEARS = [0, 28.3, 45, 65.3, 95, 150];
 
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -45,7 +48,7 @@ export class Car {
     this.v = v ? v.slice() : [0, 0, 0]; this.w = [0, 0, 0];
     const r = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]];
     this.q = quatFromAxes(r, u, [-f[0], -f[1], -f[2]]);
-    Object.assign(this, { steer: 0, drift: false, slip: 0, boost: 0, boostA: 0, boostK: 0, speed: 0, surf: 0, grounded: 0, air: 0, rpm: 0, gear: 1, shift: 0, s: this.s ?? 0, u: 0, offroad: 0, impact: 0, scrape: 0, landed: 0, brakeOn: 0, gas: 0, load: G, flipped: 0, padT: 0, slipPow: 0, throttle: 0 });
+    Object.assign(this, { steer: 0, drift: false, hold: 0, steerT: 0, steerDir: 0, freeT: 1, armed: 0, pressed: false, icy: 0, slip: 0, boost: 0, boostA: 0, boostK: 0, speed: 0, surf: 0, grounded: 0, air: 0, rpm: 0, gear: 1, shift: 0, s: this.s ?? 0, u: 0, offroad: 0, impact: 0, scrape: 0, landed: 0, brakeOn: 0, gas: 0, load: G, flipped: 0, padT: 0, slipPow: 0, throttle: 0 });
     this.axes();
   }
   axes() {
@@ -105,7 +108,7 @@ export class Car {
     // --- tyres ---------------------------------------------------------------
     const T = TYRE[this.surf] || TYRE[0]; let vmag = Math.hypot(v[0], v[1], v[2]); this.throttle = 0;
     if (hits >= 1) {
-      const load = clamp(this.load / G, 0, 3.2), grip = (0.35 + 0.65 * Math.min(load, 1)) * (1 + 0.42 * Math.max(0, load - 1)) * Math.min(1, hits / 2);
+      const load = clamp(this.load / G, 0, 3.2), tyres = this.surf === 2 ? (this.icy = 1) : (this.icy = this.surf === 3 ? 0 : Math.max(0, this.icy - dt)), cold = this.surf === 2 ? 1 : 1 - 0.45 * tyres, grip = cold * (0.35 + 0.65 * Math.min(load, 1)) * (1 + 0.42 * Math.max(0, load - 1)) * Math.min(1, hits / 2);
       // axes in the contact plane
       let d = -(bx * nx + by * ny + bz * nz), fx = -bx - nx * d, fy = -by - ny * d, fz = -bz - nz * d, l = Math.hypot(fx, fy, fz) || 1; fx /= l; fy /= l; fz /= l;
       const sx = fy * nz - fz * ny, sy = fz * nx - fx * nz, sz = fx * ny - fy * nx; // right
@@ -114,15 +117,24 @@ export class Car {
       // slip: angle from travel direction to nose, + when the nose points left of travel (car slides right)
       let beta = sp > 3 && !rev ? Math.atan2(vs, vf) : 0; this.slip = beta;
       // enter a drift: brake while turning at speed; loose surfaces slide by themselves; so does landing sideways
+      const dirS = as > 0.4 ? Math.sign(s) : 0, press = input.brake > 0.3;
+      if (dirS && dirS === this.steerDir) { this.steerT += dt; this.freeT = 0; } else if (dirS) { this.steerDir = dirS; this.steerT = 0; this.freeT = 0; this.armed = 0; } else { this.freeT += dt; if (this.freeT > 0.3) { this.steerDir = 0; this.steerT = 0; } }
+      if (press && !this.pressed) this.armed = this.steerDir ? (this.freeT > 0.02 ? 2 : 1) : 0; // 1: braked while steering, 2: braked just after letting go of the stick
+      if (!press) this.armed = 0; else if (this.armed === 1 && sp < DRIFT_FROM && this.freeT > 0.02) this.armed = 2;
+      this.pressed = press;
       if (!this.drift && hits >= 3 && !rev) {
-        if (input.brake > 0.3 && as > 0.25 && sp > (T.auto ? 14 : DRIFT_FROM)) { this.drift = true; this.driftDir = Math.sign(s); this.driftT = 0; }
-        else if (T.auto && as > 0.3 && sp > 14 && as * sp * curve(TURN, sp) > curve(LIMIT, sp) * T.grip * grip) { this.drift = true; this.driftDir = Math.sign(s); this.driftT = 0; }
-        else if (Math.abs(beta) > 0.42) { this.drift = true; this.driftDir = -Math.sign(beta); this.driftT = 0; }
+        const go = d => { this.drift = true; this.driftDir = d; this.driftT = 0; this.hold = 1; };
+        if (!T.auto && this.armed === 1 && this.steerT > WIND && dirS && sp > DRIFT_FROM) go(dirS);
+        else if (!T.auto && this.armed === 2 && dirS === this.steerDir && dirS && sp > NEO_FROM) go(dirS);
+        else if (!T.auto && as > 0.9 && sp > AUTO_FROM) go(Math.sign(s));
+        else if (T.auto && press && as > 0.25 && sp > 14) go(Math.sign(s));
+        else if (T.auto && as > 0.3 && sp > 20 && as * sp * curve(TURN, sp) > curve(LIMIT, sp) * T.grip * grip) go(Math.sign(s));
+        else if (Math.abs(beta) > 0.42) { go(-Math.sign(beta)); this.hold = 0.5; }
       }
-      const ab = Math.abs(beta);
+      const ab = Math.abs(beta), road = !T.auto;
       if (this.drift) {
-        this.driftT += dt;
-        const letgo = as < 0.18 || Math.sign(s) !== this.driftDir;
+        this.driftT += dt; this.hold = !road || input.brake > 0.3 ? 1 : Math.max(0, this.hold - dt / FADE);
+        const letgo = as < 0.18 || this.hold <= 0 || Math.sign(s) !== this.driftDir;
         if (sp < 12 || rev || (letgo && ab < 0.12 && this.driftT > 0.12)) this.drift = false;
       }
       // how hard the path can bend
@@ -130,7 +142,7 @@ export class Car {
       let yaw; // desired yaw rate about the road normal, + = left
       if (this.drift) {
         const same = Math.sign(s) === this.driftDir;
-        const want = -this.driftDir * (same ? (T.ang * D) * (0.35 + 0.65 * as) * (1 + 0.12 * input.brake) : 0); // slip we steer towards
+        const want = -this.driftDir * (same ? (T.ang * D) * (0.35 + 0.65 * as) * this.hold : 0); // slip we steer towards
         // nose left of travel means beta > 0
         const bend = A * clamp(ab / (FULL * D), 0, 1) / Math.max(sp, 8), dir = Math.sign(beta);
         yaw = dir * bend + clamp((want - beta) * (same ? 4.5 : 5), -1.5, 1.5);
@@ -157,9 +169,9 @@ export class Car {
       let a = 0; const slid = this.drift ? clamp(ab / (FULL * D), 0, 1) : 0; // the more it slides, the more the engine becomes a flat 10
       if (input.gas > 0.02 && vf > -1) { a += (engine(sp) * (1 - slid) + 10 * slid) * T.pull * input.gas * (this.shift > 0 ? 0.6 : 1); this.throttle = input.gas; }
       else if (input.gas > 0.02) a += 34;
-      if (input.brake > 0.02) { if (vf > 1) a -= T.brake * input.brake * (this.drift ? 0.4 : 1); else if (input.gas < 0.1 && vf > -16) a -= 13 * input.brake; }
+      if (input.brake > 0.02) { if (vf > 1) a -= T.brake * input.brake * (this.drift ? 0.12 : 1); else if (input.gas < 0.1 && vf > -16) a -= 13 * input.brake; }
       const lift = 1 - Math.min(1, input.gas * 1.5); // off the gas the car slows a lot: 1 + 30% of its speed each second
-      a -= Math.sign(vf) * (T.drag + Math.max(0, sp - 95) * 0.03 + lift * (1 + 0.3 * sp * (T.auto && this.surf === 2 ? 0.25 : 1)) + as * sp * 0.012) * Math.min(1, Math.abs(vf));
+      a -= Math.sign(vf) * (T.drag + Math.max(0, sp - 95) * 0.03 + lift * (1 + 0.3 * sp * (T.auto && this.surf === 2 ? 0.25 : 1)) + (this.surf === 5 ? 0 : as * sp * 0.012)) * Math.min(1, Math.abs(vf));
       ax += fx * a; ay += fy * a; az += fz * a;
       // slope pulls less than reality, so hills stay fun
       const gn = G * ny; ax += (nx * -gn + 0) * 0; ay += 0; const along = -G * fy; ax -= fx * along * 0.35; ay -= fy * along * 0.35; az -= fz * along * 0.35;

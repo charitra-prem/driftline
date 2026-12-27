@@ -83,7 +83,7 @@ function step() {
 }
 function watchLost(dt) { // off the road, upside down or in the sea
   const o = path.S[clamp(Math.round(car.s / 2), 0, path.N - 1)], wet = car.p[1] < 1.1 && land.h(car.p[0], car.p[2]) < .3, off = car.offroad > .6 || car.flipped > .6 || (car.p[1] < o.y - 9 && !o.loop && !o.gap) || wet;
-  g.lost = off ? g.lost + dt : 0; g.hint = off ? (input.session ? 'Press A to go back to the checkpoint' : 'Press R to go back to the checkpoint') : g.time < 7 && !g.best && g.state === 'race' ? [1, 2, 3].includes(car.surf) ? 'Loose ground slides by itself, just steer' : (input.session ? 'Above 190 km/h, tap the left trigger in a turn to drift' : 'Above 190 km/h, tap down in a turn to drift') : null; if (g.lost > (wet ? .7 : 4)) respawn(true);
+  g.lost = off ? g.lost + dt : 0; g.hint = off ? (input.session ? 'Press A to go back to the checkpoint' : 'Press R to go back to the checkpoint') : g.time < 7 && !g.best && g.state === 'race' ? [1, 2, 3].includes(car.surf) ? 'Loose ground slides by itself, just steer' : (input.session ? 'Drift above 190 km/h: steer first, then hold the left trigger' : 'Drift above 190 km/h: steer first, then hold down') : null; if (g.lost > (wet ? .7 : 4)) respawn(true);
 }
 
 // ---- camera ----
