@@ -5,42 +5,98 @@
 <title>Driftline</title>
 <meta name="claude:search" content="Driftline is an arcade time-trial racing game for Meta Quest, played with the Touch controllers on a large flat virtual screen. Drift a low prototype race car over tarmac, dirt, ice, grass, wood and neon roads with jumps, a loop and turbo pads, and chase medal times against a ghost. Bright, colourful 3D graphics, similar in genre to stunt track racers.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Time-trial racing for Meta Quest, on one big screen in your room.">
+<meta name="theme-color" content="#070b14">
+<meta property="og:title" content="Driftline">
+<meta property="og:description" content="Time-trial racing for Meta Quest, on one big screen in your room.">
+<meta property="og:image" content="https://charitra-prem.github.io/driftline/img/tracks/tidebreaker.jpg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
 <style>
 @font-face{font-family:"Barlow Condensed";font-style:italic;font-weight:800;src:url(vendor/barlow-condensed-latin-800-italic.woff2) format("woff2")}
 @font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:600;src:url(vendor/barlow-condensed-latin-600-normal.woff2) format("woff2")}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:#070b14;color:#fff;font:600 22px/1.35 "Barlow Condensed","Arial Narrow",sans-serif;overflow:hidden}
-canvas{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0}
-#intro{position:fixed;inset:0;display:grid;align-content:end;justify-items:start;gap:14px;padding:clamp(24px,6vw,80px);background:linear-gradient(90deg,#070b14e6,#070b1466 45%,#070b1400 75%)}
-#intro[hidden],[hidden]{display:none!important}
-h1{margin:0;font-size:clamp(72px,13vw,176px);font-style:italic;font-weight:800;line-height:.86}
-h1+p{margin:0 0 10px;max-width:15em;font-size:clamp(22px,2.4vw,30px)}
-#go{display:flex;flex-wrap:wrap;gap:14px}
-button{font:italic 800 32px/1 "Barlow Condensed","Arial Narrow",sans-serif;color:#fff;background:#e8431a;border:0;border-radius:12px;padding:20px 30px;cursor:pointer;min-height:64px}
-button.quiet{background:#ffffff26}
-button:disabled{opacity:.45;cursor:default}button:hover{filter:brightness(1.12)}button:focus-visible{outline:4px solid #2fd0ff;outline-offset:3px}
-#load{width:min(460px,80vw)}#load div{height:12px;border-radius:6px;background:#ffffff2e;overflow:hidden}#bar{height:100%;width:3%;background:#e8431a;border-radius:6px}
-#status{margin:0;min-height:1.4em;max-width:34em}
-#report{max-width:min(900px,88vw)}#report summary{cursor:pointer;padding:8px 0}#report p{margin:0 0 8px}#report a{color:#ffb199}#log{max-height:32vh;overflow:auto;margin:10px 0 0;padding:12px;border-radius:8px;background:#000a;font:15px/1.4 monospace;white-space:pre-wrap}
+:root{--ink:#070b14;--hot:#ff5a2b;--dim:#b6c3d6;--cool:#2fd0ff;--pad:clamp(20px,4.4vw,72px)}
+html,body{margin:0;height:100%;background:var(--ink);color:#fff;font:600 20px/1.35 "Barlow Condensed","Arial Narrow",sans-serif;overflow:hidden}
+canvas,#poster{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0}
+#poster{background:center/cover;filter:blur(14px) brightness(.6);transform:scale(1.06);transition:opacity .8s;pointer-events:none}.ready #poster{opacity:0}
+[hidden]{display:none!important}
+#intro{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;gap:18px;padding:clamp(16px,2.6vw,32px) 0;overflow-y:auto;background:linear-gradient(90deg,#070b14e0,#070b1470 42%,#070b1400 70%),linear-gradient(0deg,#070b14f0,#070b1400 46%)}
+#intro>*{padding-inline:var(--pad)}
+nav{display:flex;justify-content:flex-end;gap:10px}
+h1,h2,p,ol,ul{margin:0}
+h1{font:italic 800 clamp(76px,11.5vw,168px)/.86 "Barlow Condensed","Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:-.01em}
+h1 b{color:var(--hot);font-weight:800}
+.dash{display:flex;gap:10px;width:clamp(290px,43vw,630px);height:clamp(7px,.8vw,12px);margin:14px 0 18px;transform:skewX(-31deg)}.dash i{background:var(--hot);flex:62}.dash i+i{background:#fff;flex:16}.dash i+i+i{opacity:.6;flex:7}
+.hero p{font-size:clamp(20px,2vw,28px);max-width:24em;text-wrap:balance}
+#go{display:flex;flex-wrap:wrap;gap:14px;margin-top:22px}
+button,.button{font:italic 800 30px/1 "Barlow Condensed","Arial Narrow",sans-serif;color:#fff;background:#e8431a;border:0;border-radius:12px;padding:0 30px;min-height:68px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;transition:background .15s,transform .15s}
+#go button:not(.quiet){min-width:210px;font-size:38px}
+.quiet,nav button{background:#1b2536e6}nav button,.small{font:600 21px/1 "Barlow Condensed","Arial Narrow",sans-serif;min-height:48px;padding:0 20px;border-radius:10px}
+button:hover,.button:hover{background:#ff5a2b}.quiet:hover,nav button:hover{background:#2b3950}button:active{transform:translateY(1px)}
+button:disabled{cursor:default;opacity:.55}button:focus-visible,a:focus-visible{outline:4px solid var(--cool);outline-offset:3px}
+.link{font:inherit;color:#ffb199;background:none;min-height:0;padding:8px 6px;margin:-8px 0;text-decoration:underline;display:inline-flex}.link:hover{background:#ffffff1c}a{color:#ffb199}
+#load{width:min(520px,80vw);margin-top:26px}#load div{height:10px;margin-top:8px;border-radius:5px;background:#ffffff2e;overflow:hidden}#bar{height:100%;width:3%;background:var(--hot);border-radius:5px;transition:width .2s}
+#status{min-height:1.4em;margin-top:14px;max-width:32em!important;font-size:21px!important}
+.bar{display:flex;align-items:center;gap:20px;margin-bottom:12px}h2{font:italic 800 34px/1 "Barlow Condensed","Arial Narrow",sans-serif}#blurb{color:var(--dim);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cards{display:flex;gap:12px;overflow-x:auto;padding:5px var(--pad) 10px;margin-inline:calc(var(--pad)*-1);scroll-padding-inline:var(--pad);scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:#ffffff55 transparent}
+.card{flex:1 0 156px;max-width:240px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-content:start;padding:0 0 10px;background:#121a28f0;border-radius:14px;overflow:hidden;text-align:left;scroll-snap-align:start;font:600 18px/1.2 "Barlow Condensed","Arial Narrow",sans-serif;box-shadow:0 0 0 0 var(--hot);transition:box-shadow .15s,background .15s}
+.card:hover{background:#22304a}.card:disabled{opacity:1}.card[aria-pressed=true]{box-shadow:0 0 0 4px var(--hot)}
+.card img{grid-column:1/-1;width:100%;aspect-ratio:16/9;object-fit:cover;background:#1b2536;display:block;margin-bottom:6px}.card.loading img{animation:pulse 1s infinite alternate}@keyframes pulse{to{opacity:.35}}
+.card b{grid-column:1/-1;padding-inline:12px;font:italic 800 23px/1.1 "Barlow Condensed","Arial Narrow",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.card span{grid-column:1/-1;padding-inline:12px;color:var(--dim);display:flex;align-items:center;gap:7px}
+.medal::before{content:"";width:15px;height:15px;border-radius:50%;background:var(--m);box-shadow:inset 0 0 0 3px #0003}.author{--m:#35e08c}.gold{--m:#ffc928}.silver{--m:#d3dde8}.bronze{--m:#e08a4a}
+dialog{width:min(860px,92vw);max-height:92vh;overflow:auto;border:0;border-radius:20px;padding:30px 36px 34px;background:#0d1420;color:#fff}dialog::backdrop{background:#04070dcc}dialog[open]{animation:in .18s ease-out}@keyframes in{from{opacity:0;transform:translateY(14px)}}
+dialog h2{font-size:46px;margin-bottom:14px}dialog h3{font:600 24px/1.2 "Barlow Condensed","Arial Narrow",sans-serif;margin:24px 0 6px}dialog p{color:#dce4ef;max-width:44em}.close{float:right}
+dialog li{margin:6px 0}#maps ol{padding-left:1.2em;color:#dce4ef}#pick{margin:20px 0 10px}#mapsay{min-height:1.4em}#mylist,.links{list-style:none;padding:0}#mylist li{display:flex;justify-content:space-between;gap:16px;border-top:1px solid #ffffff1f;padding:8px 0;margin:0}
+.links{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}.links li{margin:0}#drive{width:min(1180px,94vw)}#drive img{width:100%;max-height:calc(92vh - 130px);object-fit:contain;display:block}
+table{border-collapse:collapse;width:100%}td{padding:9px 12px 9px 0;border-top:1px solid #ffffff1f}td:first-child{color:#ffd76a;width:36%}.headset .keys{display:none}
+#log{max-height:34vh;overflow:auto;margin:14px 0 0;padding:14px;border-radius:10px;background:#05080e;font:15px/1.45 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.fine{font-size:17px;color:var(--dim)!important;margin-top:22px}
+@media (max-width:700px),(max-height:560px){html,body{font-size:18px}#intro{justify-content:flex-start}.bar{flex-wrap:wrap}#blurb{order:3;flex-basis:100%;white-space:normal}.card{flex:0 0 160px}dialog{padding:22px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <canvas id="view" tabindex="-1"></canvas>
+<div id="poster"></div>
 <main id="intro">
-  <h1>Driftline</h1>
-  <p>Time-trial racing on one big screen, with loops, jumps and long drifts.</p>
-  <div id="load"><p>Building the track</p><div><div id="bar"></div></div></div>
-  <div id="go" hidden>
-    <button id="room">Play on a screen in my room</button>
-    <button id="dark">Play in the dark</button>
-    <button id="flat">Play in this window</button>
-    <button id="map" class="quiet">Load a Trackmania map</button><input id="file" type="file" hidden>
-  </div>
-  <p id="status" role="status"></p>
-  <details id="report" hidden><summary>Report</summary><p>What happened on this device: steps, errors and frame rate. It is only sent if you send it.</p><a id="send" target="_blank" rel="noopener">Send it as a GitHub issue</a><pre id="log"></pre></details>
+  <nav><button data-open="drive">How to drive</button><button data-open="help">Help</button></nav>
+  <section class="hero">
+    <h1>Drift<b>line</b></h1><div class="dash"><i></i><i></i><i></i></div>
+    <p>Race the clock through loops, jumps and long drifts, on one big screen in your room.</p>
+    <div id="load"><p>Loading</p><div><div id="bar"></div></div></div>
+    <div id="go" hidden>
+      <button id="room">Play</button>
+      <button id="dark" class="quiet">Play in a dark room</button>
+      <button id="flat">Play</button>
+    </div>
+    <p id="status" role="status"></p>
+  </section>
+  <section id="tracks" hidden>
+    <div class="bar"><h2>Tracks</h2><p id="blurb"></p><button id="map" class="quiet small" data-open="maps">Load a Trackmania map</button></div>
+    <div id="cards"></div>
+  </section>
 </main>
+<dialog id="maps" aria-labelledby="mapsh"><button class="close quiet small">Close</button><h2 id="mapsh">Load a Trackmania map</h2>
+  <ol><li>Download a map or a replay. <a href="https://trackmania.exchange/mapsearch" target="_blank" rel="noopener">Trackmania Exchange</a> has thousands.</li><li>Choose the file here. It ends in .Map.Gbx or .Replay.Gbx.</li></ol>
+  <button id="pick">Choose a file</button><input id="file" type="file" hidden><p id="mapsay" role="status"></p>
+  <h3>These work well. Each one downloads its file</h3><ul class="links"><li><a class="button quiet small" href="https://trackmania.exchange/recordgbx/176664" target="_blank" rel="noopener">WoodForce</a></li><li><a class="button quiet small" href="https://trackmania.exchange/recordgbx/195633" target="_blank" rel="noopener">WetWood</a></li><li><a class="button quiet small" href="https://trackmania.exchange/recordgbx/176665" target="_blank" rel="noopener">Hairpins</a></li><li><a class="button quiet small" href="https://trackmania.exchange/recordgbx/226651" target="_blank" rel="noopener">Temple</a></li><li><a class="button quiet small" href="https://trackmania.exchange/mapgbx/18412" target="_blank" rel="noopener">Fall 2020 - 01</a></li><li><a class="button quiet small" href="https://trackmania.exchange/mapgbx/22381" target="_blank" rel="noopener">Winter 2021 - 01</a></li><li><a class="button quiet small" href="https://trackmania.exchange/mapgbx/26475" target="_blank" rel="noopener">Spring 2021 - 01</a></li></ul>
+  <div id="mine" hidden><h3>My maps</h3><ul id="mylist"></ul></div>
+  <p class="fine">Driftline follows the recorded drive in the file, so a map without one needs a replay. The file is read on this device and never uploaded.</p>
+</dialog>
+<dialog id="drive" aria-labelledby="driveh"><button class="close quiet small">Close</button><h2 id="driveh">How to drive</h2>
+  <img src="img/controls.png?v=17" loading="lazy" alt="Quest controllers. Left stick steers. Left trigger brakes. Right trigger, or right stick up, accelerates. A goes back to the checkpoint, B restarts the run, X changes the camera, Y pauses. To drift, steer first and then tap the brake at 190 km/h or more.">
+  <div class="keys"><h3>With a keyboard</h3><table><tr><td>Left and right arrows</td><td>Steer</td></tr><tr><td>Up arrow</td><td>Accelerate</td></tr><tr><td>Down arrow or Shift</td><td>Brake</td></tr><tr><td>R</td><td>Back to the checkpoint. Press twice to start from standstill</td></tr><tr><td>Backspace</td><td>Restart the run</td></tr><tr><td>C</td><td>Change the camera</td></tr><tr><td>Escape</td><td>Pause</td></tr></table></div>
+</dialog>
+<dialog id="help" aria-labelledby="helph"><button class="close quiet small">Close</button><h2 id="helph">Help</h2>
+  <h3>The screen is in the wrong place</h3><p>Pause, hold a grip button and move it. The stick on that hand changes its distance and size. Settings, Screen puts it back in front of you.</p>
+  <h3>The headset view does not start</h3><p>Reload this page in the Meta Quest browser, then try the other Play button.</p>
+  <h3>Report a problem</h3><p>This is what happened on this device: steps, errors and frame rate. It is only sent if you send it.</p>
+  <p><a id="send" target="_blank" rel="noopener">Send it as a GitHub issue</a></p><pre id="log" tabindex="0"></pre>
+  <p class="fine">Driftline, version <span id="version"></span>. An independent fan project, not connected with Ubisoft or Nadeo. Trackmania is their trademark.</p>
+</dialog>
 <!-- new files after an update: raise v everywhere so no browser mixes old and new ones -->
-<script type="importmap">{"imports":{"./js/audio.js":"./js/audio.js?v=16","./js/autopilot.js":"./js/autopilot.js?v=16","./js/carmodel.js":"./js/carmodel.js?v=16","./js/decor.js":"./js/decor.js?v=16","./js/fx.js":"./js/fx.js?v=16","./js/gfx.js":"./js/gfx.js?v=16","./js/hud.js":"./js/hud.js?v=16","./js/input.js":"./js/input.js?v=16","./js/physics.js":"./js/physics.js?v=16","./js/post.js":"./js/post.js?v=16","./js/report.js":"./js/report.js?v=16","./js/themes.js":"./js/themes.js?v=16","./js/tmmap.js":"./js/tmmap.js?v=16","./js/mymaps.js":"./js/mymaps.js?v=16","./vendor/gbx.js":"./vendor/gbx.js?v=16","./js/tmrun.js":"./js/tmrun.js?v=16","./js/trial.js":"./js/trial.js?v=16","./js/track.js":"./js/track.js?v=16","./js/world.js":"./js/world.js?v=16","./js/xr.js":"./js/xr.js?v=16","./js/tracks/ember-ridge.js":"./js/tracks/ember-ridge.js?v=16","./js/tracks/nutcracker.js":"./js/tracks/nutcracker.js?v=16","./js/tracks/well-of-death.js":"./js/tracks/well-of-death.js?v=16","./js/tracks/toboggan.js":"./js/tracks/toboggan.js?v=16","./js/tracks/grand-tour.js":"./js/tracks/grand-tour.js?v=16","./js/tracks/index.js":"./js/tracks/index.js?v=16","./js/tracks/tidebreaker.js":"./js/tracks/tidebreaker.js?v=16","./js/tracks/whiteout.js":"./js/tracks/whiteout.js?v=16"}}</script>
-<script type="module" src="js/main.js?v=16"></script>
+<script type="importmap">{"imports":{"./js/audio.js":"./js/audio.js?v=17","./js/autopilot.js":"./js/autopilot.js?v=17","./js/carmodel.js":"./js/carmodel.js?v=17","./js/decor.js":"./js/decor.js?v=17","./js/fx.js":"./js/fx.js?v=17","./js/gfx.js":"./js/gfx.js?v=17","./js/hud.js":"./js/hud.js?v=17","./js/input.js":"./js/input.js?v=17","./js/physics.js":"./js/physics.js?v=17","./js/post.js":"./js/post.js?v=17","./js/screens.js":"./js/screens.js?v=17","./js/report.js":"./js/report.js?v=17","./js/themes.js":"./js/themes.js?v=17","./js/tmmap.js":"./js/tmmap.js?v=17","./js/mymaps.js":"./js/mymaps.js?v=17","./vendor/gbx.js":"./vendor/gbx.js?v=17","./js/tmrun.js":"./js/tmrun.js?v=17","./js/trial.js":"./js/trial.js?v=17","./js/track.js":"./js/track.js?v=17","./js/world.js":"./js/world.js?v=17","./js/xr.js":"./js/xr.js?v=17","./js/tracks/ember-ridge.js":"./js/tracks/ember-ridge.js?v=17","./js/tracks/nutcracker.js":"./js/tracks/nutcracker.js?v=17","./js/tracks/well-of-death.js":"./js/tracks/well-of-death.js?v=17","./js/tracks/toboggan.js":"./js/tracks/toboggan.js?v=17","./js/tracks/grand-tour.js":"./js/tracks/grand-tour.js?v=17","./js/tracks/index.js":"./js/tracks/index.js?v=17","./js/tracks/tidebreaker.js":"./js/tracks/tidebreaker.js?v=17","./js/tracks/whiteout.js":"./js/tracks/whiteout.js?v=17"}}</script>
+<script type="module" src="js/main.js?v=17"></script>
 </body>
 </html>

@@ -5,22 +5,40 @@ export class Hud {
   constructor(w = 1920) {
     const c = document.createElement('canvas'); c.width = c.height = 2048; const x = c.getContext('2d', { willReadFrequently: false }); x.fillStyle = '#fff'; x.textBaseline = 'alphabetic'; this.gl = [{}, {}]; let px = 8, py = 8; const chars = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i));
     [`italic 800 ${SZ}px "Barlow Condensed", "Arial Narrow", sans-serif`, `600 ${SZ}px "Barlow Condensed", "Arial Narrow", sans-serif`].forEach((f, k) => { x.font = f; for (const ch of chars) { const adv = x.measureText(ch).width, pad = 14, wd = Math.ceil(adv + pad * 2), ht = 132; if (px + wd > 2040) { px = 8; py += ht + 6; } x.fillText(ch, px + pad, py + 100); this.gl[k][ch] = { u0: px / 2048, v0: 1 - (py + ht) / 2048, u1: (px + wd) / 2048, v1: 1 - py / 2048, w: wd, h: ht, pad, adv }; px += wd + 6; } });
-    const t = this.tex = new THREE.CanvasTexture(c); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; const M = 1400; this.M = M;
+    const t = this.tex = new THREE.CanvasTexture(c); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; const M = 2200; this.M = M;
     this.p = new Float32Array(M * 8); this.uv = new Float32Array(M * 16); this.col = new Float32Array(M * 16); const g = this.geo = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 2).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aU', new THREE.BufferAttribute(this.uv, 4).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aC', new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage)); const ix = new Uint16Array(M * 6); for (let i = 0; i < M; i++) ix.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6); g.setIndex(new THREE.BufferAttribute(ix, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+    // pictures (track cards and the controller sheet) live in a second sheet: 16 places of 480x270 and one of 1600x900
+    const pc = this.pc = document.createElement('canvas'); pc.width = pc.height = 2048; this.px = pc.getContext('2d'); this.px.imageSmoothingQuality = 'high'; this.pt = new THREE.CanvasTexture(pc); this.pt.generateMipmaps = true; this.pt.minFilter = THREE.LinearMipmapLinearFilter; this.pt.anisotropy = 4; this.pics = new Map(); this.clock = 0; this.dirty = false; this.ox = 0; this.k = 1;
     // aU: glyph -> (u,v,-1,0). box -> (local px x,y, radius+1, halfW packed) with half size recovered from varyings
-    const m = new THREE.ShaderMaterial({ uniforms: { t: { value: t } }, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'attribute vec4 aU,aC;varying vec4 vU,vC;void main(){vU=aU;vC=aC;gl_Position=vec4(position.xy/vec2(960.,-540.)+vec2(-1.,1.),0.,1.);}', fragmentShader: 'precision highp float;varying vec4 vU,vC;uniform sampler2D t;void main(){float a;if(vU.z<0.){a=texture2D(t,vU.xy,-.6).a;a=smoothstep(.06,.94,a);}else{vec2 h=vec2(floor(vU.w),fract(vU.w)*4096.);float r=vU.z;vec2 q=abs(vU.xy)-h+r;float d=length(max(q,0.))+min(max(q.x,q.y),0.)-r;a=clamp(.5-d/max(fwidth(d),.001),0.,1.);}gl_FragColor=vec4(vC.rgb,vC.a*a);}' });
+    const m = new THREE.ShaderMaterial({ uniforms: { t: { value: t }, pics: { value: this.pt } }, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'attribute vec4 aU,aC;varying vec4 vU,vC;void main(){vU=aU;vC=aC;gl_Position=vec4(position.xy/vec2(960.,-540.)+vec2(-1.,1.),0.,1.);}', fragmentShader: 'precision highp float;varying vec4 vU,vC;uniform sampler2D t,pics;void main(){float a;vec3 k=vC.rgb;if(vU.z<-1.5){vec2 h=vec2(floor(vU.w),fract(vU.w)*4096.);float r=-vU.z-2.;vec2 q=abs(vU.xy)-h+r;float d=length(max(q,0.))+min(max(q.x,q.y),0.)-r;a=clamp(.5-d/max(fwidth(d),.001),0.,1.);k=texture2D(pics,vec2(vC.r,vC.g)+(vU.xy/h*.5+.5)*vec2(vC.b,vC.b*.5625)).rgb;}else if(vU.z<0.){a=texture2D(t,vU.xy,-.6).a;a=smoothstep(.06,.94,a);}else{vec2 h=vec2(floor(vU.w),fract(vU.w)*4096.);float r=vU.z;vec2 q=abs(vU.xy)-h+r;float d=length(max(q,0.))+min(max(q.x,q.y),0.)-r;a=clamp(.5-d/max(fwidth(d),.001),0.,1.);}gl_FragColor=vec4(k,vC.a*a);}' });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.scene = new THREE.Scene(); this.scene.add(this.mesh); this.cam = new THREE.Camera(); this.n = 0; void w;
   }
-  begin() { this.n = 0; }
-  q(P, UV, c, a) { const n = this.n++; if (n >= this.M) { this.n = this.M; return; } for (let i = 0; i < 4; i++) { this.p[n * 8 + i * 2] = P[i][0]; this.p[n * 8 + i * 2 + 1] = P[i][1]; for (let k = 0; k < 4; k++) this.uv[n * 16 + i * 4 + k] = UV[i][k]; this.col.set([c[0], c[1], c[2], a], n * 16 + i * 4); } }
+  begin() { this.n = 0; this.ox = 0; this.k = 1; }
+  q(P, UV, c, a) { const n = this.n++; if (n >= this.M) { this.n = this.M; return; } for (let i = 0; i < 4; i++) { this.p[n * 8 + i * 2] = P[i][0] + this.ox; this.p[n * 8 + i * 2 + 1] = P[i][1]; for (let k = 0; k < 4; k++) this.uv[n * 16 + i * 4 + k] = UV[i][k]; this.col.set([c[0], c[1], c[2], (a.length ? a[i] : a) * this.k], n * 16 + i * 4); } }
   // skew leans the right side forward, like the lettering
   rect(x, y, w, h, c, a = 1, r = 0, skew = 0) { const hw = w / 2, hh = h / 2, W = Math.floor(hw) + Math.min(.9998, hh / 4096), s = skew * h; const f = Math.floor(hw); this.q([[x + s, y], [x + w + s, y], [x + w, y + h], [x, y + h]], [[-f, hh, r, W], [f, hh, r, W], [f, -hh, r, W], [-f, -hh, r, W]], c, a); }
+  fade(x, y, w, h, c, a0, a1, down) { const f = Math.floor(w / 2), hh = h / 2, W = f + hh / 4096; this.q([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], [[-f, hh, 0, W], [f, hh, 0, W], [f, -hh, 0, W], [-f, -hh, 0, W]], c, down ? [a0, a0, a1, a1] : [a0, a1, a1, a0]); }
+  // a picture by name; `find` (set by the game) says where it is kept. Returns false while it is still on its way.
+  picture(key, x, y, w, h, { r = 14, a = 1 } = {}) {
+    let p = this.pics.get(key); if (!p) { const src = this.find?.(key); if (!src) return false; p = this.pics.get(key) || {}; this.pics.set(key, p); this.fetch(key, p, src); } p.used = ++this.clock; if (!p.on) return false;
+    const f = Math.floor(w / 2), hh = h / 2, W = f + Math.min(.9998, hh / 4096), z = -2 - r; this.q([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], [[-f, hh, z, W], [f, hh, z, W], [f, -hh, z, W], [-f, -hh, z, W]], [p.x / 2048, 1 - (p.y + p.h) / 2048, p.w / 2048], a); return true;
+  }
+  fetch(key, p, src) {
+    const im = new Image(); im.onload = () => {
+      if (this.pics.get(key) !== p) return;
+      if (key === 'controls') Object.assign(p, { x: 0, y: 1100, w: 1600, h: 900 }); else {
+        const taken = new Set([...this.pics.values()].filter(q => q.n != null).map(q => q.n)); let n = 0; while (taken.has(n)) n++; if (n > 15) { const [k, old] = [...this.pics].filter(([, q]) => q.n != null).sort((a, b) => a[1].used - b[1].used)[0]; n = old.n; this.pics.delete(k); }
+        Object.assign(p, { n, x: (n % 4) * 490 + 2, y: (n >> 2) * 274 + 2, w: 480, h: 270 });
+      } this.px.drawImage(im, p.x, p.y, p.w, p.h); p.on = true; this.dirty = true;
+    }; im.onerror = () => { p.gone = true; }; im.src = src;
+  }
+  forget(key) { this.pics.delete(key); }
   width(t, s, f = 1, track = 0) { let w = 0; for (const ch of t) w += (this.gl[f][ch] || this.gl[f]['?']).adv * s / SZ + track; return w; }
   text(t, x, y, s, { f = 1, c = [1, 1, 1], a = 1, al = 'l', mono = 0, track = 0, sh = .45 } = {}) { // y = baseline
     const k = s / SZ, G = this.gl[f], cell = mono ? G['0'].adv * k : 0, wd = ch => mono && ch >= '0' && ch <= '9' ? cell : (G[ch] || G['?']).adv * k + track; let W = 0; for (const ch of t) W += wd(ch); if (al === 'r') x -= W; else if (al === 'c') x -= W / 2;
     for (const pass of sh ? [1, 0] : [0]) { let cx = x + pass * Math.max(1.5, s * .035), cy = y + pass * Math.max(1.5, s * .035); for (const ch of t) { const g = G[ch] || G['?'], w = wd(ch), o = mono && ch >= '0' && ch <= '9' ? (cell - g.adv * k) / 2 : 0; if (ch !== ' ') { const x0 = cx + o - g.pad * k, y0 = cy - 100 * k, x1 = x0 + g.w * k, y1 = y0 + g.h * k; this.q([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], [[g.u0, g.v1, -1, 0], [g.u1, g.v1, -1, 0], [g.u1, g.v0, -1, 0], [g.u0, g.v0, -1, 0]], pass ? [0, .01, .03] : c, pass ? a * sh : a); } cx += w; } } return W;
   }
-  draw(r, target) { const g = this.geo, n = this.n; g.setDrawRange(0, n * 6); for (const [k, s] of [['position', 8], ['aU', 16], ['aC', 16]]) { const a = g.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, n * s); a.needsUpdate = true; } r.setRenderTarget(target); r.render(this.scene, this.cam); }
+  draw(r, target) { if (this.dirty) { this.dirty = false; this.pt.needsUpdate = true; } const g = this.geo, n = this.n; g.setDrawRange(0, n * 6); for (const [k, s] of [['position', 8], ['aU', 16], ['aC', 16]]) { const a = g.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, n * s); a.needsUpdate = true; } r.setRenderTarget(target); r.render(this.scene, this.cam); }
 }
 export const fmt = (t, sign) => { const s = t < 0 ? '-' : sign ? '+' : ''; t = Math.round(Math.abs(t) * 1000); const m = (t / 60000) | 0, a = ((t / 1000) | 0) % 60, ms = t % 1000; return s + (m || !sign ? m + ':' + String(a).padStart(2, '0') : a) + '.' + String(ms).padStart(3, '0'); };
 const hx = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255); // display colours, no conversion
@@ -44,8 +62,24 @@ export function raceHud(h, g) {
   if (g.count != null) { const n = Math.ceil(g.count), f = 1 - (g.count - Math.floor(g.count)), s = 300 * (1 + .25 * (1 - Math.min(1, f * 4))); if (n > 0) h.text(String(n), 960, 560, s, { f: 0, al: 'c', c: P.white, a: Math.min(1, 3 - f * 3) }); }
   if (g.goT > 0) h.text('GO!', 960, 560, 320, { f: 0, al: 'c', c: P.good, a: Math.min(1, g.goT * 2) });
 }
-export function panel(h, x, y, w, ht) { h.rect(x, y, w, ht, PAL.ink, .82, 22); h.rect(x, y, 10, ht, PAL.hot, 1, 5); }
-let hit = null; // where the menu on screen is, for pointers
-export const clearMenu = () => { hit = null; };
-export const menuAt = (x, y) => { if (!hit || x < hit.x || x > hit.x + hit.w) return -1; const i = Math.floor((y - hit.y) / 74); return i >= 0 && i < hit.n && y - hit.y - i * 74 < 64 ? i : -1; };
-export function menu(h, items, sel, x, y, w, t) { hit = { x, y, w, n: items.length }; items.forEach((it, i) => { const on = i === sel, Y = y + i * 74; h.rect(x + (on ? 10 : 0), Y, w, 64, on ? PAL.hot : PAL.white, on ? 1 : .09, 10); h.text(it.label, x + 28 + (on ? 10 : 0), Y + 46, 44, { f: on ? 0 : 1, a: on ? 1 : .88, sh: on ? .3 : 0 }); if (it.value != null) h.text((on && it.adj ? '< ' : '') + it.value + (on && it.adj ? ' >' : ''), x + w - 24 + (on ? 10 : 0), Y + 46, 42, { al: 'r', a: on ? 1 : .8, sh: 0 }); }); void t; }
+export function panel(h, x, y, w, ht) { h.rect(x, y, w, ht, PAL.ink, .86, 22); }
+
+// ---- things a pointer can press: the last one drawn at a spot wins ----
+let hits = [];
+export const clearMenu = () => { hits = []; };
+export const addHit = (x, y, w, h, does) => { hits.push({ x, y, w, h, ...does }); };
+export const hitAt = (x, y) => hits.findLast(q => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h) || null;
+
+// rows: { label, value, bar (0..1), adj, go, info }. A row with adj changes left and right, one with info can't be chosen.
+export function menu(h, items, sel, x, y, w, { step = 74, s = 44, first = 0 } = {}) {
+  const H = step - 10, base = y + H / 2 + s * .34;
+  items.forEach((it, i) => {
+    const on = i === sel, Y = i * step, X = x + (on ? 10 : 0), c = on ? PAL.white : it.info ? PAL.dim : PAL.white, r = X + w - 24; if (!it.info) addHit(x, y + Y, w + 10, H, { i: i + first });
+    h.rect(X, y + Y, w, H, on ? PAL.hot : it.info ? PAL.white : PAL.ink, on ? 1 : it.info ? .05 : .5, 10); h.text(it.label, X + 28, base + Y, s, { f: on ? 0 : 1, c, sh: on ? .3 : 0 });
+    if (it.adj) {
+      const wide = 390, L = r - wide; for (const [d, bx] of [[-1, L], [1, r - 40]]) { h.text(d < 0 ? '<' : '>', bx + 20, base + Y, s, { f: 0, al: 'c', a: on ? 1 : .45, sh: 0 }); addHit(bx - 14, y + Y, 68, H, { i: i + first, d }); }
+      if (it.bar != null) { const bx = L + 62, bw = 150, my = y + Y + H / 2; h.rect(bx, my - 5, bw, 10, PAL.white, .28, 5); if (it.bar > .01) h.rect(bx, my - 5, Math.max(10, bw * it.bar), 10, on ? PAL.white : PAL.hot, 1, 5); h.text(it.value, r - 56, base + Y, s * .86, { al: 'r', sh: 0 }); }
+      else h.text(it.value, L + wide / 2, base + Y, s * .9, { al: 'c', sh: 0 });
+    } else if (it.value != null) h.text(it.value, r, base + Y, s * .9, { al: 'r', a: on ? 1 : .8, sh: 0 });
+  });
+}

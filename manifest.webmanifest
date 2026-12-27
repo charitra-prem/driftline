@@ -1,0 +1,5 @@
+{
+  "name": "Driftline", "short_name": "Driftline", "description": "Time-trial racing for Meta Quest, on one big screen in your room.",
+  "start_url": "./", "scope": "./", "display": "standalone", "orientation": "landscape", "background_color": "#070b14", "theme_color": "#070b14", "categories": ["games"],
+  "icons": [{ "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png" }]
+}

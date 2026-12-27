@@ -7,6 +7,7 @@ It is a plain static website with no build step. Any HTTPS web host can serve th
 - `js/tracks/` holds the tracks. `TRACKS.md` explains how to add one.
 - `js/physics.js` is the car. The tables at the top set the engine, turning, grip and drift. `node test/handling.mjs` prints how the car behaves next to numbers published for Trackmania's Stadium car (trackmania.wiki, and the notes in cheatoskar/trackmania-internals).
 - `js/themes.js` is the look of each place.
+- `index.html` is the start page. `js/screens.js` draws the menus and results inside the picture, `js/hud.js` the race display and the basic shapes, and `PAGES` in `js/main.js` says what each menu row does. `node test/ui.mjs` takes a picture of every screen. `node test/art.mjs` redraws the controller sheet and the icons.
 - `js/xr.js` puts the picture on the screen in the headset.
 - `vendor/` holds three.js and the Barlow Condensed font with their licences.
 

@@ -10,7 +10,8 @@ import { Fx } from './fx.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import * as report from './report.js';
-import { Hud, raceHud, menu, menuAt, clearMenu, panel, fmt, PAL, MEDAL } from './hud.js';
+import { Hud, raceHud, hitAt, clearMenu, fmt, PAL } from './hud.js';
+import * as screens from './screens.js';
 import { TV } from './xr.js';
 import { TRACKS, loadTrack } from './tracks/index.js';
 import { mapIds, getMap, removeMap, addMap } from './mymaps.js';
@@ -31,13 +32,13 @@ snd.vol = { sfx: cfg.sfx / 100, music: cfg.music / 100 }; input.sens = cfg.sens 
 const post = new Post(r, W, H), out = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
 const cam = new THREE.PerspectiveCamera(70, W / H, .25, 7000); cam.matrixAutoUpdate = true;
 let hud, scene, world, path, road, land, def, col, car, carV, ghostV, fx, shS, shC, shScene, pilot, skyT;
-const g = { state: 'load', time: 0, menuSel: 0, page: 'main', t: 0, best: null, cpDone: 0, cpFrac: [], split: null, splitT: 0, count: null, goT: 0, hint: null, progress: 0, target: 0 };
+const g = { state: 'load', time: 0, menuSel: 0, page: 'main', tab: 0, pt: 0, t: 0, best: null, cpDone: 0, cpFrac: [], split: null, splitT: 0, count: null, goT: 0, hint: null, progress: 0, target: 0 };
 window.__game = g;
 
 // ---- loading a track ----
 const wait = () => new Promise(f => setTimeout(f, 0));
 async function load(id, note = () => {}) {
-  g.state = 'load'; def = getMap(id) || await loadTrack(id); cfg.track = id; save(); const th = THEMES[def.theme];
+  g.state = 'load'; g.loadId = id; g.loadP = 0; def = getMap(id) || await loadTrack(id); cfg.track = id; save(); const th = THEMES[def.theme];
   if (world) { world.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); if (o.isInstancedMesh) o.dispose(); }); skyT.env.dispose(); skyT.sky.dispose(); }
   applyTheme(th); if (!U.uDetail.value) makeDetail(r); note(.12); await wait(); skyT = await makeSky(r, th, wait); note(.3);
   path = buildPath(def); road = buildRoad(path); col = new Collider(path, road); note(.4); await wait(); land = buildLand(path, def, th); note(.55); await wait(); world = buildWorld(path, road, def, th, land); note(.8); await wait();
@@ -65,20 +66,20 @@ function showGhost(t) { const G = cfg.ghost === 0 ? null : cfg.ghost === 1 && g.
 const prev = { p: [0, 0, 0], q: [0, 0, 0, 1] }; let acc = 0, ctl = { steer: 0, gas: 0, brake: 0 };
 function place(c, i, v) { const o = path.S[i]; c.s = o.s; c.reset([o.x, o.y, o.z], o.f, o.u, v); }
 function syncPrev() { prev.p = car.p.slice(); prev.q = car.q.slice(); }
-function startRun(first) { place(car, path.startI); syncPrev(); g.state = 'count'; g.count = first ? 3 : 1.5; g.lastBeep = 99; g.time = 0; g.cpDone = 0; g.splits = []; g.split = null; g.splitT = 0; g.goT = 0; g.rec2 = []; g.steps = 0; g.saved = null; g.savedT = 0; g.hint = null; g.lost = 0; g.maxV = 0; fx.clear(); acc = 0; camS.init = false; input.flush(); g.result = null; }
+function startRun(first) { g.intro = first; place(car, path.startI); syncPrev(); g.state = 'count'; g.count = first ? 3 : 1.5; g.lastBeep = 99; g.time = 0; g.cpDone = 0; g.splits = []; g.split = null; g.splitT = 0; g.goT = 0; g.rec2 = []; g.steps = 0; g.saved = null; g.savedT = 0; g.hint = null; g.lost = 0; g.maxV = 0; fx.clear(); acc = 0; camS.init = false; input.flush(); g.result = null; }
 function respawn(standing) { const s = g.saved; if (!s) { startRun(false); return; } if (standing) place(car, s.i); else { car.reset([0, 0, 0], [0, 0, -1], [0, 1, 0]); Object.assign(car, structuredClone(s.state)); car.axes(); } syncPrev(); fx.breakMarks(); g.lost = 0; g.hint = null; camS.init = false; g.lastResp = g.time; snd.ui(1); }
 function saveState(i) { const { p, v, q, w, steer, drift, driftDir, driftT, slip, speed, surf, rpm, gear, s, u, load } = car; g.saved = { i, state: structuredClone({ p, v, q, w, steer, drift, driftDir, driftT, slip, speed, surf, rpm, gear, s, u, load, boost: 0, air: 0, offroad: 0, flipped: 0 }) }; }
 function passGate(k) {
   const last = k >= path.cps.length; g.cpDone = k + 1; g.splits.push(g.time); const ref = g.rec?.s?.[k]; g.split = { t: g.time, d: ref != null ? g.time - ref : null, n: last ? 'Finish' : `Checkpoint ${k + 1} of ${path.cps.length}` }; g.splitT = 2.6;
   if (!last) { saveState(path.cps[k]); snd.checkpoint(ref == null || g.time <= ref); input.tap('checkpoint'); return; }
-  const t = g.time, m = medalOf(t), pb = g.best == null || t < g.best; g.result = { t, m, pb, d: g.best != null ? t - g.best : null, v: g.maxV }; if (pb) { g.rec = { t, s: g.splits, d: g.rec2 }; g.best = t; store.set('best2.' + def.id, g.rec); } g.target = targetMedal(); g.state = 'finish'; g.finT = 0; g.menuSel = 0; g.gs = null; snd.finish(3 - m); fx.confetti(path.S[path.finishI + 4], path.S[path.finishI].w / 2 + 1); input.tap('finish'); input.settle();
+  const t = g.time, m = medalOf(t), pb = g.best == null || t < g.best; g.result = { s: g.splits.slice(), old: g.rec?.s, t, m, pb, d: g.best != null ? t - g.best : null, v: g.maxV }; if (pb) { g.rec = { t, s: g.splits, d: g.rec2 }; g.best = t; store.set('best2.' + def.id, g.rec); } g.target = targetMedal(); g.state = 'finish'; g.finT = 0; g.menuSel = 0; g.gs = null; snd.finish(3 - m); fx.confetti(path.S[path.finishI + 4], path.S[path.finishI].w / 2 + 1); input.tap('finish'); input.settle();
 }
 function step() {
   const racing = g.state === 'race'; let c = ctl; if (g.state === 'title') c = pilot.drive(car); else if (g.state === 'finish') c = { steer: ctl.steer * .5, gas: 0, brake: .75 };
   if (racing && g.steps % GR === 0) snap(g.rec2, car); const s0 = car.s; car.step(c, path.pads); if (g.state === 'finish') { car.v[0] *= 1 - 1.3 * DT; car.v[2] *= 1 - 1.3 * DT; } if (racing) { g.steps++; g.time = g.steps * DT; g.maxV = Math.max(g.maxV, car.speed); }
   // gates count only when driven through in order, on or above the road
   if (racing) { const k = g.cpDone; if (through(path, k < path.cps.length ? path.cps[k] : path.finishI, car.p)) passGate(k); }
-  if (g.state === 'title' && (car.s >= path.finishI * 2 - 10 || car.offroad > 1 || car.p[1] < -2)) { place(car, path.startI); syncPrev(); fx.clear(); }
+  if (g.state === 'title' && (car.s >= path.finishI * 2 - 10 || car.offroad > 1 || car.p[1] < -2)) { place(car, path.startI + 9); syncPrev(); fx.clear(); }
   if (car.impact > .08) { snd.hit(car.impact); if (racing && car.impact > .14) input.tap('hit', car.impact); fx.burst([car.p[0], car.p[1] - .1, car.p[2]], car.v, 16 * car.impact); if (car.impact > .12) camS.calm = 1; car.impact = 0; }
   if (car.landed > .1) { snd.land(car.landed); if (racing && car.landed > .2) input.tap('land', car.landed); fx.land(car.p, car.surf, car.landed); car.landed = 0; }
   if (car.padT) { car.padT = 0; snd.boost(car.boostK); input.tap('boost'); } void s0;
@@ -97,7 +98,7 @@ const TRACK = 7, ACC = 6; // how quickly the view follows, and how fast its turn
 function camera(dt, P, Q) {
   const C = CAMS[cfg.cam % CAMS.length], fwd = v1.set(0, 0, -1).applyQuaternion(Q), up = v2.set(0, 1, 0).applyQuaternion(Q), sp = car.speed; camS.calm = Math.max(0, camS.calm - dt / 1.4); // after a hit the camera turns slowly instead of whipping round with the car
   if (g.state === 'title') { // slow helicopter shots around the demo car
-    const k = Math.floor(g.t / 9) % 4, t = (g.t % 9) / 9, a = [2.4, .7, -1.2, 3.5][k] + t * .55, d = [8, 11, 7, 16][k], h = [2.2, 4.5, 1.2, 7][k]; const base = Math.atan2(fwd.x, fwd.z); v3.set(P.x + Math.sin(base + a) * d, P.y + h, P.z + Math.cos(base + a) * d); v3.y = Math.max(v3.y, land.h(v3.x, v3.z) + 1.2); cam.position.copy(v3); cam.up.set(0, 1, 0); cam.lookAt(P.x, P.y + .4, P.z); cam.fov = 46; cam.updateProjectionMatrix(); camS.init = false; return;
+    const k = Math.floor(g.t / 9) % 4, t = (g.t % 9) / 9, a = [2.4, .7, -1.2, 3.5][k] + t * .55, d = [8, 11, 7, 16][k], h = [2.2, 4.5, 1.2, 7][k]; const base = Math.atan2(fwd.x, fwd.z); v3.set(P.x + Math.sin(base + a) * d, P.y + h, P.z + Math.cos(base + a) * d); v3.y = Math.max(v3.y, land.h(v3.x, v3.z) + 1.2); cam.position.copy(v3); cam.up.set(0, 1, 0); cam.lookAt(P.x, P.y + .4, P.z); if (innerWidth > innerHeight || tv.session) { cam.rotateY(.19); cam.rotateX(-.055); } cam.fov = 46; cam.updateProjectionMatrix(); camS.init = false; return;
   }
   if (g.state === 'finish') { const a = g.finT * .35 + 2.6, b = Math.atan2(fwd.x, fwd.z), k = Math.min(1, g.finT / 1.2), d = lerp(6, 7.5, k); v3.set(P.x + Math.sin(b + a) * d, P.y + 1.7, P.z + Math.cos(b + a) * d); if (k < 1) v3.lerpVectors(camS.p, v3, k * k * (3 - 2 * k)); cam.position.copy(v3); cam.up.set(0, 1, 0); cam.lookAt(P.x, P.y + .3, P.z); cam.fov = lerp(cam.fov, 52, Math.min(1, dt * 2)); cam.updateProjectionMatrix(); return; }
   const dir = v3.copy(fwd); if (sp > 6 && car.vf > -1) { const w = car.grounded ? .74 : .85, i = 1 / Math.max(1, Math.hypot(...car.v)); dir.set(lerp(fwd.x, car.v[0] * i, w), lerp(fwd.y, car.v[1] * i, w), lerp(fwd.z, car.v[2] * i, w)).normalize(); }
@@ -149,61 +150,91 @@ function poseCar(dt, al) {
   const b = fx.blob, n = v1.set(...car.n), hgt = car.grounded ? 0 : 1; b.position.copy(P).addScaledVector(n, -.5); b.scale.set(2.5, 5, 1); v2.set(0, 0, 1).applyQuaternion(carV.root.quaternion); v2.addScaledVector(n, -v2.dot(n)).normalize(); v3.crossVectors(v2, n).negate(); mL.makeBasis(v3, v2.clone().negate(), n); b.quaternion.setFromRotationMatrix(mL); b.visible = !hgt; return P;
 }
 
-// ---- menus ----
+// ---- menus: what each row does. How they look is in screens.js ----
 const pct = v => v + '%'; const adj = (k, d, a, b, s = 1) => { cfg[k] = clamp(Math.round((cfg[k] + d * s) * 100) / 100, a, b); save(); };
 const inVR = () => !!tv.session;
-const PAGES = {
-  main: () => [{ label: 'Race', go: () => startRun(true) }, { label: 'Track', value: def.name, adj: d => switchTrack(d) }, ...(getMap(cfg.track) ? [{ label: g.sure ? 'Press again to remove it' : 'Remove this map', go: dropMap }] : []), { label: 'Settings', go: () => { g.page = 'settings'; g.menuSel = 0; } }, { label: 'Controls', go: () => { g.page = 'controls'; g.menuSel = 0; } }, ...(inVR() ? [{ label: 'Leave headset view', go: () => tv.session?.end() }] : [])],
-  settings: () => [
+const go = (page, sel = 0) => { g.page = page; g.menuSel = sel; g.pt = 0; g.sure = null; }, back = () => go(g.pausedPage || 'main');
+const openTracks = () => { cards = null; go('tracks', Math.max(0, allTracks().indexOf(cfg.track))); g.top = Math.max(0, Math.floor(g.menuSel / screens.COLS) - 1); };
+const TABS = {
+  Driving: () => [
     { label: 'Camera', value: CAMS[cfg.cam].n, adj: d => { cfg.cam = (cfg.cam + d + CAMS.length) % CAMS.length; save(); } },
     { label: 'Ghost', value: ['Off', 'Your best run', 'Pace car'][cfg.ghost], adj: d => { cfg.ghost = (cfg.ghost + d + 3) % 3; save(); if (cfg.ghost && !g.pace && !paceSim) startPace(); } },
-    { label: 'Steering', value: pct(cfg.sens), adj: d => { adj('sens', d, 50, 150, 10); input.sens = cfg.sens / 100; } },
-    { label: 'Car colour', value: cfg.livery[0].toUpperCase() + cfg.livery.slice(1), adj: d => { const L = Object.keys(LIVERIES).filter(x => x !== 'ghost'); cfg.livery = L[(L.indexOf(cfg.livery) + d + L.length) % L.length]; save(); makeCarViews(); } },
-    { label: 'Music', value: pct(cfg.music), adj: d => { adj('music', d, 0, 100, 5); snd.setVol('music', cfg.music / 100); } }, { label: 'Sound effects', value: pct(cfg.sfx), adj: d => { adj('sfx', d, 0, 100, 5); snd.setVol('sfx', cfg.sfx / 100); } },
-    ...(inVR() ? [{ label: 'Vibration', value: cfg.haptic ? pct(cfg.haptic) : 'Off', adj: d => { adj('haptic', d, 0, 100, 25); input.haptic = cfg.haptic / 100; } }, { label: 'Screen size', value: cfg.size.toFixed(1) + ' m', adj: d => { adj('size', d, 1, 8, .2); tv.size = cfg.size; tv.place(); } }, { label: 'Screen distance', value: cfg.dist.toFixed(1) + ' m', adj: d => { adj('dist', d, .6, 9, .2); tv.dist = cfg.dist; tv.place(); } }, { label: 'Centre screen on me', go: () => { cfg.lift = tv.lift = 0; save(); g.recenter = true; } }] : []),
-    { label: 'Back', go: () => { g.page = g.pausedPage || 'main'; g.menuSel = 0; } }],
-  controls: () => [{ label: 'Back', go: () => { g.page = g.pausedPage || 'main'; g.menuSel = 0; } }],
-  pause: () => [{ label: 'Resume', go: resume }, { label: 'Restart', go: () => { g.pausedPage = null; startRun(false); } }, { label: 'Settings', go: () => { g.page = 'settings'; g.menuSel = 0; } }, { label: 'Controls', go: () => { g.page = 'controls'; g.menuSel = 0; } }, { label: 'Quit to title', go: toTitle }],
-  finish: () => [{ label: 'Race again', go: () => startRun(false) }, { label: 'Quit to title', go: toTitle }],
+    { label: 'Steering', value: pct(cfg.sens), bar: (cfg.sens - 50) / 100, adj: d => { adj('sens', d, 50, 150, 10); input.sens = cfg.sens / 100; } },
+    { label: 'Car colour', value: cfg.livery[0].toUpperCase() + cfg.livery.slice(1), adj: d => { const L = Object.keys(LIVERIES).filter(x => x !== 'ghost'); cfg.livery = L[(L.indexOf(cfg.livery) + d + L.length) % L.length]; save(); makeCarViews(); } }],
+  Sound: () => [
+    { label: 'Music', value: pct(cfg.music), bar: cfg.music / 100, adj: d => { adj('music', d, 0, 100, 5); snd.setVol('music', cfg.music / 100); } }, { label: 'Sound effects', value: pct(cfg.sfx), bar: cfg.sfx / 100, adj: d => { adj('sfx', d, 0, 100, 5); snd.setVol('sfx', cfg.sfx / 100); } },
+    ...(inVR() ? [{ label: 'Vibration', value: pct(cfg.haptic), bar: cfg.haptic / 100, adj: d => { adj('haptic', d, 0, 100, 25); input.haptic = cfg.haptic / 100; } }] : [])],
+  Screen: () => [{ label: 'Size', value: cfg.size.toFixed(1) + ' m', adj: d => { adj('size', d, 1, 8, .2); tv.size = cfg.size; tv.place(); } }, { label: 'Distance', value: cfg.dist.toFixed(1) + ' m', adj: d => { adj('dist', d, .6, 9, .2); tv.dist = cfg.dist; tv.place(); } }, { label: 'Centre it in front of me', go: () => { cfg.lift = tv.lift = 0; save(); g.recenter = true; } }],
+  Help: () => [{ label: 'How to drive', go: () => go('controls') }, { label: 'Report a problem', value: 'On the start page', go: () => startPage('help') }, { label: 'Version', value: String(report.VERSION), info: 1 }],
 };
-function pause() { if (g.state !== 'race' && g.state !== 'count') return; g.resumeTo = g.state; g.state = 'pause'; g.page = g.pausedPage = 'pause'; g.menuSel = 0; input.settle(); }
+const tabs = () => Object.keys(TABS).filter(t => t !== 'Screen' || inVR());
+const PAGES = {
+  main: () => [{ label: 'Race', go: () => startRun(true) }, { label: 'Tracks', go: openTracks }, { label: 'Settings', go: () => go('settings') }, { label: 'How to drive', go: () => go('controls') }, { label: inVR() ? 'Leave the headset view' : 'Start page', go: () => startPage() }],
+  settings: () => [{ adj: d => { g.tab = (g.tab + d + tabs().length) % tabs().length; }, go: () => { g.menuSel = 1; } }, ...TABS[tabs()[Math.min(g.tab, tabs().length - 1)]](), { label: 'Back', go: back }],
+  controls: () => [{ label: 'Back', go: back }],
+  pause: () => [{ label: 'Resume', go: resume }, { label: 'Restart', go: () => { g.pausedPage = null; startRun(false); } }, { label: 'Settings', go: () => go('settings') }, { label: 'How to drive', go: () => go('controls') }, { label: 'Quit to menu', go: toTitle }],
+  finish: () => [{ label: 'Race again', go: () => startRun(false) }, { label: 'Next track', value: info(nextTrack())?.name, go: () => race(nextTrack()) }, { label: 'All tracks', go: () => { toTitle(); openTracks(); } }, { label: 'Main menu', go: toTitle }],
+};
+function pause() { if (g.state !== 'race' && g.state !== 'count') return; g.resumeTo = g.state; g.state = 'pause'; g.pausedPage = 'pause'; go('pause'); input.settle(); }
 function resume() { g.state = g.resumeTo; g.pausedPage = null; input.flush(); }
-function toTitle() { g.state = 'title'; g.page = 'main'; g.pausedPage = null; g.menuSel = 0; place(car, path.startI); syncPrev(); fx.clear(); ghostV.root.visible = false; g.t = 0; }
-async function openTrack(id, row = 1) { g.loadP = 0; g.sure = false; await load(id, p => { g.loadP = p; }); toTitle(); g.menuSel = row; }
-const switchTrack = d => { const T = allTracks(); return openTrack(T[(T.indexOf(cfg.track) + d + T.length) % T.length]); };
-function dropMap() { if (!g.sure) { g.sure = true; return; } const id = cfg.track; try { localStorage.removeItem('driftline.best2.' + id); removeMap(id); } catch { /* storage is off */ } openTrack(TRACKS[0]); }
+function toTitle() { g.state = 'title'; g.pausedPage = null; go('main'); place(car, path.startI + 9); syncPrev(); fx.clear(); ghostV.root.visible = false; g.t = 0; }
+
+// names, medals, best times and pictures of every track, for the pickers
+const ours = {}, info = id => ours[id] || getMap(id), nextTrack = () => { const T = allTracks(); return T[(T.indexOf(cfg.track) + 1) % T.length]; };
+let cards = null;
+const cardList = () => cards ??= allTracks().map(id => { const d = info(id), best = store.get('best2.' + id, null)?.t ?? null, m = best == null ? -1 : d.medals.findIndex(x => best <= x); return { id, name: d.name, blurb: d.blurb || 'From your own file', medals: d.medals, best, medal: m < 0 ? null : m, mine: !ours[id] }; });
+const cardPic = id => ours[id] ? `img/tracks/${id}.jpg?v=${report.VERSION}` : store.get('pic.' + id, null);
+async function openTrack(id) { await load(id, p => { g.loadP = p; }); toTitle(); if (!ours[id] && !cardPic(id) && !tv.session) { store.set('pic.' + id, photo(480, 270)); hud.forget(id); } cards = null; }
+async function race(id) { if (id !== cfg.track) await openTrack(id); startRun(true); }
+async function dropMap(id) { try { localStorage.removeItem('driftline.best2.' + id); localStorage.removeItem('driftline.pic.' + id); removeMap(id); } catch { /* storage is off */ } hud.forget(id); cards = null; if (id === cfg.track) await openTrack(TRACKS[0]); }
+
 const uiTick = k => { snd.ui(k); input.tap('tick'); };
+function trackMenu() {
+  const L = cardList(), n = L.length + 1, C = screens.COLS, was = g.menuSel; let i = Math.min(was, n - 1);
+  if (input.take('left')) i = Math.max(0, i - 1); if (input.take('right')) i = Math.min(n - 1, i + 1); if (input.take('up') && i >= C) i -= C; if (input.take('down') && Math.floor(i / C) < Math.floor((n - 1) / C)) i = Math.min(n - 1, i + C);
+  if (i !== was) { g.menuSel = i; g.sure = null; uiTick(0); } const row = Math.floor(i / C); g.top = clamp(g.top || 0, row - 1, row); const c = L[i];
+  if (input.take('ok') | input.take('trig')) { uiTick(1); if (c) race(c.id); else startPage('maps'); }
+  else if (input.take('cam') && c?.mine) { uiTick(1); if (g.sure === c.id) dropMap(c.id).then(() => { openTracks(); }); else g.sure = c.id; }
+  else if (input.take('back') | input.take('menu')) { uiTick(0); back(); }
+}
 function menus() {
-  const L = PAGES[g.state === 'finish' ? 'finish' : g.page](), n = L.length; if (input.take('up')) { g.menuSel = (g.menuSel + n - 1) % n; uiTick(0); } if (input.take('down')) { g.menuSel = (g.menuSel + 1) % n; uiTick(0); } g.menuSel = clamp(g.menuSel, 0, n - 1); const it = L[g.menuSel], ok = input.take('ok') | input.take('trig'), lf = input.take('left'), rt = input.take('right');
-  if (it.adj && (lf || rt || ok)) { it.adj(lf ? -1 : 1); uiTick(1); } else if (ok && it.go) { uiTick(1); it.go(); } else if (input.take('back') | input.take('menu')) { if (g.state === 'pause' && g.page === 'pause') resume(); else if (g.page !== 'main' && g.state !== 'finish') { g.page = g.pausedPage || 'main'; g.menuSel = 0; } } input.take('restart'); input.take('respawn'); input.take('cam');
-  return L;
+  if (g.state === 'title' && g.page === 'tracks') trackMenu(); else {
+    const L = PAGES[g.state === 'finish' ? 'finish' : g.page](), n = L.length, move = d => { do g.menuSel = (g.menuSel + d + n) % n; while (L[g.menuSel].info); uiTick(0); }; g.menuSel = clamp(g.menuSel, 0, n - 1); if (input.take('up')) move(-1); if (input.take('down')) move(1);
+    const it = L[g.menuSel], ok = input.take('ok') | input.take('trig'), lf = input.take('left'), rt = input.take('right');
+    if (it.adj && (lf || rt || (ok && !it.go))) { it.adj(lf ? -1 : 1); uiTick(1); } else if (ok && it.go) { uiTick(1); it.go(); }
+    else if (input.take('back') | input.take('menu')) { if (g.state === 'pause' && g.page === 'pause') resume(); else if (g.page !== 'main' && g.state !== 'finish') { uiTick(0); back(); } }
+  } input.take('restart'); input.take('respawn'); input.take('cam');
 }
-// a mouse, a finger or a controller's pointer can press menu rows in the window
-function point(e) {
-  if (tv.session || !$('intro').hidden) return; const b = canvas.getBoundingClientRect(), k = Math.min(b.width / W, b.height / H), x = (e.clientX - b.left - (b.width - W * k) / 2) / k, y = (e.clientY - b.top - (b.height - H * k) / 2) / k;
-  const i = menuAt(x, y); if (i >= 0) { g.menuSel = i; input.pressed.add('ok'); }
-}
-const HELP = () => inVR() ? [['Left stick', 'Steer'], ['Right stick up, or right trigger', 'Accelerate'], ['Right stick down, or left trigger', 'Brake'], ['Tap brake while turning', 'Drift. On tarmac this needs 190 km/h'], ['A', 'Back to checkpoint. Press twice to start from standstill'], ['B', 'Restart the run'], ['X', 'Change camera'], ['Y', 'Pause'], ['Hold a grip while paused', 'Move the screen. Stick: distance and size']] : [['Left and right arrows', 'Steer'], ['Up arrow', 'Accelerate'], ['Down arrow or Shift', 'Brake'], ['Tap brake while turning', 'Drift. On tarmac this needs 190 km/h'], ['R', 'Back to checkpoint. Press twice to start from standstill'], ['Backspace', 'Restart the run'], ['C', 'Change camera'], ['Escape', 'Pause']];
+// a mouse, a finger or a controller's pointer can press everything on the picture in the window
+function spot(e) { if (tv.session || !$('intro').hidden) return null; const b = canvas.getBoundingClientRect(), k = Math.min(b.width / W, b.height / H); return hitAt((e.clientX - b.left - (b.width - W * k) / 2) / k, (e.clientY - b.top - (b.height - H * k) / 2) / k); }
+function point(e) { const t = spot(e); if (!t) return; if (t.k) input.pressed.add(t.k); else if (t.tab != null) { g.tab = t.tab; g.menuSel = 0; uiTick(1); } else { g.menuSel = t.i; input.pressed.add(t.d ? t.d < 0 ? 'left' : 'right' : 'ok'); } }
+function hover(e) { const t = spot(e); canvas.style.cursor = t ? 'pointer' : ''; if (t?.i != null && e.pointerType === 'mouse' && t.i !== g.menuSel) { g.menuSel = t.i; g.sure = null; } }
+
+const KEYS = [['Left and right arrows', 'Steer'], ['Up arrow', 'Accelerate'], ['Down arrow or Shift', 'Brake'], ['Tap brake while turning', 'Drift. On tarmac this needs 190 km/h'], ['R', 'Back to checkpoint. Twice: from standstill'], ['Backspace', 'Restart the run'], ['C', 'Change camera'], ['Escape', 'Pause']];
+const TIPS = ['Steer first, then tap the brake: the car slides and keeps its speed.', 'Dirt, grass and ice slide by themselves. Just steer.', 'Go back to a checkpoint twice in a row to start from standstill.', 'The ghost is your own best run. Settings can switch it to a pace car.'];
 function drawUi() {
-  const h = hud, P = PAL; h.begin(); clearMenu(); if (!tv.session && !$('intro').hidden) return; post.u.dim.value = lerp(post.u.dim.value, g.state === 'pause' || (g.state === 'title' && g.page !== 'main') ? .5 : 0, .2);
-  if (g.state === 'load') { h.text('Building track', 960, 520, 72, { f: 0, al: 'c' }); h.rect(660, 560, 600, 12, P.white, .2, 6); h.rect(660, 560, Math.max(12, 600 * (g.loadP || 0)), 12, P.hot, 1, 6); return; }
-  if (g.state === 'race' || g.state === 'count' || g.state === 'pause') raceHud(h, g);
-  if (g.state === 'title') {
-    if (g.page === 'main') { h.text('DRIFTLINE', 110, 292, 210, { f: 0 }); h.rect(118, 320, 470, 12, P.hot, 1, 0, .2); h.text(def.name, 112, 402, 64, { f: 0 }); h.text(def.blurb, 114, 450, 40, { c: P.white, a: .92 }); menu(h, PAGES.main(), g.menuSel, 110, 520, 560); const y = 948; let x = 112; def.medals.map((m, i) => [m, i]).reverse().forEach(([m, i]) => { h.rect(x, y, 30, 30, MEDAL[i][1], 1, 15); x += 42; x += h.text(fmt(m), x, y + 28, 38, { mono: 1 }) + 34; }); if (g.best) h.text('Your best  ' + fmt(g.best), 112, 1030, 44, { f: 0, c: P.yel }); }
+  const h = hud; h.begin(); clearMenu(); const D = post.u.dim; if (!tv.session && !$('intro').hidden) { D.value = 0; return; } D.value = lerp(D.value, g.state === 'pause' ? .5 : g.state === 'title' && g.page !== 'main' ? .45 : 0, .2);
+  if (g.state === 'load') { const d = info(g.loadId) || {}; screens.loading(h, { id: g.loadId, name: d.name || 'Driftline', blurb: d.blurb || '', p: g.loadP || 0, tip: TIPS[allTracks().indexOf(g.loadId) % TIPS.length] }); return; }
+  const vr = inVR(), OK = vr ? 'A' : 'Enter', NO = vr ? 'B' : 'Esc', both = [[OK, 'Select', 'ok'], [NO, 'Back', 'menu']], base = { def, best: g.best, sel: g.menuSel, pt: g.pt };
+  if (g.state === 'count' && g.intro) screens.starting(h, { def, a: clamp(g.count * 2, 0, 1) });
+  if (g.state === 'race' || g.state === 'count' || (g.state === 'pause' && g.page === 'pause')) raceHud(h, g);
+  if (g.state === 'finish') screens.results(h, { ...base, result: g.result, t: g.finT, items: PAGES.finish(), hints: [both[0]] });
+  else if (g.state === 'title' || g.state === 'pause') {
+    if (g.page === 'main') screens.title(h, { ...base, items: PAGES.main(), hints: [both[0]] });
+    if (g.page === 'pause') screens.paused(h, { ...base, time: g.time, items: PAGES.pause() });
+    if (g.page === 'settings') screens.settings(h, { ...base, items: PAGES.settings(), tabs: tabs(), tab: Math.min(g.tab, tabs().length - 1), hints: both });
+    if (g.page === 'controls') screens.controls(h, { ...base, vr, keys: KEYS, hints: [both[1]] });
+    if (g.page === 'tracks') { const L = [...cardList(), { add: 1, name: 'Add a Trackmania map', blurb: 'Opens the start page' }], c = L[Math.min(g.menuSel, L.length - 1)]; screens.tracks(h, { ...base, cards: L, top: g.top || 0, addText: vr ? 'Leaves the headset view, so you can pick a map file on the start page' : 'Pick a map file on the start page', hints: [[OK, c.add ? 'Open' : 'Race', 'ok'], ...(c.mine ? [[vr ? 'X' : 'C', g.sure === c.id ? 'Press again to remove' : 'Remove', 'cam']] : []), [NO, 'Back', 'menu']] }); }
   }
-  if ((g.state === 'title' || g.state === 'pause') && g.page !== 'main') {
-    const L = PAGES[g.page](), H = g.page === 'controls' ? 304 + HELP().length * 72 : 190 + L.length * 74, w = g.page === 'controls' ? 1600 : 860, x = 960 - w / 2, y = 540 - H / 2; panel(h, x, y, w, H); h.text({ settings: 'Settings', controls: 'Controls', pause: 'Paused' }[g.page], x + 54, y + 92, 84, { f: 0 }); if (g.page === 'controls') { HELP().forEach(([a, b], i) => { h.text(a, x + 56, y + 176 + i * 72, 42, { c: P.yel }); h.text(b, x + 610, y + 176 + i * 72, 42); }); menu(h, L, g.menuSel, x + 48, y + H - 100, 360); } else menu(h, L, g.menuSel, x + 48, y + 132, w - 106);
-  }
-  if (g.state === 'finish' && g.finT > .7) { const R = g.result, x = 1080, y = 200, a = MEDAL[R.m]; panel(h, x, y, 740, 660); h.text('Finish', x + 54, y + 98, 90, { f: 0 }); h.text(fmt(R.t), x + 52, y + 236, 142, { f: 0, mono: 1 }); if (R.pb) h.text(R.d == null ? 'First time set' : 'New best  ' + fmt(R.d, 1), x + 56, y + 296, 46, { c: P.good }); else h.text(fmt(R.d, 1) + ' to your best', x + 56, y + 296, 46, { c: P.bad }); h.rect(x + 56, y + 328, 64, 64, a[1], 1, 32); h.rect(x + 66, y + 338, 44, 44, P.ink, .25, 22); h.text(R.m < 4 ? a[0] + ' medal' : 'No medal yet', x + 142, y + 378, 56, { f: 0 }); h.text(R.m > 0 ? `${MEDAL[R.m - 1][0]} is ${fmt(def.medals[R.m - 1])}` : `Top speed ${Math.round(R.v * 3.6)} km/h`, x + 56, y + 446, 42, { c: P.dim }); menu(h, PAGES.finish(), g.menuSel, x + 48, y + 486, 630); }
-  if (inVR() && (g.state === 'title' || g.state === 'pause' || (g.state === 'finish' && g.finT > .9)) && (tv.held || g.page === 'main' || g.page === 'pause' || g.state === 'finish')) {
-    const t = tv.held ? 'Stick up or down: distance.  Left or right: size.' : 'Hold a grip button to move this screen', wd = h.width(t, 40) + 56; h.rect(960 - wd / 2, 984, wd, 64, tv.held ? P.hot : P.ink, .8, 12); h.text(t, 960, 1029, 40, { al: 'c' });
+  if (vr && (tv.held || (g.state === 'title' && g.page === 'main') || (g.state === 'pause' && g.page === 'pause'))) {
+    const t = tv.held ? 'Stick up or down: distance.  Left or right: size.' : 'Hold a grip button to move this screen', wd = h.width(t, 36) + 52; h.rect(960 - wd / 2, 992, wd, 58, tv.held ? PAL.hot : PAL.ink, .85, 12); h.text(t, 960, 1033, 36, { al: 'c', sh: 0 });
   }
 }
 
 // ---- frame ----
 const perf = { last: 0, avg: 0, n: 0, good: 0 };
 function frame(now, xf) {
-  let dt = clamp((now - (perf.last || now)) / 1000, 0, .1); perf.last = now; if (g.fixedDt) dt = g.fixedDt; g.t += dt; const raw = input.read();
+  let dt = clamp((now - (perf.last || now)) / 1000, 0, .1); perf.last = now; if (g.fixedDt) dt = g.fixedDt; g.t += dt; g.pt += dt; const raw = input.read();
   if (g.state !== 'load') {
     ctl = raw; if (g.state === 'title' || g.state === 'pause' || (g.state === 'finish' && g.finT > .9)) { if (tv.held) input.settle(); menus(); }
     if (g.state === 'race' || g.state === 'count') { if (input.take('menu')) pause(); if (input.take('cam')) { cfg.cam = (cfg.cam + 1) % CAMS.length; save(); camS.init = false; } if (input.take('restart')) startRun(false); if (g.state === 'race' && input.take('respawn')) respawn(g.time - (g.lastResp ?? -9) < 1.2); if (g.bot) ctl = typeof g.bot === 'function' ? g.bot(car, pilot, g) : pilot.drive(car); }
@@ -218,25 +249,55 @@ function frame(now, xf) {
     U.uTime.value = g.t; cam.updateMatrixWorld(); world.update(cam.position, g.t);
     r.info.reset(); const keep = scene.children.indexOf(carV.root); void keep; shC.fit(P, 4.2, 14); shScene.add(carV.root); carV.root.updateMatrixWorld(true); fx.flames.forEach(f => { f.userData.v = f.visible; f.visible = false; }); shC.render(r, shScene); fx.flames.forEach(f => { f.visible = f.userData.v; }); scene.add(carV.root);
     const sp = clamp((car.speed - 55) / 70, 0, 1); post.u.blur.value = g.state === 'race' ? sp * .07 + (car.boost > 0 ? .03 : 0) : 0; post.begin(); r.render(scene, cam); post.end(out);
-  } else { r.setRenderTarget(out); r.clear(); }
+  } else if (tv.session || $('intro').hidden) { r.setRenderTarget(out); r.clear(); } // the start page keeps the last picture while a track is built
   if (hud) { drawUi(); hud.draw(r, out); }
+  if (xf && !tv.session) return; // a menu row just ended the headset view
   if (xf) { if (g.recenter) { tv.recenter(xf); g.recenter = false; } const ev = tv.grab(xf, dt, g.state === 'title' || g.state === 'pause' || (g.state === 'finish' && g.finT > .9)); if (ev) { input.tap('grab'); input.settle(); if (ev === 'drop') { cfg.size = Math.round(tv.size * 100) / 100; cfg.dist = Math.round(tv.dist * 100) / 100; cfg.lift = tv.lift; save(); } } tv.present(xf, out); tune(dt); } else toCanvas();
 }
-function toCanvas() { const w = canvas.width, h = canvas.height, s = Math.min(w / W, h / H), x = (w - W * s) / 2, y = (h - H * s) / 2; r.setRenderTarget(null); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, r.properties.get(out).__webglFramebuffer); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.blitFramebuffer(0, 0, W, H, x, y, x + W * s, y + H * s, gl.COLOR_BUFFER_BIT, gl.LINEAR); r.resetState(); }
+function toCanvas() { const w = canvas.width, h = canvas.height, s = Math[$('intro').hidden || photo.on ? 'min' : 'max'](w / W, h / H), x = (w - W * s) / 2, y = (h - H * s) / 2; r.setRenderTarget(null); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, r.properties.get(out).__webglFramebuffer); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.blitFramebuffer(0, 0, W, H, x, y, x + W * s, y + H * s, gl.COLOR_BUFFER_BIT, gl.LINEAR); r.resetState(); }
 // keep the headset at full rate: shrink the 3D picture a little when frames run long, grow it back when there is room
 function tune(dt) { perf.avg += dt; if (++perf.n < 45) return; const ms = perf.avg / perf.n * 1000, want = 1000 / (tv.hz || 72); perf.avg = perf.n = 0; if (ms > want * 1.12) { post.scale = Math.max(.6, post.scale - .08); perf.good = 0; perf.cap = post.scale + .04; } else if (++perf.good > 12 && post.scale < 1) { post.scale = Math.min(1, post.scale + .04, (perf.cap ?? 1) + (perf.good > 60 ? .1 : 0)); perf.good = perf.good > 60 ? 0 : 6; } }
+// a still picture of the track for its card: `a` ahead of the car (negative = behind), `b` to its right, `c` up, looking `far` ahead of it
+function photo(w, h, { a = -11, b = 5, c = 4.6, far = 12, up = 1, fov = 50 } = {}) {
+  const P = carV.root.position, f = v1.set(0, 0, -1).applyQuaternion(carV.root.quaternion).setY(0).normalize(), s = v2.set(-f.z, 0, f.x), was = [cam.position.clone(), cam.quaternion.clone(), cam.fov, post.u.dim.value, post.u.blur.value];
+  cam.position.copy(P).addScaledVector(f, a).addScaledVector(s, b); cam.position.y = Math.max(P.y + c, land.h(cam.position.x, cam.position.z) + 1); cam.up.set(0, 1, 0); cam.lookAt(P.x + f.x * far, P.y + up, P.z + f.z * far); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  world.update(cam.position, g.t); post.u.dim.value = post.u.blur.value = 0; carV.root.visible = true; shC.fit(P, 4.2, 14); shScene.add(carV.root); carV.root.updateMatrixWorld(true); shC.render(r, shScene); scene.add(carV.root); post.begin(); r.render(scene, cam); post.end(out); photo.on = true; toCanvas(); photo.on = false;
+  const k = Math.min(canvas.width / W, canvas.height / H), pic = document.createElement('canvas'); pic.width = w; pic.height = h; const x = pic.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(canvas, (canvas.width - W * k) / 2, (canvas.height - H * k) / 2, W * k, H * k, 0, 0, w, h);
+  cam.position.copy(was[0]); cam.quaternion.copy(was[1]); cam.fov = was[2]; cam.updateProjectionMatrix(); post.u.dim.value = was[3]; post.u.blur.value = was[4]; return pic.toDataURL('image/jpeg', .84);
+}
 function size() { const d = Math.min(2, devicePixelRatio || 1); canvas.width = Math.round(innerWidth * d); canvas.height = Math.round(innerHeight * d); }
 let raf = 0; const loop = t => { if (tv.session) return; raf = requestAnimationFrame(loop); if (!g.manual) frame(t); };
 
-const showReport = () => { $('report').hidden = false; $('log').textContent = report.text(); $('send').href = report.link(); };
+// ---- the start page: the web page around the game, where files can be picked and the headset view starts ----
+const status = t => { $('status').textContent = t; }, dialog = id => { const d = $(id); if (!d.open) d.showModal(); if (id === 'help') showReport(); if (id === 'maps') drawMaps(); };
+const showReport = () => { $('log').textContent = report.text(); $('send').href = report.link(); };
+const failed = t => { status(t + ' '); const b = document.createElement('button'); b.className = 'link'; b.textContent = 'See the report'; b.onclick = () => dialog('help'); $('status').append(b); };
+const busy = on => { document.body.classList.toggle('busy', on); document.querySelectorAll('#go button, #cards button, #maps button:not(.close)').forEach(b => { b.disabled = on; }); };
+function startPage(open) { g.openNext = open; if (tv.session) tv.session.end().catch(() => {}); else { $('intro').hidden = false; atStart(); } }
+function atStart() { drawCards(); if (g.openNext) dialog(g.openNext); g.openNext = null; }
+const medalName = m => ['author', 'gold', 'silver', 'bronze'][m];
+function drawCards() {
+  cards = null; const box = $('cards'), at = box.scrollLeft; box.replaceChildren(...cardList().map(c => {
+    const b = document.createElement('button'), im = document.createElement('img'), n = document.createElement('b'), t = document.createElement('span'), src = cardPic(c.id); b.className = 'card'; b.dataset.id = c.id; b.setAttribute('aria-pressed', c.id === cfg.track); im.alt = ''; if (src) im.src = src; else im.className = 'none'; n.textContent = c.name; t.textContent = c.best != null ? fmt(c.best) : c.mine ? 'My map' : 'Not raced yet'; if (c.medal != null) t.className = 'medal ' + medalName(c.medal); b.append(im, n, t); b.onclick = () => pick(c.id); return b;
+  })); box.scrollLeft = at; const c = cardList().find(x => x.id === cfg.track); $('blurb').textContent = `${c.name}: ${c.blurb}`;
+}
+async function pick(id) { if (id === cfg.track || g.adding) return; document.querySelectorAll('#cards button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.id === id); b.classList.toggle('loading', b.dataset.id === id); }); busy(true); status(''); try { await openTrack(id); } catch (e) { report.log('ERROR loading a track', e); failed('This track did not load: ' + e.message); } drawCards(); busy(false); $('cards').querySelector('[aria-pressed=true]')?.focus({ preventScroll: true }); }
+function drawMaps() {
+  const L = cardList().filter(c => c.mine); $('mine').hidden = !L.length; $('mylist').replaceChildren(...L.map(c => { const li = document.createElement('li'), n = document.createElement('span'), b = document.createElement('button'); n.textContent = c.name; b.textContent = 'Remove'; b.className = 'link'; b.setAttribute('aria-label', 'Remove ' + c.name); b.onclick = async () => { if (!b.sure) { b.sure = true; b.textContent = 'Press again to remove'; return; } busy(true); await dropMap(c.id); drawCards(); busy(false); drawMaps(); }; li.append(n, b); return li; }));
+}
+async function readMap(f) {
+  if (!f || g.adding) return; g.adding = true; busy(true); const say = t => { status(t); $('mapsay').textContent = t; };
+  try { const a = await addMap(f, say); report.log('map file', a.note); if (a.ok) { say('Building the track'); await openTrack(a.id); drawCards(); $('cards').scrollLeft = 1e5; if ($('maps').open) $('maps').close(); } say(a.text); } catch (e) { report.log('ERROR with a map file', e); say('Something went wrong with this map: ' + e.message); }
+  busy(false); drawMaps(); g.adding = false;
+}
 let entering = false;
 async function enter(mode) {
-  if (entering || tv.session) return; entering = true; const say = t => { $('status').textContent = t; }; let stage = '', drawn = 0, bad = 0, lastX = 0, err = null, s = null;
+  if (entering || tv.session) return; entering = true; const say = status; let stage = '', drawn = 0, bad = 0, lastX = 0, err = null, s = null;
   // if no picture shows up, leave the headset view and say where it stopped
-  const dog = setTimeout(() => { if (drawn) return; err ??= new Error('nothing was drawn'); report.log('STUCK while', stage); say(`The headset view got stuck while ${stage}. Try the other button, or reload the page.`); entering = false; s?.end().catch(() => {}); }, 12000);
+  const dog = setTimeout(() => { if (drawn) return; err ??= new Error('nothing was drawn'); report.log('STUCK while', stage); failed(`The headset view got stuck while ${stage}. Try the other button, or reload the page.`); entering = false; s?.end().catch(() => {}); }, 12000);
   try {
     snd.start();
-    s = await tv.enter(mode, W, H, () => { clearTimeout(dog); entering = false; report.log('left the headset view after', drawn, 'pictures'); showReport(); input.session = null; pause(); document.body.classList.remove('xr'); $('intro').hidden = false; if (err) say(`The headset view stopped while ${stage}: ${err.message}`); else say(''); perf.last = 0; post.scale = 1; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); }, t => { stage = t; report.log('start:', t); say('Starting: ' + t); });
+    s = await tv.enter(mode, W, H, () => { clearTimeout(dog); entering = false; report.log('left the headset view after', drawn, 'pictures'); input.session = null; pause(); document.body.classList.remove('xr'); $('intro').hidden = false; if (err) failed(`The headset view stopped while ${stage}: ${err.message}.`); else say(''); atStart(); perf.last = 0; post.scale = 1; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); }, t => { stage = t; report.log('start:', t); say('Starting the headset view'); });
     input.session = s; cancelAnimationFrame(raf); perf.last = 0; if (g.state === 'title') g.menuSel = 0;
     const xl = (t, f) => {
       if (tv.session !== s) return; s.requestAnimationFrame(xl);
@@ -245,16 +306,21 @@ async function enter(mode) {
       catch (e) { console.error(e); if (bad < 3) report.log('ERROR in picture', e); err = e; if (tv.layer) { try { tv.useBase(s); } catch (e2) { err = e2; } } else if (++bad > 10) s.end().catch(() => {}); }
     };
     s.requestAnimationFrame(xl); s.addEventListener('visibilitychange', () => { if (s.visibilityState !== 'visible') pause(); });
-  } catch (e) { clearTimeout(dog); entering = false; console.warn(e); report.log('ERROR while', stage, e); showReport(); say(`The headset view could not start while ${stage}: ${e.message}`); if (!tv.session) { cancelAnimationFrame(raf); perf.last = 0; raf = requestAnimationFrame(loop); } }
+  } catch (e) { clearTimeout(dog); entering = false; console.warn(e); report.log('ERROR while', stage, e); failed(`The headset view could not start while ${stage}: ${e.message}.`); if (!tv.session) { cancelAnimationFrame(raf); perf.last = 0; raf = requestAnimationFrame(loop); } }
 }
 async function boot() {
-  size(); addEventListener('resize', size); canvas.addEventListener('pointerdown', point); await Promise.all(['italic 800 40px "Barlow Condensed"', '600 40px "Barlow Condensed"'].map(f => document.fonts.load(f).catch(() => {}))); hud = new Hud(); const bar = $('bar'); await load(cfg.track, p => { g.loadP = p; bar.style.width = p * 100 + '%'; }); toTitle(); $('load').hidden = true; $('go').hidden = false;
-  const s = await TV.support(); report.log('headset support', s, 'layers', typeof XRWebGLBinding !== 'undefined'); if (s.ar || s.vr) showReport(); $('room').hidden = !s.ar; $('dark').hidden = !s.vr; $('flat').hidden = s.ar || s.vr; // in a headset the joysticks only reach the game in the headset view
-  $('status').textContent = s.ar || s.vr ? '' : 'Open this page in the Meta Quest browser to play on the big screen with your controllers.';
-  $('room').onclick = () => enter('immersive-ar'); $('dark').onclick = () => enter('immersive-vr'); $('flat').onclick = () => { snd.start(); $('intro').hidden = true; canvas.focus(); input.flush(); }; 
-  const file = $('file'), say = t => { $('status').textContent = t; }; $('map').onclick = () => file.click();
-  file.onchange = async () => { const f = file.files[0]; file.value = ''; if (!f || g.adding) return; g.adding = true; const B = [...document.querySelectorAll('#go button')]; B.forEach(b => { b.disabled = true; }); try { const a = await addMap(f, say); report.log('map file', a.note); if (a.ok) { say('Building the track'); await openTrack(a.id); } say(a.text); } catch (e) { report.log('ERROR with a map file', e); say('Something went wrong with this map: ' + e.message); } B.forEach(b => { b.disabled = false; }); g.adding = false; };
+  size(); addEventListener('resize', size); canvas.addEventListener('pointerdown', point); canvas.addEventListener('pointermove', hover);
+  document.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => dialog(b.dataset.open); }); document.querySelectorAll('dialog').forEach(d => { d.addEventListener('click', e => { if (e.target === d || e.target.closest('.close')) d.close(); }); }); $('version').textContent = report.VERSION;
+  $('poster').style.backgroundImage = `url("${ours[cfg.track] || TRACKS.includes(cfg.track) ? `img/tracks/${cfg.track}.jpg?v=${report.VERSION}` : cardPic(cfg.track) || ''}")`;
+  await Promise.all([...['italic 800 40px "Barlow Condensed"', '600 40px "Barlow Condensed"'].map(f => document.fonts.load(f).catch(() => {})), ...TRACKS.map(async id => { ours[id] = await loadTrack(id); })]);
+  const s = await TV.support(), vr = s.ar || s.vr; hud = new Hud(); hud.find = k => k === 'controls' ? `img/controls.png?v=${report.VERSION}` : cardPic(k); const bar = $('bar'); await load(cfg.track, p => { g.loadP = p; bar.style.width = p * 100 + '%'; }); toTitle(); [...TRACKS, 'controls'].forEach(k => hud.picture(k, 0, 0, 1, 1)); drawCards();
+  report.log('headset support', s, 'layers', typeof XRWebGLBinding !== 'undefined'); $('room').hidden = !s.ar; $('dark').hidden = !s.vr; $('dark').className = s.ar ? 'quiet' : ''; if (!s.ar) $('dark').textContent = 'Play'; $('flat').hidden = vr; // in a headset the joysticks only reach the game in the headset view
+  document.body.classList.toggle('headset', vr);
+  if (!vr) status('Made for Meta Quest: open this page in its browser to play with your controllers.'); $('load').hidden = true; $('go').hidden = $('tracks').hidden = false; document.body.classList.add('ready');
+  $('room').onclick = () => enter('immersive-ar'); $('dark').onclick = () => enter('immersive-vr'); $('flat').onclick = () => { snd.start(); $('intro').hidden = true; g.pt = 0; canvas.focus(); input.flush(); };
+  const file = $('file'); $('pick').onclick = () => file.click(); file.onchange = () => { const f = file.files[0]; file.value = ''; readMap(f); };
+  addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); if (!$('intro').hidden) readMap(e.dataTransfer.files[0]); });
   raf = requestAnimationFrame(loop); g.ready = true; report.log('ready');
 }
-Object.assign(g, { frame, input, cfg, store, api: { cam, startRun, enter, pause, get car() { return car; }, post, tv, r, out, get path() { return path; } } });
-boot().catch(e => { console.error(e); report.log('ERROR while loading', e); showReport(); $('status').textContent = 'Something failed while loading: ' + e.message; });
+Object.assign(g, { frame, input, cfg, store, api: { cam, photo, startRun, enter, pause, get car() { return car; }, post, tv, r, out, get path() { return path; } } });
+boot().catch(e => { console.error(e); report.log('ERROR while loading', e); $('load').hidden = true; failed('Something failed while loading: ' + e.message + '.'); });

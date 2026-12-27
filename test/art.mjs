@@ -1,0 +1,4 @@
+// Draws the controller sheet and the app icons from img/src/controls.html and img/icon.svg: node test/art.mjs
+import {createRequire} from 'module'; import fs from 'fs'; import path from 'path'; const {chromium}=createRequire('/opt/node-tools/node_modules/')('playwright'); const b=await chromium.launch();
+let p=await b.newPage({viewport:{width:1600,height:900}}); await p.goto('file://'+path.resolve('img/src/controls.html')); await p.evaluate('document.fonts.ready'); await p.screenshot({path:'img/controls.png'});
+for(const s of [192,512]){ p=await b.newPage({viewport:{width:s,height:s}}); await p.setContent(`<style>body{margin:0;background:#0b111d}svg{width:${s}px;height:${s}px;display:block}</style>`+fs.readFileSync('img/icon.svg','utf8')); await p.screenshot({path:`img/icon-${s}.png`}); } process.exit(0);

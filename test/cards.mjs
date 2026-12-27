@@ -1,0 +1,12 @@
+// Takes the pictures on the track cards: node test/cards.mjs [track ids]. Run it again when a track or its scenery changes.
+// SHOTS: seconds into a clean run, then where the camera stands (see photo() in js/main.js). TRY="4,8,12" writes trial shots to out/ instead.
+import {createRequire} from 'module'; import http from 'http'; import fs from 'fs'; import path from 'path'; import { TRACKS } from '../js/tracks/index.js'; const {chromium}=createRequire('/opt/node-tools/node_modules/')('playwright');
+const SHOTS={tidebreaker:{t:15,a:-10,b:4,c:4},'grand-tour':{t:11,a:-10,b:4,c:4},nutcracker:{t:15,a:-10,b:4,c:4},'well-of-death':{t:7,a:9,b:4,c:1.6,far:0,fov:46},toboggan:{t:15,a:9,b:4,c:1.6,far:0,fov:46},'ember-ridge':{t:3,a:-10,b:4,c:4},whiteout:{t:15,a:9,b:4,c:1.6,far:0,fov:46}}; const ANY={t:9,a:-11,b:5,c:4.6};
+const mt={'.js':'text/javascript','.html':'text/html','.woff2':'font/woff2','.jpg':'image/jpeg','.png':'image/png'}; const srv=http.createServer((q,s)=>{const f=path.join('.',decodeURIComponent(q.url.split('?')[0]));fs.readFile(f,(e,d)=>{s.writeHead(e?404:200,{'content-type':mt[path.extname(f)]||'application/octet-stream'});s.end(d)})}).listen(0);
+const ids=process.argv.slice(2).length?process.argv.slice(2):TRACKS, b=await chromium.launch(); fs.mkdirSync('img/tracks',{recursive:true});
+await Promise.all(ids.map(async id=>{ const p=await b.newPage({viewport:{width:1280,height:720}}); p.on('pageerror',e=>console.log(id,e.message)); await p.goto(`http://localhost:${srv.address().port}/index.html?track=${id}`); await p.waitForFunction('window.__game?.ready',null,{timeout:240000});
+  await p.evaluate(`(()=>{const g=__game,R=g.api.r,rr=R.render;g.manual=true;g.bot=true;g.fixedDt=1/60;g.cfg.ghost=0;document.getElementById('intro').hidden=true;R.render=function(...a){if(!g.skip)rr.apply(R,a)};g.api.startRun(false);g.now=0;g.pic=(t,w,h,o)=>{g.skip=true;let n=0;while(g.time<t&&g.state!=='finish'&&n++<9000)g.frame(g.now+=16.67);g.skip=false;return g.api.photo(w,h,o)}})()`);
+  const take=async(f,s,w,h)=>fs.writeFileSync(f,Buffer.from((await p.evaluate(`__game.pic(${s.t},${w},${h},${JSON.stringify(s)})`)).split(',')[1],'base64'));
+  if(process.env.TRY){ let i=0; for(const t of process.env.TRY.split(',')) for(const v of [{a:-11,b:5,c:4.6},{a:9,b:4,c:1.6,far:0,fov:46}]) await take(`out/card-${id}-${i++}.jpg`,{t:+t,...v},480,270); }
+  else await take(`img/tracks/${id}.jpg`,SHOTS[id]||ANY,640,360);
+  console.log(id); await p.close(); })); process.exit(0);
