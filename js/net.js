@@ -68,7 +68,7 @@ function settle(b) {
 let busy = null, again = false;
 export function refresh() { // -> never fails, state.error says what went wrong
   if (!online || !my.group) return Promise.resolve(); if (busy) { again = true; return busy; } const code = my.group;
-  return busy = ask('GET', '/groups/' + code).then(b => { if (my.group === code) { state.board = b; state.error = null; settle(b); } }, e => { state.error = e.message; log('friends: no times,', e); }).then(() => { busy = null; changed(); if (again) { again = false; return refresh(); } });
+  return busy = ask('GET', '/groups/' + code).then(b => { if (my.group === code) { state.board = b; state.error = null; settle(b); catchUp(); } }, e => { state.error = e.message; log('friends: no times,', e); }).then(() => { busy = null; changed(); if (again) { again = false; return refresh(); } });
 }
 export const isTrack = id => Object.hasOwn(BOARDS, id ?? '');
 // The board of a track: one line per player, fastest first. { player, name, run, ms, splits, top, at, me }
@@ -100,11 +100,19 @@ function keepBox() { // before there is a name only the best lap of each track i
 }
 // every finished lap. `d` as in lap.js, `s` the time at each gate, `top` the top speed in m/s
 export function finished({ track, t, s, d, top = 0 }) {
-  if (!online || !BOARDS[track]) return; const why = wrong({ t, s, d }, BOARDS[track].gates); if (why) { log('friends: this lap does not count,', why); return; }
+  if (!online || !BOARDS[track]) return; tried.add(track + Math.round(t * 1000)); const why = wrong({ t, s, d }, BOARDS[track].gates); if (why) { log('friends: this lap does not count,', why); return; }
   const b = pack(d); let lap = ''; for (let i = 0; i < b.length; i += 8192) lap += String.fromCharCode(...b.subarray(i, i + 8192));
   box.push({ id: crypto.randomUUID(), board: BOARDS[track].board, t: Math.round(t * 1000) / 1000, s: s.map(x => Math.round(x * 1000) / 1000), top, lap: btoa(lap) }); keepBox(); send();
 }
 export const waiting = () => box.length;
+// The best laps the game keeps on this device (app/race.js). One that the board doesn't have, because it is from before there were friends or never arrived, is sent now
+const tried = new Set(); export const saved = track => { const L = read('best2.' + track, null); return L?.t > 0 && Array.isArray(L.d) ? L : null; };
+const missing = track => { const L = saved(track), r = times(track).find(r => r.me); return L && !(r?.ms <= Math.round(L.t * 1000)) ? L : null; };
+function catchUp() {
+  for (const track of Object.keys(BOARDS)) { const L = missing(track); if (!L || tried.has(track + Math.round(L.t * 1000)) || box.some(r => r.board === BOARDS[track].board && r.t <= L.t + .001)) continue; let top = 0; for (let i = 7; i < L.d.length; i += 7) { const v = Math.hypot(L.d[i] - L.d[i - 7], L.d[i + 1] - L.d[i - 6], L.d[i + 2] - L.d[i - 5]) * 20; if (v < 125) top = Math.max(top, v); } finished({ track, t: L.t, s: L.s, d: L.d, top }); }
+}
+// a best time on this device that can't go on the board, because it was driven before the track changed
+export const tooOld = track => { const L = missing(track); return !!L && !!wrong(L, BOARDS[track].gates); };
 export async function send() {
   if (!online || !my.name || sending) return; sending = true; clearTimeout(timer); let sent = 0; box = box.filter(live);
   while (box.length) {
