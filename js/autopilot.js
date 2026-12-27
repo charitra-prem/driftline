@@ -41,7 +41,7 @@ export class Autopilot {
     const f = -(dx * R[6] + dy * R[7] + dz * R[8]), r = dx * R[0] + dy * R[1] + dz * R[2];
     let a = Math.atan2(r, Math.max(f, 1)); if (car.drift) a += 0.55 * -car.slip; // aim with the direction of travel when sliding
     const o = this.out; o.steer = Math.max(-1, Math.min(1, a * (S[i].loop ? 3.2 : 4.2)));
-    const lim = this.vmax[Math.min(N - 1, i + Math.round(v * 0.05))]; o.gas = v < lim + 1 ? 1 : 0; o.brake = v > lim + 5 ? 1 : 0; if (!car.grounded) { o.brake = 0; o.steer = 0; o.gas = 1; }
+    const lim = this.vmax[Math.min(N - 1, i + Math.round(v * 0.05))]; o.gas = v < lim + 1 ? 1 : 0; o.brake = v > lim + 5 ? 1 : 0; if (!car.grounded) { o.brake = 0; o.steer = 0; o.gas = 1; } else if (o.brake && !car.drift && S[i].surf !== 1 && Math.abs(o.steer) > .38 && v > 53) o.brake = 0; // a brake press while steering starts a slide: just let go of the gas
     if (this.path.flat && car.grounded && !S[i].loop && v > 12) { // open road without a bowl: look where the car is sliding to and save it before the edge
       const T = .75, V = car.v, j = Math.min(N - 1, i + Math.round(v * T / 2)); let q = S[j], bd = 1e9; const x = car.p[0] + V[0] * T, z = car.p[2] + V[2] * T; for (let n = Math.max(0, j - 4); n <= Math.min(N - 1, j + 2); n++) { const d = (S[n].x - x) ** 2 + (S[n].z - z) ** 2; if (d < bd) { bd = d; q = S[n]; } }
       const u = (x - q.x) * q.r[0] + (z - q.z) * q.r[2], room = q.w / 2 - 2.5, over = Math.abs(u) - room;

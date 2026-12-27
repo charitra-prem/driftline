@@ -10,8 +10,8 @@ export class Input {
     const k = this.k, has = (...a) => a.some(x => k.has(x)); let steer = (has('ArrowRight', 'KeyD') ? 1 : 0) - (has('ArrowLeft', 'KeyA') ? 1 : 0), gas = has('ArrowUp', 'KeyW') ? 1 : 0, brake = has('ArrowDown', 'KeyS', 'ShiftLeft', 'ShiftRight') ? 1 : 0; let nx = 0, ny = 0;
     if (this.session) for (const src of this.session.inputSources) {
       const gp = src.gamepad; if (!gp) continue; const L = src.handedness === 'left', ax = gp.axes.length >= 4 ? [gp.axes[2], gp.axes[3]] : [gp.axes[0] || 0, gp.axes[1] || 0], b = i => gp.buttons[i] ? gp.buttons[i].value || (gp.buttons[i].pressed ? 1 : 0) : 0;
-      if (L) { const x = ax[0], a = Math.max(0, Math.abs(x) - .1) / .84; if (a > 0) steer = Math.sign(x) * Math.min(1, Math.pow(Math.min(1, a), 1.35) * this.sens); brake = Math.max(brake, b(0) > .12 ? Math.min(1, b(0) * 1.15) : 0, b(1) > .5 ? 1 : 0); this.edge('l4', b(4) > .5, 'cam'); this.edge('l5', b(5) > .5, 'menu'); nx += Math.abs(ax[0]) > .6 ? Math.sign(ax[0]) : 0; ny += Math.abs(ax[1]) > .6 ? Math.sign(ax[1]) : 0; }
-      // the right grip does nothing while driving: the middle finger rests on it
+      if (L) { const x = ax[0], a = Math.max(0, Math.abs(x) - .1) / .84; if (a > 0) steer = Math.sign(x) * Math.min(1, Math.pow(Math.min(1, a), 1.35) * this.sens); brake = Math.max(brake, b(0) > .12 ? Math.min(1, b(0) * 1.15) : 0); this.edge('l4', b(4) > .5, 'cam'); this.edge('l5', b(5) > .5, 'menu'); nx += Math.abs(ax[0]) > .6 ? Math.sign(ax[0]) : 0; ny += Math.abs(ax[1]) > .6 ? Math.sign(ax[1]) : 0; }
+      // the grips do nothing while driving: the middle fingers rest on them
       else { const y = -ax[1]; if (y > .15) gas = Math.max(gas, Math.min(1, (y - .15) / .55)); if (y < -.3) brake = Math.max(brake, Math.min(1, (-y - .3) / .4)); if (b(0) > .08) gas = Math.max(gas, Math.min(1, b(0) * 1.15)); this.edge('r4', b(4) > .5, 'ok', 'respawn'); this.edge('r5', b(5) > .5, 'back', 'restart'); this.edge('rt', b(0) > .6, 'trig'); nx += Math.abs(ax[0]) > .6 ? Math.sign(ax[0]) : 0; ny += Math.abs(ax[1]) > .6 ? Math.sign(ax[1]) : 0; }
     }
     // stick as a d-pad for menus, with repeat
