@@ -4,7 +4,7 @@ import { frame, photo, size, startLoop } from './app/frame.js';
 import { enter } from './app/headset.js';
 import { car, changeWeather, load, path } from './app/load.js';
 import { cardPic, hover, hud, ours, pause, setHud, toTitle } from './app/pages.js';
-import { fill, isPhone, playing, setupPhone } from './app/phone.js';
+import { fill, fullScreenTip, isPhone, playing, setupPhone } from './app/phone.js';
 import { setupPad } from './app/padsetup.js';
 import { startRun } from './app/race.js';
 import { dialog, drawCards, failed, readMap, status } from './app/startpage.js';
@@ -21,7 +21,7 @@ async function boot() {
   const s = isPhone ? { ar: false, vr: false } : await TV.support(), vr = s.ar || s.vr; setHud(new Hud()); hud.find = k => k === 'controls' ? `img/controls.png?v=${report.VERSION}` : cardPic(k); const bar = $('bar'); await load(cfg.track, p => { g.loadP = p; bar.style.width = p * 100 + '%'; }); toTitle(); [...TRACKS, 'controls'].forEach(k => hud.picture(k, 0, 0, 1, 1)); drawCards();
   report.log('headset support', s, 'layers', typeof XRWebGLBinding !== 'undefined'); $('room').hidden = !s.ar; $('dark').hidden = s.ar || !s.vr; $('flat').hidden = vr; // in a headset the joysticks only reach the game in the headset view
   document.body.classList.toggle('headset', vr);
-  if (!vr && !isPhone) status('Made for Meta Quest: open this page in its browser to play with your controllers.'); $('load').hidden = true; $('go').hidden = $('tracks').hidden = false; document.body.classList.add('ready');
+  if (!vr && !isPhone) status('Made for Meta Quest: open this page in its browser to play with your controllers.'); if (isPhone) status(fullScreenTip()); $('load').hidden = true; $('go').hidden = $('tracks').hidden = false; document.body.classList.add('ready');
   $('room').onclick = () => enter('immersive-ar'); $('dark').onclick = () => enter('immersive-vr'); $('flat').onclick = () => { snd.start(); $('intro').hidden = true; g.pt = 0; fill(); playing(true); canvas.focus(); input.flush(); };
   const file = $('file'); $('pick').onclick = () => file.click(); file.onchange = () => { const f = file.files[0]; file.value = ''; readMap(f); };
   addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); if (!$('intro').hidden) readMap(e.dataTransfer.files[0]); });

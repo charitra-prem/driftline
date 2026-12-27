@@ -17,8 +17,8 @@ await f(1); ok('Play is offered, not the headset view',await val('!document.getE
 if(only!=='pads')for(const d of ['drive','pad']){await p.evaluate(d=>document.querySelector(`[data-open=${d}]`).click(),d);await p.waitForTimeout(300);await pic('2'+d);await p.evaluate(d=>document.querySelector(`#${d} .close`).click(),d)}
 await p.waitForTimeout(100); await p.evaluate('document.getElementById("flat").click()'); await p.waitForTimeout(300); await val('document.fullscreenElement&&document.exitFullscreen()'); await p.waitForTimeout(300); await f();
 var ctl=async()=>{await f(1);return val('__game.input.read()')};
-if(only!=='pads'){ await pic('3title');
-ok('tracks by finger',(await at(300,490))==='title tracks'); await pic('4tracks'); ok('back by finger',(await at(1760,1008)).endsWith('main'),await val('__game.page'));
+if(only!=='pads'){ await f(40); await pic("3title");
+ok('tracks by finger',(await at(300,490))==='title tracks'); await f(40); await pic("4tracks"); ok('back by finger',(await at(1760,1008)).endsWith('main'),await val('__game.page'));
 ok('race by finger',(await at(300,410)).startsWith('count')); await f(200); ok('touch controls show',await val('!document.getElementById("touch").hidden'),await val('__game.state'));
 const G=await val('(()=>{const r=e=>{const q=document.getElementById(e).getBoundingClientRect();return [q.left+q.width/2,q.top+q.height/2]};return {gas:r("gas"),brake:r("brake")}})()'); await 0;
 await touch('touchStart',[[...G.gas,1]]); var v=await ctl(); ok('gas',v.gas===1&&v.brake===0&&v.steer===0,JSON.stringify(v));
@@ -26,8 +26,9 @@ await touch('touchStart',[[...G.gas,1],[150,300,2]]); await touch('touchMove',[[
 await touch('touchMove',[[(G.gas[0]+G.brake[0])/2-4,G.gas[1]+20,1],[60,300,2]]); v=await ctl(); ok('full left, thumb between the pedals presses both',v.steer===-1&&v.gas===1&&v.brake===1,JSON.stringify(v));
 await touch('touchMove',[[...G.gas,1],[80,300,2]]); v=await ctl(); ok('turning back answers at once',v.steer>-1&&v.steer<0&&v.brake===0,JSON.stringify(v)); await val('__game.bot=true'); await f(500); await pic('5race'); await val('__game.bot=null');
 await touch('touchEnd',[]); v=await ctl(); ok('all let go',v.steer===0&&v.gas===0&&v.brake===0,JSON.stringify(v));
-const press=async k=>{const q=await val(`(()=>{const r=document.querySelector('[data-key=${k}]').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`);await touch('touchStart',[[...q,1]]);await touch('touchEnd',[]);return f()}; const cam=await val('__game.cfg.cam'); await press('cam'); ok('camera button',await val('__game.cfg.cam')!==cam); await press('restart'); ok('restart button',(await val('__game.state'))==='count'); ok('pause button',(await press('menu')).startsWith('pause')); ok('touch controls gone in the menu',await val('document.getElementById("touch").hidden')); await pic('6pause'); await val('__game.cfg.cam=0');
+const press=async k=>{const q=await val(`(()=>{const r=document.querySelector('[data-key=${k}]').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`);await touch('touchStart',[[...q,1]]);await touch('touchEnd',[]);return f()}; const cam=await val('__game.cfg.cam'); await press('cam'); ok('camera button',await val('__game.cfg.cam')!==cam); await press('restart'); ok('restart button',(await val('__game.state'))==='count'); ok('pause button',(await press('menu')).startsWith('pause')); ok('touch controls gone in the menu',await val('document.getElementById("touch").hidden')); await f(40); await pic("6pause"); await val('__game.cfg.cam=0');
 ok('resume by finger',(await at(960,380)).startsWith('count')); await f(200);
+await p.setViewportSize({width:852,height:283}); await val('__game.bot=true'); await f(200); await pic('5safari'); await val('__game.bot=null'); // an iPhone in Safari with its bars and tabs showing
 await p.setViewportSize({width:390,height:844}); await f(); ok('upright phone pauses and asks to be turned',await val('__game.state==="pause"&&!document.getElementById("turn").hidden')); await pic('7upright'); await p.setViewportSize({width:844,height:390}); await f(); }
 if(only!=='touch'){ if(only){await val('__game.api.startRun(false)');await f(130);await val('__game.api.pause()');}
 // a PlayStation controller with known buttons

@@ -56,4 +56,5 @@ export function setupPhone() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) { letGo(); if (!input.session) pause(); snd.c && !input.session && snd.c.suspend().catch(() => {}); lock = null; } else { snd.c?.resume().catch(() => {}); if (isPhone && $('intro').hidden) awake(true); } });
   if (isPhone) report.log('phone', innerWidth + 'x' + innerHeight, 'at', devicePixelRatio, 'camera', cfg.cam);
 }
+export const fullScreenTip = () => isPhone && !document.documentElement.requestFullscreen && !navigator.standalone ? 'For a bigger picture: Share, then Add to Home Screen, and play from there.' : '';
 export const playing = on => { if (isPhone) awake(on); };
