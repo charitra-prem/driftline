@@ -43,8 +43,7 @@ The road runs in straight lines from point to point. Give a point a radius and i
 `on` takes any of these:
 
 - `surf`: `tarmac`, `dirt`, `ice`, `grass`, `neon` or `wood`
-- `w`: road width, usually 15 to 24
-- `wl`, `wr`: wall on the left or right, 1 or 0
+- `w`: road width. Roads have no side walls, so give them room: 23 to 25, and 28 to 32 where the car slides a lot
 - `lipL`, `lipR`: the left or right edge curls up into a wall this many metres high that you can ride, 0 or 8 to 15
 - `bump`: a rounded road that is higher in the middle, 0 to about 1
 
@@ -62,6 +61,10 @@ The road runs in straight lines from point to point. Give a point a radius and i
 - Keep separate pieces of road at least 14 m apart, or 9 m apart in height when they cross.
 - "corner too tight" in the browser console means the radius does not fit between its neighbours. Use a smaller `r` or move the points apart.
 
+## Open edges
+
+Nothing holds the car on the road. The ground is raised to the edge of the road, so a car that runs wide can drive back on, and the game puts it back at the last checkpoint when it has fallen, landed in water or stayed off for five seconds. Neon road, roads more than about 40 m above the hills and water channels keep their drop. Lean the corners with `bank: 1.3` to `1.6` where there is a drop beside them.
+
 ## Tall walls
 
 `lipL: 15` on a right-hand corner (or `lipR: 15` on a left-hand one) puts a wall on the outside, like a well of death.
@@ -69,15 +72,17 @@ The road runs in straight lines from point to point. Give a point a radius and i
 - Switch it on about 50 m before the corner and off again just after it. It needs about 40 m to grow and to shrink.
 - Give the corner `bank: 0`, a radius of 40 to 50, and checkpoints outside the wall section.
 - Four corners in a square, each with a radius of half the side, make a spiral. Drop or climb about 20 m per lap so the laps clear each other.
+- End the wall about 60 m before the finish, so nothing closes in the end of the course.
 - Both sides at once make a half-pipe. The wall works on every surface.
 
 ## Checking it
 
-Node.js is enough for the first two. Run them from the main folder of the project, and make an `out` folder there first.
+Node.js is enough for the first four. Run them from the main folder of the project, and make an `out` folder there first.
 
 - `node test/plot.mjs my-track` draws a map and lists places where two pieces of road are too close.
 - `node test/drive.mjs my-track 0.6,0.8,1,1.1` lets the computer driver race it at four skill levels. Set the author medal just under the best time, gold about 6% above it, silver about 18% above and bronze about 45% above.
-- `node test/restart.mjs my-track` starts from standstill at every checkpoint with a clumsy driver. If a jump cannot be cleared that way, players get stuck: add a super turbo or shorten the gap.
+- `node test/restart.mjs my-track` starts from standstill at every checkpoint with a slightly unsteady driver. If a jump cannot be cleared that way, players get stuck: add a super turbo or shorten the gap.
+- `node test/open.mjs my-track` drives on the real landscape with the game's own put-back rule, from a clean driver to a very clumsy one. The clean drivers at 0.72 must not be put back at all. It also says if the ground comes up through the road.
 - Open the game with `?track=my-track` at the end of the address to start on it.
 
 ## A new look
@@ -86,4 +91,4 @@ Add an entry to `js/themes.js`. It holds the sun, sky, haze, ground colours, sea
 
 ## Putting it online
 
-The page lists its scripts with a version number (`?v=15` in `index.html`) so that no browser mixes old and new files. Raise the number everywhere in `index.html` whenever you change something, and add a line for a new track file.
+The page lists its scripts with a version number (`?v=16` in `index.html`) so that no browser mixes old and new files. Raise the number everywhere in `index.html` whenever you change something, and add a line for a new track file.

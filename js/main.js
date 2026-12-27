@@ -1,6 +1,6 @@
 import { THREE, U, applyTheme, makeDetail, makeSky, skyMesh, ShadowMap } from './gfx.js';
 import { THEMES } from './themes.js';
-import { buildPath, buildRoad, Collider } from './track.js';
+import { buildPath, buildRoad, Collider, lostTime, through } from './track.js';
 import { buildWorld, buildLand } from './world.js';
 import { buildCar, ghostMaterial, LIVERIES } from './carmodel.js';
 import { Car, DT, WHEELS } from './physics.js';
@@ -77,15 +77,16 @@ function step() {
   const racing = g.state === 'race'; let c = ctl; if (g.state === 'title') c = pilot.drive(car); else if (g.state === 'finish') c = { steer: ctl.steer * .5, gas: 0, brake: .75 };
   if (racing && g.steps % GR === 0) snap(g.rec2, car); const s0 = car.s; car.step(c, path.pads); if (g.state === 'finish') { car.v[0] *= 1 - 1.3 * DT; car.v[2] *= 1 - 1.3 * DT; } if (racing) { g.steps++; g.time = g.steps * DT; g.maxV = Math.max(g.maxV, car.speed); }
   // gates count only when driven through in order, on or above the road
-  if (racing) { const k = g.cpDone, gi = k < path.cps.length ? path.cps[k] : path.finishI, o = path.S[gi], dx = car.p[0] - o.x, dy = car.p[1] - o.y, dz = car.p[2] - o.z, a = dx * o.f[0] + dy * o.f[1] + dz * o.f[2]; if (a >= 0 && a < 6 && Math.abs(dx * o.r[0] + dy * o.r[1] + dz * o.r[2]) < o.w / 2 + 2 && dy > -4 && dy < 12) passGate(k); }
+  if (racing) { const k = g.cpDone; if (through(path, k < path.cps.length ? path.cps[k] : path.finishI, car.p)) passGate(k); }
   if (g.state === 'title' && (car.s >= path.finishI * 2 - 10 || car.offroad > 1 || car.p[1] < -2)) { place(car, path.startI); syncPrev(); fx.clear(); }
   if (car.impact > .08) { snd.hit(car.impact); if (racing && car.impact > .14) input.tap('hit', car.impact); fx.burst([car.p[0], car.p[1] - .1, car.p[2]], car.v, 16 * car.impact); if (car.impact > .12) camS.calm = 1; car.impact = 0; }
   if (car.landed > .1) { snd.land(car.landed); if (racing && car.landed > .2) input.tap('land', car.landed); fx.land(car.p, car.surf, car.landed); car.landed = 0; }
   if (car.padT) { car.padT = 0; snd.boost(car.boostK); input.tap('boost'); } void s0;
 }
 function watchLost(dt) { // off the road, upside down or in the sea
-  const o = path.S[clamp(Math.round(car.s / 2), 0, path.N - 1)], wet = car.p[1] < 1.1 && land.h(car.p[0], car.p[2]) < .3, off = car.offroad > .6 || car.flipped > .6 || (car.p[1] < o.y - 9 && !o.loop && !o.gap) || wet;
-  g.lost = off ? g.lost + dt : 0; g.hint = off ? (input.session ? 'Press A to go back to the checkpoint' : 'Press R to go back to the checkpoint') : g.time < 7 && !g.best && g.state === 'race' ? [1, 2, 3].includes(car.surf) ? 'Loose ground slides by itself, just steer' : (input.session ? 'Drift above 190 km/h: steer first, then hold the left trigger' : 'Drift above 190 km/h: steer first, then hold down') : null; if (g.lost > (wet ? .7 : 4)) respawn(true);
+  const limit = lostTime(path, car, land), off = limit > 0;
+  const next = path.cps[g.cpDone] ?? path.finishI, missed = g.state === 'race' && car.grounded && car.s > next * 2 + 30;
+  g.lost = off ? g.lost + dt : 0; g.hint = missed && !off ? 'You missed a checkpoint. ' + (input.session ? 'Press A' : 'Press R') + ' to go back' : off ? (input.session ? 'Press A to go back to the checkpoint' : 'Press R to go back to the checkpoint') : g.time < 7 && !g.best && g.state === 'race' ? [1, 2, 3].includes(car.surf) ? 'Loose ground slides by itself, just steer' : (input.session ? 'Drift above 190 km/h: steer first, then hold the left trigger' : 'Drift above 190 km/h: steer first, then hold down') : null; if (off && g.lost > limit) respawn(true);
 }
 
 // ---- camera ----

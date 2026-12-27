@@ -2,9 +2,9 @@
 export default {
   id: 'well-of-death', name: 'Well of Death', theme: 'mela', seed: 31, blurb: 'Maut ka Kuan: two wooden wells and a wall in every corner',
   wheels: [[-215, 60, 1, 0.5], [215, 95, 1.1, -0.6]], // big wheels: x, z, size, direction
-  medals: [33.5, 35.5, 40, 53],
+  medals: [35, 36.5, 41.5, 55],
   points: [
-    { x: -390, z: 120, y: 12, on: { surf: 'wood', w: 17, wl: 1, wr: 1 } },
+    { x: -390, z: 120, y: 12, on: { surf: 'wood', w: 21 } },
     { x: -360, z: 120, y: 12, start: 1 },
     { x: -230, z: 120, y: 12, on: { lipL: 15 } },
     // first well: one lap up
@@ -16,8 +16,8 @@ export default {
     // out of the top and over the gap
     { x: -24, z: 120, y: 35, g: 0 },
     { x: 10, z: 120, y: 37.5, g: 0.12, gap: 1 },
-    { x: 44, z: 120, y: 37, g: -0.12, gapEnd: 1, on: { w: 20 } },
-    { x: 84, z: 120, y: 35, g: 0, on: { lipL: 13, lipR: 13, w: 18 } },
+    { x: 44, z: 120, y: 37, g: -0.12, gapEnd: 1, on: { w: 24 } },
+    { x: 84, z: 120, y: 35, g: 0, on: { lipL: 13, lipR: 13, w: 22 } },
     // half-pipe snake
     { x: 160, z: 120, y: 35, r: 48, bank: 0 },
     { x: 160, z: 20, y: 35, r: 48, bank: 0 },
@@ -39,7 +39,7 @@ export default {
     { x: -200, z: -86, y: 11, on: { lipR: 15 } },
     { x: -300, z: -86, y: 11, r: 46, bank: 0 },
     { x: -300, z: 8, y: 11, r: 46, bank: 0 },
-    { x: -240, z: 8, y: 11, on: { lipR: 0 } },
+    { x: -240, z: 8, y: 11, on: { lipR: 0, w: 30 } },
     { x: -140, z: 8, y: 11, finish: 1 },
     { x: -50, z: 8, y: 11 },
   ],

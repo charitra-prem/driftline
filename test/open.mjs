@@ -1,0 +1,11 @@
+// Drives on the real landscape with open road edges and the game's own rule for putting a lost car back.
+// node test/open.mjs track : the game's driver at several skills, then clumsy ones. "back" counts how often the car was put back.
+import {buildPath,buildRoad,Collider} from '../js/track.js'; import {Car,DT} from '../js/physics.js'; import {Autopilot} from '../js/autopilot.js'; import {buildLand} from '../js/world.js'; import {THEMES} from '../js/themes.js'; import {lostTime,through} from '../js/track.js';
+const def=(await import('../js/tracks/'+(process.argv[2]||'tidebreaker')+'.js')).default,path=buildPath(def),road=buildRoad(path),col=new Collider(path,road),S=path.S,land=buildLand(path,def,THEMES[def.theme]);
+let poke=0,step=[];const C=road.C;for(let i=0;i<path.N;i++){if(S[i].gap||S[i].loop)continue;for(let j=0;j<C;j++){const k=(i*C+j)*3,h=road.pos[k+1]-land.h(road.pos[k],road.pos[k+2]);if(h<.03)poke++;if((j===0||j===C-1)&&!S[i].lip)step.push(h)}}step.sort((a,b)=>a-b);
+console.log(def.id,'ground through road at',poke,'points; edge drop median',step[step.length>>1].toFixed(2),'m;',(step.filter(x=>x<.95).length/step.length*100|0)+'% of the edges can be driven back over');
+for(const [lag,noise,skill] of [[0,0,.72],[0,0,.92],[0,0,1],[.1,.08,.75],[.12,.1,.85],[.16,.2,.7]])for(const seed of lag?[1,2]:[1]){let r=seed*7919;const rnd=()=>(r=r*16807%2147483647)/2147483647,car=new Car(col,(x,z)=>land.h(x,z)),ap=new Autopilot(path,skill,lag?6.5:3.6),q=[];let t=0,n=0,back=0,off=0,cp=path.startI,cur={steer:0,gas:1,brake:0},nn=0,lost=0,log=[],g=0;const gates=[...path.cps,path.finishI];
+const put=i=>{const s=S[i];car.s=s.s;car.reset([s.x,s.y,s.z],s.f,s.u);q.length=0;lost=0};put(cp);
+for(;t<220;t+=DT,n++){q.push({...ap.drive(car)});if(n%40==0)nn=(rnd()*2-1)*noise;if(q.length>lag/DT)cur=q.shift();car.step(lag?{...cur,steer:Math.max(-1,Math.min(1,cur.steer*(noise<.15?.8:.55)+nn))}:cur,path.pads);if(car.offroad>0)off+=DT;const G=gates[g];if(through(path,G,car.p)){if(++g===gates.length)break;cp=G}
+const lim=lostTime(path,car,land);lost=lim?lost+DT:0;if(lim&&lost>lim){back++;log.push((car.s|0)+":"+g);put(cp);if(back>14)break}}
+console.log(` lag ${lag} noise ${noise} skill ${skill}: ${t<220&&back<15?t.toFixed(1)+' s':'NOT FINISHED'}, put back ${back}, off road ${off.toFixed(1)} s`,log.slice(0,10).join(' '))}

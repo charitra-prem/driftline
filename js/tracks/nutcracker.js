@@ -2,9 +2,9 @@
 export default {
   id: 'nutcracker', name: 'Nutcracker', theme: 'christmas', seed: 25, blurb: 'Wooden floors, odd corners and walls you can ride',
   landmark: [60, -64, 5], // a giant tree in the middle: x, z, size
-  medals: [42, 44.5, 50, 64],
+  medals: [43.5, 45.5, 51, 66],
   points: [
-    { x: -330, z: 200, y: 30, on: { surf: 'wood', w: 18, wl: 1, wr: 1 } },
+    { x: -330, z: 200, y: 30, on: { surf: 'wood', w: 22 } },
     { x: -300, z: 200, y: 30, start: 1 },
     // kink
     { x: -166, z: 200, y: 30, r: 40 },
@@ -23,8 +23,8 @@ export default {
     // jump
     { x: -84, z: -2, y: 42, g: 0 },
     { x: -40, z: -2, y: 45, g: 0.13, gap: 1 },
-    { x: -12, z: -2, y: 44.8, g: -0.12, gapEnd: 1, on: { w: 20 } },
-    { x: 60, z: -2, y: 41, g: 0, cp: 1, on: { w: 18 } },
+    { x: -12, z: -2, y: 44.8, g: -0.12, gapEnd: 1, on: { w: 30 } },
+    { x: 60, z: -2, y: 41, g: 0, cp: 1, on: { w: 24 } },
     // leans the wrong way
     { x: 146, z: -2, y: 42, r: 38, bank: -0.5 },
     { x: 146, z: 95, y: 43, r: 36, bank: 0.6 },
@@ -38,9 +38,9 @@ export default {
     { x: 280, z: 30, y: 17, on: { lipR: 0 } },
     { x: 280, z: -20, y: 15, cp: 1 },
     // frozen stretch
-    { x: 280, z: -50, y: 14, on: { surf: 'ice', w: 24 } },
+    { x: 280, z: -50, y: 14, on: { surf: 'ice', w: 28 } },
     { x: 280, z: -125, y: 13, r: 66, bank: 1.6 },
-    { x: 150, z: -125, y: 13, on: { surf: 'wood', w: 18 } },
+    { x: 150, z: -125, y: 13, on: { surf: 'wood', w: 22 } },
     // logs
     { x: 104, z: -125, y: 13, cp: 1 }, { x: 88, z: -125, y: 14.3 }, { x: 72, z: -125, y: 13 }, { x: 54, z: -125, y: 14.3 }, { x: 38, z: -125, y: 13 },
     // half-pipe snake
@@ -53,7 +53,7 @@ export default {
     // last wall
     { x: -310, z: -125, y: 15, r: 40, bank: 0 },
     { x: -310, z: -42, y: 14, r: 40, bank: 0 },
-    { x: -262, z: -42, y: 14, on: { lipR: 0 } },
+    { x: -262, z: -42, y: 14, on: { lipR: 0, w: 30 } },
     { x: -120, z: -42, y: 14, finish: 1 },
     { x: -20, z: -42, y: 14 },
   ],

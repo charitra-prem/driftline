@@ -114,10 +114,11 @@ export function buildPath(def) {
       const p = events[e].p; if (p.on) cur = { ...cur, ...p.on }; if (p.gap) gap = true; if (p.gapEnd) gap = false;
       if (p.cp) cps.push(i); if (p.start) startI = i; if (p.finish) finishI = i; e++;
     }
-    Object.assign(S[i], cur); S[i].gap = gap;
+    Object.assign(S[i], cur); S[i].gap = gap; S[i].wl = S[i].wr = 0;
   }
   const w = S.map(o => o.w); for (let i = 0; i < N; i++) { let a = 0, c = 0; for (let d = -6; d <= 6; d++) { const q = i + d; if (q >= 0 && q < N && S[q].gap === S[i].gap) { a += w[q]; c++; } } S[i].w = a / c; }
   const lip = lips(S);
+  rails(S);
   const nearest = (x, z, u) => { let b = 0, bd = 1e9; for (let i = 0; i < N; i++) { if (S[i].loop) continue; const d = (S[i].x - x) ** 2 + (S[i].z - z) ** 2; if (d < bd) { bd = d; b = i; } } return b; };
   const pads = PADS.map(p => { const i = nearest(p.x, p.z); return { s: i * DS, i, u: p.u, k: p.k, len: 14, half: p.half || 3.4 }; }).sort((a, b) => a.s - b.s);
   return { S, N, DS, length: len, startI, finishI, cps, pads, loopRange: raw.loopRange, lip, lat: lip ? 28 : LAT };
@@ -134,6 +135,7 @@ function linePath(l) {
     o.f = f; o.r = r; o.u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]]; o.loop = o.u[1] < 0.55 ? 1 : 0; o.h = Math.atan2(f[0], -f[2]); o.bank = o.loop ? 0 : Math.asin(Math.max(-1, Math.min(1, -r[1])));
   }
   for (let i = 0; i < N; i++) { const a = S[clampI(i - 3)], b = S[clampI(i + 3)]; let d = b.h - a.h; d = Math.atan2(Math.sin(d), Math.cos(d)); S[i].k = S[i].loop ? 0 : d / (Math.max(1, b.s - a.s)); }
+  rails(S);
   const pads = (l.pads || []).map(([i, k, to, time]) => ({ s: i * DS, i, u: 0, k, to, time, len: 14, half: Math.min(6, S[i].w / 2 - 2) }));
   return { S, N, DS, length: (N - 1) * DS, startI: l.start, finishI: l.finish, cps: l.cps, pads, loopRange: null, lip: false, lat: LAT, flat: true };
 }
@@ -152,6 +154,8 @@ function lips(S) {
   }
   return any;
 }
+// Roads are open at the sides. Only a tall wall has a rail, along its top.
+function rails(S) { for (const o of S) { o.wl = o.lip?.[-1] ? 1 : 0; o.wr = o.lip?.[1] ? 1 : 0; } }
 // How far the road reaches from its middle on one side, measured along the surface
 export const reach = (o, side) => o.w / 2 + (o.lip?.[side]?.len || 0);
 // Cross-section: surface distance u from the middle -> [sideways, up] in the road's own frame
@@ -266,4 +270,21 @@ export class Collider {
       cb(nx / l, ny / l, nz / l, r - d, t.wall);
     }
   }
+}
+
+// Has the car just gone through the gate at sample i? Counts across the whole road, up a tall wall too.
+export function through(path, i, p) {
+  const o = path.S[i], x = p[0] - o.x, y = p[1] - o.y, z = p[2] - o.z, a = x * o.f[0] + y * o.f[1] + z * o.f[2], u = x * o.r[0] + y * o.r[1] + z * o.r[2], l = o.lip?.[u < 0 ? -1 : 1];
+  return a >= 0 && a < 6 && Math.abs(u) < o.w / 2 + 2 + (l ? l.R : 0) && y > -4 && y < 12 + (l ? l.R : 0);
+}
+
+// Is the car off the course? 0 when all is well, otherwise the seconds it may stay lost before it is put back at the checkpoint.
+// Little time when it has fallen or is in the water, more when it is on ground from which it can drive back.
+export function lostTime(path, car, land) {
+  const { S, N } = path, i0 = Math.max(0, Math.min(N - 1, Math.round(car.s / 2))), [x, y, z] = car.p; let o = S[i0], bd = 1e9; const on = S[i0];
+  if (y < 1.1 && land.h(x, z) < 0.3) return 0.5;
+  if (car.flipped > 0.6) return 1.2;
+  if (!(car.offroad > 0.2) && !(y < on.y - 9 && !on.loop && !on.gap)) return 0;
+  for (let i = Math.max(0, i0 - 40); i < Math.min(N, i0 + 60); i++) { const d = (S[i].x - x) ** 2 + (S[i].z - z) ** 2; if (d < bd) { bd = d; o = S[i]; } }
+  return y < o.y - 3 || bd > 60 * 60 ? 1 : 5;
 }

@@ -61,17 +61,26 @@ attribute vec3 aMat; varying vec3 vW,vN,vC,vM; varying vec3 vL;
 #if defined(SWAY)||defined(CROWD)
 uniform float uTime;
 #endif
+#ifdef CROWD
+// people: aMat.x says which part (0 shirt, 1 skin, 2 hair, 3 trousers, 4 shoes), aMat.y is -1 or 1 on the arms. Every person gets their own colours, pose and rhythm.
+vec3 pick(float k,vec3 a,vec3 b,vec3 c,vec3 d){return k<.25?a:k<.5?b:k<.75?c:d;}
+#endif
 void main(){vec4 p=vec4(position,1.);vec3 n=normal;vC=color;vM=aMat;vL=position;
+#ifdef CROWD
+  vec2 id=vec2(instanceMatrix[3].x,instanceMatrix[3].z);float ph=fract(sin(dot(id,vec2(12.9,78.2)))*437.5),p2=fract(ph*17.3),p3=fract(ph*61.7),beat=uTime*(3.2+1.6*p2)+ph*40.;
+  float part=aMat.x;vec3 cs=pick(p2,vec3(.72,.44,.30),vec3(.50,.27,.16),vec3(.25,.12,.07),vec3(.80,.55,.42)),ch=pick(p3,vec3(.02,.014,.01),vec3(.06,.03,.015),vec3(.30,.17,.06),vec3(.015)),ct=pick(ph,vec3(.03,.05,.12),vec3(.04),vec3(.22,.17,.11),vec3(.08,.11,.17));
+  vC=color*(part<.5?instanceColor:part<1.5?cs:part<2.5?ch:part<3.5?ct:vec3(.5));vM=vec3(part>1.5&&part<2.5?.35:.12,.03,0.);
+  // arms turn at the shoulder: some hang, some wave, some are held up
+  if(aMat.y!=0.){float up=p3<.5?.12:p3<.78?(aMat.y>0.?2.5+.35*sin(beat*1.6):.15):2.7+.22*sin(beat+aMat.y*.6);float ca=cos(up*aMat.y),sa=sin(up*aMat.y);vec2 c=vec2(aMat.y*.2,1.42),q=p.xy-c;p.xy=c+vec2(q.x*ca-q.y*sa,q.x*sa+q.y*ca);n.xy=vec2(n.x*ca-n.y*sa,n.x*sa+n.y*ca);}
+  p.x+=sin(beat*.5)*.035*p.y;if(p3>.78)p.y+=.10*abs(sin(beat));
+#endif
 #ifdef USE_INSTANCING
   p=instanceMatrix*p;n=mat3(instanceMatrix)*n;
-  #ifdef USE_INSTANCING_COLOR
+  #if defined(USE_INSTANCING_COLOR)&&!defined(CROWD)
   vC*=instanceColor;
   #endif
 #endif
 vec4 w=modelMatrix*p;
-#ifdef CROWD
-  float ph=fract(sin(dot(floor(w.xz*2.),vec2(12.9,78.2)))*437.5);w.y+=max(0.,sin(uTime*(5.+3.*ph)+ph*40.))*.28*step(.35,ph)*position.y;
-#endif
 #ifdef SWAY
   float k=SWAY*position.y*position.y;w.x+=sin(uTime*1.3+w.x*.12+w.z*.1)*k;w.z+=cos(uTime*1.1+w.z*.13)*k*.7;
 #endif

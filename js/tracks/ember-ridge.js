@@ -1,9 +1,9 @@
 // Ember Ridge: a short rally stage. Dirt hairpins, a wooden jump and a rounded road that tries to throw you off.
 export default {
   id: 'ember-ridge', name: 'Ember Ridge', theme: 'redisland', seed: 21, blurb: 'Short rally stage with hairpins and a rounded road',
-  medals: [24, 25.5, 28.3, 35],
+  medals: [23.8, 25.5, 28.5, 36],
   points: [
-    { x: -290, z: 180, y: 12, on: { surf: 'dirt', w: 18, wl: 1, wr: 1 } },
+    { x: -290, z: 180, y: 12, on: { surf: 'dirt', w: 23 } },
     { x: -262, z: 180, y: 12, start: 1 },
     { x: -200, z: 180, y: 12 },
     { x: -120, z: 180, y: 14, r: 40, bank: 1.2 },
@@ -14,13 +14,13 @@ export default {
     { x: -92, z: -72, y: 25, r: 36, bank: 1.2 },
     { x: -30, z: -72, y: 24, g: 0, on: { surf: 'wood' } },
     { x: 34, z: -72, y: 27.5, g: 0.13, gap: 1 },
-    { x: 78, z: -72, y: 27, g: -0.12, gapEnd: 1, on: { surf: 'tarmac', w: 20 } },
+    { x: 78, z: -72, y: 27, g: -0.12, gapEnd: 1, on: { surf: 'tarmac', w: 25 } },
     { x: 140, z: -72, y: 22, g: 0 },
     { x: 212, z: -72, y: 21, r: 48, bank: 1.3 },
-    { x: 212, z: -10, y: 20, cp: 1, on: { w: 15, bump: 0.8 } },
+    { x: 212, z: -10, y: 20, cp: 1, on: { w: 20, bump: 0.8 } },
     { x: 212, z: 56, y: 17, r: 38 },
     { x: 306, z: 56, y: 15, r: 42 },
-    { x: 306, z: 128, y: 13, on: { surf: 'dirt', w: 20, bump: 0 } },
+    { x: 306, z: 128, y: 13, on: { surf: 'dirt', w: 25, bump: 0 } },
     { x: 306, z: 190, y: 12, r: 46, bank: 1.4, cp: 1 },
     { x: 190, z: 190, y: 12 }, { x: 174, z: 190, y: 13.8 }, { x: 158, z: 190, y: 12.2 },
     { x: 40, z: 190, y: 12, finish: 1 },

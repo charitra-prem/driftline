@@ -3,11 +3,11 @@
 import { cornering } from './physics.js';
 import { section } from './track.js';
 export class Autopilot {
-  constructor(path, skill = 1) {
+  constructor(path, skill = 1, margin = 3.6) { // margin: how far the line stays from the edges
     this.path = path; this.skill = skill; const { S, N } = path;
     // racing line: relaxed towards minimum curvature inside the road
     const off = new Float32Array(N), px = S.map(o => o.x), pz = S.map(o => o.z);
-    const lim = i => Math.max(0, S[i].w / 2 - 3.6);
+    const lim = i => Math.max(0, S[i].w / 2 - margin);
     for (let it = 0; it < 900; it++) for (let i = 3; i < N - 3; i++) {
       if (S[i].loop || S[i].gap) { continue; }
       const a = i - 3, b = i + 3, ax = px[a] + S[a].r[0] * off[a], az = pz[a] + S[a].r[2] * off[a], bx = px[b] + S[b].r[0] * off[b], bz = pz[b] + S[b].r[2] * off[b];

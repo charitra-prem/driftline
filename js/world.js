@@ -1,6 +1,6 @@
 // Turns path samples + a theme into the visible world: road, structures, landscape, planting, crowd.
 import { THREE, U, mat, solidVS, solidFS, Geo, lin, cv, rng, NOISE } from './gfx.js';
-import { SURF, reach } from './track.js';
+import { SURF, bowl, reach } from './track.js';
 import { decorate, lampRows } from './decor.js';
 const { M4, V3 } = { M4: THREE.Matrix4, V3: THREE.Vector3 };
 const sst = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
@@ -14,12 +14,15 @@ function noise2(seed) {
   return { n, fbm: (x, z, o = 5) => { let a = 0.5, s = 0; for (let i = 0; i < o; i++) { s += a * n(x, z); x = x * 2.03 + 11.3; z = z * 2.03 + 5.7; a *= 0.5; } return s; } };
 }
 
+const STEP_DOWN = 0.6;
 // ---- landscape height field, shaped to fit the road ----
 export function buildLand(path, def, th) {
   const { S, N } = path; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const o of S) { x0 = Math.min(x0, o.x); x1 = Math.max(x1, o.x); z0 = Math.min(z0, o.z); z1 = Math.max(z1, o.z); }
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, half = Math.max(x1 - x0, z1 - z0) / 2 + 40, ext = half + 330, step = 5, W = Math.ceil(ext * 2 / step) + 1, H = new Float32Array(W * W), near = new Float32Array(W * W).fill(200);
   const nz = noise2(def.seed || 7), L = th.land, bx = i => cx - ext + i * step, X0 = cx - ext, Z0 = cz - ext;
   const buckets = new Map(), B = 50, key = (a, b) => a * 1000 + b; for (let i = 0; i < N; i += 2) { const o = S[i]; if (o.gap || (o.loop && o.u[1] < 0.8 && !path.flat)) continue; const k = key(Math.floor((o.x - X0) / B), Math.floor((o.z - Z0) / B)); let a = buckets.get(k); if (!a) buckets.set(k, a = []); a.push(o); }
+  // how far below the road the ground lies: just a step, so a car that runs wide can drive back on, but deep under tall walls to leave room for their scaffolding
+  { const want = S.map(o => o.loop ? 2.4 : o.lip ? L.hug || 2.4 : STEP_DOWN), R = 14; S.forEach((o, i) => { let a = 0; for (let d = -R; d <= R; d++) a += want[Math.max(0, Math.min(N - 1, i + d))]; o.dep = Math.max(want[i] === STEP_DOWN ? STEP_DOWN : 0, a / (2 * R + 1)); }); }
   const water = (def.water || []), sea = L.sea || [];
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
     const x = bx(i), z = Z0 + j * step; let h = L.base + L.amp * (nz.fbm(x * L.scale, z * L.scale) * 1.1 + 0.12); const rd = nz.fbm(x * L.scale * 2.3 + 40, z * L.scale * 2.3, 4); h += Math.max(0, h - L.base) * rd * 1.6;
@@ -29,7 +32,13 @@ export function buildLand(path, def, th) {
     for (const w of water) { let d = 1e9; for (let k = 0; k < w.pts.length - 1; k++) { const [ax, az] = w.pts[k], [qx, qz] = w.pts[k + 1], ex = qx - ax, ez = qz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez))); d = Math.min(d, Math.hypot(x - ax - ex * t, z - az - ez * t)); } d += wob * 0.12; h = mix(-7, h, sst(w.r * 0.55, w.r * 1.7, d)); }
     // road: never above it, hugging it on dirt and grass
     const gx = Math.floor((x - X0) / B), gz = Math.floor((z - Z0) / B); let cap = 1e9, hugW = 0, hugY = 0, nd = 200;
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = buckets.get(key(gx + a, gz + b)); if (!l) continue; for (const o of l) { const d = Math.hypot(x - o.x, z - o.z) - o.w / 2; nd = Math.min(nd, o.lip ? d - 14 : d); const low = o.y - Math.abs(o.r[1]) * o.w / 2; const own = !o.loop && (o.surf === SURF.dirt || o.surf === SURF.grass), hug = own || (L.hug && !o.loop), c = low - (own ? 1.0 : L.hug || 2.4) + Math.max(0, d - 5) * 0.62; if (c < cap) cap = c; if (hug) { const w = (1 - sst(4, 42, d)); if (w > hugW) { hugW = w; hugY = low - (own ? 1.0 : L.hug); } } } }
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = buckets.get(key(gx + a, gz + b)); if (!l) continue; for (const o of l) {
+      const dist = Math.hypot(x - o.x, z - o.z), d = dist - o.w / 2; nd = Math.min(nd, o.lip ? d - 14 : d); const own = !o.loop && (o.surf === SURF.dirt || o.surf === SURF.grass), tame = !o.loop && Math.abs(o.r[1]) < 0.5 && !(o.lip && d > -2);
+      // height of the road surface at this side, carried on past its edge, so the ground meets both edges of a leaning road
+      const lat = (x - o.x) * o.r[0] + (z - o.z) * o.r[2], side = tame ? o.r[1] * Math.max(-o.w / 2, Math.min(o.w / 2, lat)) : -Math.abs(o.r[1]) * o.w / 2, lift = tame && !path.flat && !o.bump ? Math.min(o.edge || 0, bowl(o.surf, Math.min(o.w / 2, Math.abs(lat)), o.w / 2, 0)) : 0, along = (x - o.x) * o.f[0] + (z - o.z) * o.f[2], rise = tame ? o.f[1] * Math.max(-14, Math.min(14, along)) : 0, ground = o.y + side + rise + lift - o.dep;
+      const c = ground + Math.max(0, d - 5) * 0.62 + (tame ? Math.max(0, Math.abs(along) - 6) * 0.5 : 0); if (c < cap) cap = c; // the piece of road straight beside this spot decides, not the next bend
+      if (!o.loop && Math.abs(along) < 6) { const w = (1 - sst(4, 42, d)) * (own || L.hug ? 1 : 1 - (o.surf === SURF.neon ? sst(12, 26, ground - h) : sst(26, 44, ground - h))); if (w > hugW) { hugW = w; hugY = ground; } }
+    } }
     if (hugW > 0) h = mix(h, Math.max(hugY, -20), hugW * (h < -2 && hugY > 12 ? 0.0 : 1)); h = Math.min(h, cap);
     H[j * W + i] = h; near[j * W + i] = nd;
   }
@@ -115,7 +124,7 @@ function roadMeshes(path, road, th, group) {
   }
   // boost pads
   const pm = mat({ transparent: true, glow: true, offset: -2, vs: 'attribute vec4 aS;varying vec3 vW;varying vec4 vS;void main(){vW=position+normal*.035;vS=aS;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}', fs: /* glsl */`varying vec3 vW;varying vec4 vS;
-    void main(){float u=vS.x,t=vS.y,k=vS.z;float f=fract(t*3.-abs(u)*.75-uTime*2.6);float fw=fwidth(t*3.-abs(u)*.75)*1.5;float ch=smoothstep(0.,fw+.03,f)*smoothstep(.52+fw,.5,f);float b=max(smoothstep(.93,.96,abs(u)),max(smoothstep(.03,.015,t),smoothstep(.97,.985,t)));
+    void main(){float u=vS.x,t=vS.y,k=vS.z;float f=fract(t*3.+abs(u)*.75-uTime*2.6);float fw=fwidth(t*3.+abs(u)*.75)*1.5;float ch=smoothstep(0.,fw+.03,f)*smoothstep(.52+fw,.5,f);float b=max(smoothstep(.93,.96,abs(u)),max(smoothstep(.03,.015,t),smoothstep(.97,.985,t)));
     vec3 a=k>1.5?vec3(1.,.09,.04):vec3(1.,.62,.03),h=k>1.5?vec3(1.,.5,.2):vec3(1.,.95,.5);vec3 c=mix(a*.22,mix(a,h,ch*.3)*1.05,max(ch,b));float g=max(ch*.5,b*.7);gl_FragColor=vec4(enc(haze(c,vW)),.94);gl_FragColor.a=.94;}` });
   const p = [], n = [], s = [], ix = []; let c = 0;
   const at = (i, u) => { const c0 = i * C, e0 = road.U[c0], t = (u - e0) / (road.U[c0 + C - 1] - e0) * (C - 1), j = Math.max(0, Math.min(C - 2, Math.floor(t))), f = t - j, a = (i * C + j) * 3, b = a + 3; return [0, 1, 2].map(k => mix(pos[a + k], pos[b + k], f)).concat([0, 1, 2].map(k => mix(nor[a + k], nor[b + k], f))); };
@@ -193,7 +202,8 @@ function structures(path, road, land, th, group) {
   const scr = mat({ uniforms: { uT: { value: lt } }, side: THREE.DoubleSide, vs: 'attribute vec2 aUv;varying vec2 vT;varying vec3 vW;void main(){vT=aUv;vW=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fs: 'varying vec2 vT;varying vec3 vW;uniform sampler2D uT;void main(){vec3 c=texture2D(uT,vT).rgb;c=pow(c,vec3(2.2))*1.5+vec3(.004);float g=max(c.r,max(c.g,c.b));gl_FragColor=vec4(enc(haze(c,vW)),sat(g*.35));}' });
   const sp = [], suv = [], six = []; const gg = new Geo();
   const gate = (i, row) => {
-    const o = S[i], hw = o.w / 2 + 1.5, H = 8.6, base = (u, h, d = 0) => [0, 1, 2].map(k => [o.x, o.y, o.z][k] + o.r[k] * u + o.u[k] * h + o.f[k] * d), col = row === 1 ? lin('#39cfff') : lin('#ffffff'), body = row === 1 ? lin('#e9eef2') : wht, R = o.r, F = o.f, Up = o.u;
+    const o = S[i], tall = Math.max(0, ...[-1, 1].map(q => { const l = o.lip?.[q]; return l ? l.R * (1 - Math.cos(l.len / l.R)) : 0; })), side = Math.max(0, ...[-1, 1].map(q => { const l = o.lip?.[q]; return l ? l.R * Math.sin(Math.min(1.57, l.len / l.R)) : 0; })), hw = o.w / 2 + 1.5 + side, H = 8.6 + tall, // stands outside a tall wall and above it
+      base = (u, h, d = 0) => [0, 1, 2].map(k => [o.x, o.y, o.z][k] + o.r[k] * u + o.u[k] * h + o.f[k] * d), col = row === 1 ? lin('#39cfff') : lin('#ffffff'), body = row === 1 ? lin('#e9eef2') : wht, R = o.r, F = o.f, Up = o.u;
     for (const sd of [-1, 1]) { gg.box(base(sd * (hw + 0.5), H / 2 - 1), 0.7, H / 2 + 1, 1.0, body, [0.55, 0.05, 0], R, F, 1, Up); gg.box(base(sd * (hw - 0.24), H / 2 - 0.2), 0.06, H / 2 - 0.6, 0.28, row === 1 ? lin('#22b8ff') : row === 2 ? red : acc, [0.3, 0.04, 1], R, F, 1, Up); }
     gg.box(base(0, H + 0.95), hw + 1.6, 1.25, 1.05, dark, [0.55, 0.05, 0], R, F, 1, Up); gg.box(base(0, H + 2.35), hw + 1.6, 0.16, 1.12, col, [0.3, 0.04, row === 1 ? 1 : 0.3], R, F, 1, Up); gg.box(base(0, H - 0.4), hw + 1.2, 0.1, 0.3, col, [0.3, 0.04, 0.9], R, F, 1, Up);
     const w = Math.min(hw, 8.4); for (const d of [-1.09, 1.09]) { const k = sp.length / 3, s = d < 0 ? 1 : -1; sp.push(...base(-w * s, H - 0.1, d), ...base(w * s, H - 0.1, d), ...base(w * s, H + 2.0, d), ...base(-w * s, H + 2.0, d)); const v1 = 1 - row * 0.25, v0 = v1 - 0.25; suv.push(0, v0, 1, v0, 1, v1, 0, v1); six.push(k, k + 1, k + 2, k, k + 2, k + 3); }
@@ -260,15 +270,22 @@ function planting(path, land, th, def, group) {
 }
 
 function props(path, land, th, def, group) {
-  const { S, N } = path, r = rng(99), wht = lin(th.structure), acc = lin(th.accent), red = lin(th.accent2), dark = lin('#2a2f3a'), PL = [0.3, 0.04, 0], g = new Geo(), people = [];
-  // grandstands: beside start, finish and any def.stands
-  const stand = (i, sd, len = 46, rows = 9) => {
-    const o = S[i], F = [o.f[0], 0, o.f[2]], l = Math.hypot(F[0], F[2]); F[0] /= l; F[2] /= l; const R = [-F[2] * sd, 0, F[0] * sd], y0 = o.y + 0.4, base = o.w / 2 + 6; const P = (a, b, h) => [o.x + F[0] * a + R[0] * b, y0 + h, o.z + F[2] * a + R[2] * b];
-    for (let k = 0; k < rows; k++) { const d = base + k * 1.5, h = k * 0.85; g.box(P(0, d, h - 0.6), len / 2, 0.6, 0.75, k % 3 === 0 ? acc : wht, PL, F, R); for (let a = -len / 2 + 0.6; a < len / 2 - 0.4; a += 0.95) if (r() < 0.86) people.push([...P(a + (r() - 0.5) * 0.3, d, h), r()]); }
-    const gy = land.h(...((p) => [p[0], p[2]])(P(0, base + rows * 0.75, 0))); const hh = y0 - gy + 2; g.box(P(0, base + rows * 0.75 - 0.75, -1.1 - hh / 2), len / 2, hh / 2, rows * 0.75, dark.map(v => v * 1.8), PL, F, R);
-    for (let a = -len / 2; a <= len / 2 + 0.1; a += len / 4) { g.tube([P(a, base + rows * 1.5 + 0.4, -hh), P(a, base + rows * 1.5, 13), P(a, base + rows * 0.7, 15.4)], [0.42, 0.34, 0.22], wht, PL, 8); }
+  const { S, N } = path, r = rng(99), wht = lin(th.structure), acc = lin(th.accent), red = lin(th.accent2), dark = lin('#2a2f3a'), conc = lin('#b9bcc0'), PL = [0.3, 0.04, 0], g = new Geo(), people = [];
+  // grandstands: beside start, finish and any def.stands, set back so that a car running wide does not end up in the seats
+  const stand = (i, sd, len = 40, rows = 7) => {
+    const o = S[i], F = [o.f[0], 0, o.f[2]], l = Math.hypot(F[0], F[2]); F[0] /= l; F[2] /= l; const R = [-F[2] * sd, 0, F[0] * sd], y0 = o.y + 1.6, base = o.w / 2 + 15, deep = rows * 1.5; const P = (a, b, h) => [o.x + F[0] * a + R[0] * b, y0 + h, o.z + F[2] * a + R[2] * b];
+    for (const a of [-len / 2, 0, len / 2]) for (const b of [base - 3, base + deep + 3]) { const q = P(a, b, 0); if (land.nearRoad(q[0], q[2]) < 6) return; } // another road is in the way
+    let gy = 1e9; for (const a of [-len / 2, len / 2]) for (const b of [base, base + deep]) { const q = P(a, b, 0); gy = Math.min(gy, land.h(q[0], q[2])); } const hh = Math.max(2, y0 - gy + 2), seat = acc.map(v => v * 0.8), step = conc.map(v => v * 0.8), face = Math.atan2(-R[0], -R[2]);
+    for (let k = 0; k < rows; k++) {
+      const d = base + k * 1.5, h = k * 0.75; g.box(P(0, d, h - 0.6), len / 2, 0.6, 0.75, step, PL, F, R);
+      for (let b = 0; b < 4; b++) { const a = (b - 1.5) * len / 4, w = len / 8 - 0.55; g.box(P(a, d + 0.42, h + 0.42), w, 0.05, 0.24, seat, PL, F, R); g.box(P(a, d + 0.66, h + 0.66), w, 0.24, 0.04, seat, PL, F, R); // blocks of seats with stairs between them
+        for (let u = -w + 0.4; u < w - 0.2; u += 0.8) if (r() < 0.62) people.push([...P(a + u + (r() - 0.5) * 0.2, d - 0.12, h), r(), face + (r() - 0.5) * 0.7]); }
+    }
+    g.box(P(0, base + deep / 2 - 0.75, -1.1 - hh / 2), len / 2, hh / 2, deep / 2, dark.map(v => v * 1.8), PL, F, R);
+    g.box(P(0, base - 1.3, -0.1), len / 2, 0.75, 0.07, wht, PL, F, R); g.box(P(0, base - 1.38, 0.0), len / 2, 0.22, 0.05, acc, PL, F, R); g.box(P(0, base - 1.3, -1 - hh / 2), len / 2, hh / 2, 0.5, dark.map(v => v * 1.8), PL, F, R); // front wall
+    for (let a = -len / 2; a <= len / 2 + 0.1; a += len / 4) g.tube([P(a, base + deep + 0.4, -hh), P(a, base + deep, 9.5), P(a, base + deep * 0.45, 11.6)], [0.36, 0.3, 0.2], wht, PL, 8);
     // canopy
-    for (let a = 0; a < 12; a++) { const u0 = -len / 2 - 1 + (len + 2) * a / 12, u1 = u0 + (len + 2) / 12, c = a & 1 ? wht : acc; let pr; for (let b = 0; b <= 8; b++) { const t = b / 8, q = [base + rows * 1.5 + 1.5 - t * (rows * 1.5 + 1), 12.6 + 3.6 * Math.sin(t * 2.1)]; if (pr) { g.quad(P(u0, pr[0], pr[1]), P(u1, pr[0], pr[1]), P(u1, q[0], q[1]), P(u0, q[0], q[1]), c, [0.4, 0.04, 0]); g.quad(P(u0, q[0], q[1] - 0.12), P(u1, q[0], q[1] - 0.12), P(u1, pr[0], pr[1] - 0.12), P(u0, pr[0], pr[1] - 0.12), c, [0.2, 0.04, 0]); } pr = q; } }
+    for (let a = 0; a < 10; a++) { const u0 = -len / 2 - 1 + (len + 2) * a / 10, u1 = u0 + (len + 2) / 10, c = a & 1 ? wht : acc; let pr; for (let b = 0; b <= 8; b++) { const t = b / 8, q = [base + deep + 1.5 - t * (deep + 1), 9.4 + 2.8 * Math.sin(t * 2.1)]; if (pr) { g.quad(P(u0, pr[0], pr[1]), P(u1, pr[0], pr[1]), P(u1, q[0], q[1]), P(u0, q[0], q[1]), c, [0.4, 0.04, 0]); g.quad(P(u0, q[0], q[1] - 0.12), P(u1, q[0], q[1] - 0.12), P(u1, pr[0], pr[1] - 0.12), P(u0, pr[0], pr[1] - 0.12), c, [0.2, 0.04, 0]); } pr = q; } }
   };
   const st = def.stands || [[path.startI + 10, -1], [path.startI + 36, 1], [path.finishI + 6, 1], [path.finishI - 22, -1], [path.finishI + 30, -1]]; for (const [i, sd, l] of st) stand(Math.min(N - 3, i), sd, l);
   // flags along start and finish
@@ -276,8 +293,24 @@ function props(path, land, th, def, group) {
   const sm = mat({ vs: solidVS, fs: solidFS, vertexColors: true, defines: { TWOSIDE: 1 }, side: THREE.DoubleSide }), me = new THREE.Mesh(g.build(), sm); me.frustumCulled = false; me.renderOrder = 9; group.add(me);
   // flags cloth
   { const p = [], c = [], q = [], ix = []; for (const [x, y, z, k] of fl) for (let a = 0; a <= 6; a++) for (let b = 0; b <= 1; b++) { p.push(x, y - b * (3.4 - a * 0.1), z); q.push(a / 6, b, x * 0.3 + z * 0.2); c.push(...(k ? acc : red)); if (a && b) { const v = p.length / 3 - 1; ix.push(v - 3, v - 2, v - 1, v - 1, v - 2, v); } } const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); ge.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); ge.setAttribute('aF', new THREE.Float32BufferAttribute(q, 3)); ge.setIndex(ix); const m = new THREE.Mesh(ge, mat({ vertexColors: true, side: THREE.DoubleSide, vs: 'attribute vec3 aF;uniform float uTime;varying vec3 vW,vC,vN;void main(){vec3 p=position;float t=aF.x,w=sin(uTime*6.+aF.z-t*5.);p.x+=t*1.7;p.z+=t*.7+w*t*.32;p.y+=cos(uTime*4.+aF.z-t*4.)*t*.12;vN=normalize(vec3(-.4-cos(uTime*6.+aF.z-t*5.)*.7,.15,1.));vC=color;vW=p;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}', fs: 'varying vec3 vW,vC,vN;void main(){vec3 n=normalize(vN);if(dot(n,cameraPosition-vW)<0.)n=-n;gl_FragColor=vec4(enc(haze(lit(vC,n,vW,.2,.03,1.,1.)+vC*uSunCol*.12,vW)),0.);}' })); m.frustumCulled = false; m.renderOrder = 9; m.userData.noShadow = true; group.add(m); }
-  // crowd
-  if (people.length) { const pg = new Geo(), skin = [0.75, 0.5, 0.36]; { const d = [0.16, 0.18, 0.26]; pg.tube([[0, 0, 0], [0, 0.45, 0]], [0.13, 0.15], d, PL, 5); pg.tube([[0, 0.42, 0], [0, 0.62, 0], [0, 0.9, 0]], [0.17, 0.22, 0.1], [1, 1, 1], PL, 6); pg.tube([[0, 0.88, 0], [0, 0.95, 0], [0, 1.1, 0], [0, 1.18, 0]], [0.06, 0.12, 0.12, 0.03], skin, PL, 6); } for (const q of [-1, 1]) pg.tube([[q * 0.2, 0.78, 0], [q * 0.34, 0.98, 0.05], [q * 0.3, 1.25, 0.05]], [0.06, 0.05, 0.045], [1, 1, 1], PL, 4); const cm = mat({ vs: solidVS, fs: solidFS, vertexColors: true, defines: { CROWD: 1 } }), sc = new Scatter([pg.build()], cm, 60, 0, 260), pal = ['#e8413a', '#ffffff', '#ffc21a', '#1c8fe0', '#23a36a', '#2c3140', '#f07c2a', th.accent].map(h => lin(h)); for (const [x, y, z, k] of people) sc.add(x, y, z, k * 6, 0.95 + k * 0.2, pal[(k * 8) | 0]); const sub = new THREE.Group(); sub.userData.noShadow = true; sc.build(sub, 9); group.add(sub); props.crowd = sc; }
+  // crowd: a detailed person near the camera, a simple one farther off. Colours, pose and movement come from the CROWD part of the shader in gfx.js
+  if (people.length) {
+    const geos = [0, 1].map(far => {
+      const G = new Geo(), W = [1, 1, 1], s = far ? 4 : 8, m = (part, arm = 0) => [part, arm, 0];
+      const oval = (pts, part, seg = s) => { let k0; pts.forEach(([y, rx, rz, z = 0], i) => { const k = G.count, q = pts[Math.min(pts.length - 1, i + 1)], b = pts[Math.max(0, i - 1)], ny = (b[1] - q[1]) / ((q[0] - b[0]) || 1); for (let j = 0; j <= seg; j++) { const a = j / seg * 6.2832 + (far ? 0.785 : 0), c = Math.cos(a), d = Math.sin(a), l = Math.hypot(1, ny); G.v(c * rx, y, d * rz + z, c / l, ny / l, d / l, W, m(part)); if (i && j) { const v = G.count - 1; G.i.push(k0 + j - 1, v - 1, k0 + j, k0 + j, v - 1, v); } } k0 = k; }); };
+      for (const q of [-1, 1]) {
+        G.tube([[q * 0.1, 0.06, 0], [q * 0.105, 0.48, 0.015], [q * 0.095, 0.9, 0]], [0.055, 0.07, 0.095], W, m(3), far ? 3 : 6); if (!far) G.box([q * 0.1, 0.045, 0.05], 0.055, 0.045, 0.13, W, m(4));
+        G.tube([[q * 0.2, 1.42, 0], [q * 0.235, 1.18, 0]], [0.062, 0.052], W, m(0, q), far ? 3 : 6); G.tube([[q * 0.235, 1.18, 0], [q * 0.24, 0.93, 0.04], [q * 0.24, 0.83, 0.05]], [0.043, 0.036, 0.045], W, m(1, q), far ? 3 : 6);
+      }
+      oval([[0.84, 0.15, 0.105], [0.95, 0.165, 0.115], [1.12, 0.155, 0.105], [1.32, 0.205, 0.12], [1.43, 0.19, 0.1], [1.48, 0.07, 0.06]], 0);
+      oval([[1.45, 0.055, 0.055], [1.53, 0.055, 0.06, 0.01], [1.56, 0.075, 0.085, 0.015], [1.62, 0.092, 0.105, 0.012], [1.7, 0.094, 0.108, 0.005], [1.77, 0.07, 0.08]], 1);
+      oval([[1.6, 0.085, 0.07, -0.045], [1.66, 0.104, 0.1, -0.022], [1.72, 0.108, 0.118, -0.006], [1.78, 0.088, 0.1, -0.004], [1.825, 0.04, 0.045], [1.83, 0.001, 0.001]], 2);
+      return G.build();
+    });
+    const cm = mat({ vs: solidVS, fs: solidFS, vertexColors: true, defines: { CROWD: 1 }, side: THREE.DoubleSide }), sc = new Scatter(geos, cm, 22, 48, 240), pal = ['#d8453c', '#f1efe9', '#e9b234', '#2f7fc4', '#3b8f68', '#3a4152', '#dd7a3a', th.accent, '#8fb7d6', '#7a4a8c'].map(h => lin(h));
+    for (const [x, y, z, k, ry] of people) sc.add(x, y, z, ry, 0.93 + k * 0.14, pal[(k * 97 % 1) * pal.length | 0]);
+    const sub = new THREE.Group(); sub.userData.noShadow = true; sc.build(sub, 9); group.add(sub); props.crowd = sc;
+  }
   // hot-air balloons
   const bal = new THREE.Group(), many = th.decor === 'christmas' ? 0 : 7, pals = [[acc, wht], [red, lin('#ffd24a')], [lin('#1c6fe0'), wht], [lin('#ff8a1f'), lin('#e2325a')], [lin('#2aa85c'), lin('#fff1a8')]]; for (let b = 0; b < many; b++) { const [c1, c2] = pals[b % 5], G = new Geo(), seg = 24, rings = 14; const pr = t => [Math.sin(Math.min(1, t * 1.02) * 2.72) ** 0.8 * 9.2 + 0.4 * (1 - t), 20 * (1 - (1 - Math.cos(t * 2.75)) / 1.93)]; for (let i = 0; i <= rings; i++) for (let j = 0; j <= seg; j++) { const [R, y] = pr(i / rings), [R2, y2] = pr(Math.min(1, i / rings + 0.02)), a = j / seg * 6.2832, bul = 1 + 0.02 * Math.cos(a * 12), dy = y2 - y, dr = R2 - R, l = Math.hypot(dy, dr) || 1; const k = b % 2 ? (i % 6 < 3) : ((j >> 1) & 1); G.v(Math.cos(a) * R * bul, y, Math.sin(a) * R * bul, Math.cos(a) * -dy / l, dr / l, Math.sin(a) * -dy / l, k ? c1 : c2, [0.35, 0.04, 0.02]); if (i && j) { const v = G.count - 1; G.i.push(v - seg - 2, v - seg - 1, v - 1, v - 1, v - seg - 1, v); } } G.box([0, -4.4, 0], 1, 0.8, 1, lin('#8a5a30'), PL); for (const x of [-0.9, 0.9]) for (const z of [-0.9, 0.9]) G.tube([[x, -3.6, z], [x * 1.3, 0.6, z * 1.3]], 0.05, dark, PL, 4); const a = b * 2.4 + 0.5, R = land.half * (0.45 + 0.55 * ((b * 7) % 5) / 5), m = new THREE.Mesh(G.build(), sm); m.position.set(land.cx + Math.cos(a) * R, 85 + (b * 37) % 60, land.cz + Math.sin(a) * R); m.userData.y = m.position.y; m.userData.noShadow = true; m.renderOrder = 14; bal.add(m); } bal.userData.noShadow = true; group.add(bal);
   return { tick: t => bal.children.forEach((m, i) => { m.position.y = m.userData.y + Math.sin(t * 0.25 + i * 2) * 3; m.rotation.y = t * 0.03 + i; }), crowd: props.crowd };
