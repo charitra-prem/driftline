@@ -1,5 +1,9 @@
 // Scene target (4x MSAA) -> bloom -> composite. The scene's alpha channel says how much each pixel glows.
 import { THREE, Pass } from './gfx.js';
+// The colour treatment of the finished picture. weather.js sets it: gs and gh tint the dark and the bright parts, gk is saturation, contrast, darkening towards the corners.
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z), PLAIN = { dark: [1, 1, 1], light: [1, 1, 1], sat: 1, con: .18, vig: .26 };
+export const GRADE = { gs: { value: V3(1, 1, 1) }, gh: { value: V3(1, 1, 1) }, gk: { value: V3(1, .18, .26) } };
+export function setGrade(g = {}) { const q = { ...PLAIN, ...g }; GRADE.gs.value.set(...q.dark); GRADE.gh.value.set(...q.light); GRADE.gk.value.set(q.sat, q.con, q.vig); }
 export class Post {
   constructor(r, w, h) {
     this.r = r; this.w = w; this.h = h; this.scale = 1;
@@ -9,13 +13,13 @@ export class Post {
     this.first = new Pass('uniform sampler2D t;uniform vec2 px;uniform float sc;vec4 s(vec2 o){vec4 c=texture2D(t,min(vUv*sc+o*px,vec2(sc)-px));return vec4(pow(c.rgb,vec3(2.2))*c.a,1.);}void main(){gl_FragColor=(s(vec2(-1,-1))+s(vec2(1,-1))+s(vec2(-1,1))+s(vec2(1,1)))*.25;}', { t: { value: null }, px: { value: new THREE.Vector2(1 / w, 1 / h) }, sc: { value: 1 } });
     this.down = new Pass('uniform sampler2D t;uniform vec2 px;void main(){gl_FragColor=(texture2D(t,vUv)*4.+texture2D(t,vUv+px*vec2(-1,-1))+texture2D(t,vUv+px*vec2(1,-1))+texture2D(t,vUv+px*vec2(-1,1))+texture2D(t,vUv+px))*.125;}', { t: { value: null }, px: { value: new THREE.Vector2() } });
     this.upP = new Pass('uniform sampler2D t,b;uniform vec2 px;void main(){vec4 c=texture2D(t,vUv)*4.;c+=(texture2D(t,vUv+vec2(px.x,0))+texture2D(t,vUv-vec2(px.x,0))+texture2D(t,vUv+vec2(0,px.y))+texture2D(t,vUv-vec2(0,px.y)))*2.;c+=texture2D(t,vUv+px)+texture2D(t,vUv-px)+texture2D(t,vUv+px*vec2(1,-1))+texture2D(t,vUv+px*vec2(-1,1));gl_FragColor=texture2D(b,vUv)+c/16.*.95;}', { t: { value: null }, b: { value: null }, px: { value: new THREE.Vector2() } });
-    this.u = { t: { value: this.scene.texture }, b: { value: this.up[0].texture }, sc: { value: 1 }, blur: { value: 0 }, vp: { value: new THREE.Vector2(.5, .56) }, dim: { value: 0 }, soft: { value: 0 }, asp: { value: w / h }, flash: { value: 0 } };
-    this.comp = new Pass(/* glsl */`uniform sampler2D t,b;uniform float sc,blur,dim,soft,asp,flash;uniform vec2 vp;
+    this.u = { t: { value: this.scene.texture }, b: { value: this.up[0].texture }, sc: { value: 1 }, blur: { value: 0 }, vp: { value: new THREE.Vector2(.5, .56) }, dim: { value: 0 }, soft: { value: 0 }, asp: { value: w / h }, flash: { value: 0 }, ...GRADE };
+    this.comp = new Pass(/* glsl */`uniform sampler2D t,b;uniform float sc,blur,dim,soft,asp,flash;uniform vec2 vp;uniform vec3 gs,gh,gk;
       void main(){vec2 d=(vUv-vp)*vec2(asp,1.);float r=length(d);vec3 c;vec2 car=(vUv-vec2(.5,.3))*vec2(asp*.9,1.);float k=blur*smoothstep(.22,1.05,r)*smoothstep(.16,.36,length(car));
        if(k>.002){c=vec3(0.);vec2 q=(vp-vUv)*k;float j=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);for(int i=0;i<6;i++)c+=texture2D(t,(vUv+q*(float(i)+j)/6.)*sc).rgb;c/=6.;}else c=texture2D(t,vUv*sc).rgb;
        vec3 bl=texture2D(b,vUv).rgb;if(soft>0.)c=mix(c,pow(max(bl*.0+c,0.),vec3(1.)),1.);
-       c=pow(c,vec3(2.2));c+=bl*.62;c=pow(c,vec3(1./2.2));c=mix(c,c*c*(3.-2.*c),.18);
-       c*=1.-.26*smoothstep(.55,1.25,length((vUv-.5)*vec2(asp*.72,1.1)));c=mix(c,vec3(.02,.03,.06),dim);c+=flash;gl_FragColor=vec4(c,1.);}`, this.u);
+       c=pow(c,vec3(2.2));c+=bl*.62;c=pow(c,vec3(1./2.2));float l=dot(c,vec3(.3,.59,.11));c*=mix(gs,gh,smoothstep(.04,.72,l));c=max(mix(vec3(dot(c,vec3(.3,.59,.11))),c,gk.x),0.);c=min(c,1.);c=mix(c,c*c*(3.-2.*c),gk.y);
+       c*=1.-gk.z*smoothstep(.55,1.25,length((vUv-.5)*vec2(asp*.72,1.1)));c=mix(c,vec3(.02,.03,.06),dim);c+=flash;c+=(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)/255.;gl_FragColor=vec4(c,1.);}`, this.u);
   }
   begin() { const { r, scene, w, h, scale } = this; scene.viewport.set(0, 0, Math.round(w * scale), Math.round(h * scale)); scene.scissor.copy(scene.viewport); scene.scissorTest = scale < 1; r.setRenderTarget(scene); r.clear(); }
   end(target) {

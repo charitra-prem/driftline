@@ -17,7 +17,7 @@ export function structures(path, road, land, th, group, place) {
     const g = new Geo();
     for (let i = a; i < Math.min(N - 1, a + CH); i++) {
       const o = S[i]; if (o.gap) continue; const j = i + 1, sf = o.surf, corner = Math.abs(o.bank) > 0.1, alt = (i >> 1) & 1, th2 = sf === SURF.wood ? 0.7 : 1.25;
-      const side = sf === SURF.wood ? wood2 : sf === SURF.dirt ? lin('#8a5a34') : sf === SURF.ice ? ice : sf === SURF.neon ? nd : sf === SURF.grass ? lin('#7a5b38') : wht;
+      const side = sf === SURF.wood ? wood2 : L && sf !== SURF.neon ? (sf === SURF.ice ? TONE.concrete : TONE.slab) : sf === SURF.dirt ? lin('#8a5a34') : sf === SURF.ice ? ice : sf === SURF.neon ? nd : sf === SURF.grass ? lin('#7a5b38') : wht;
       for (const sd of [-1, 1]) {
         const wall = sd < 0 ? o.wl : o.wr, q = (p1, p2, col, m) => sd < 0 ? g.quad(E(i, sd, ...p1), E(j, sd, ...p1), E(j, sd, ...p2), E(i, sd, ...p2), col, m) : g.quad(E(j, sd, ...p1), E(i, sd, ...p1), E(i, sd, ...p2), E(j, sd, ...p2), col, m);
         let outer = 0.35;

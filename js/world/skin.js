@@ -5,6 +5,11 @@ const FS = /* glsl */`varying vec3 vW,vN,vC,vM,vL;uniform highp sampler2DArray u
 void main(){vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;vec3 a=abs(n);vec2 q=a.y>.6?vW.xz:a.x>a.z?vW.zy:vW.xy;
  float dist=length(vW-cameraPosition),k=sat(1.5-dist*.012);vec4 g=texture(uDetail,vec3(q*.42,6.)),b=texture(uDetail,vec3(q*.047,6.));float run=texture(uDetail,vec3(vec2(q.x*.33,q.y*.022),6.)).r;
  float rough=1.-smoothstep(.35,.6,vM.x);vec3 c=vC*mix(1.,(.62+.80*g.r)*(.70+.62*b.r),.35+.65*rough);if(a.y<.5)c*=1.-.30*rough*smoothstep(.9,.6,vC.b)*smoothstep(.40,.62,run);
+#ifdef CARSH
+ // bridges and other big concrete: cast in panels of 4 m, stained below the joints, moss and damp in the low parts of the grain
+ float grey=smoothstep(.10,.03,max(vC.r,max(vC.g,vC.b))-min(vC.r,min(vC.g,vC.b)))*rough;if(grey>0.){float x=a.x>a.z?q.x:a.y>.6?q.x+q.y:q.x,f=fwidth(x*.25)+1e-4,j=abs(fract(x*.25)-.5),jl=smoothstep(.006+f,.0,.5-j)*sat(1.3-f*9.);vec4 w=texture(uDetail,vec3(q*.013+.31,6.));
+  c*=mix(1.,.66+.72*w.r,grey);c=mix(c,c*vec3(.62,.66,.50),grey*sat((b.r-.44)*2.6+(w.r-.5)*2.)*.7);c*=1.-grey*(.55*jl+.22*smoothstep(.10,.0,.5-j)*sat(run*1.6));c=mix(c,c*vec3(.86,.70,.52),grey*smoothstep(.56,.74,run)*.55);}
+#endif
  n=normalize(n+(a.y>.6?vec3(g.b-.5,0.,g.a-.5):a.x>a.z?vec3(0.,g.a-.5,g.b-.5):vec3(g.b-.5,g.a-.5,0.))*.55*k*rough);
  float sh=shadowS(vW,normalize(vN));
 #ifdef CARSH

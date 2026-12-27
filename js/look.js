@@ -111,10 +111,12 @@ export const groundMat = (s, th) => { const g = th.ground || {}; return mat({ un
 varying vec3 vW,vN;varying float vR;uniform vec3 uT0,uT1,uRk,uEarth;uniform vec4 uCfg;
 void main(){vec3 gn=normalize(vN),n=gn;float dist=length(vW-cameraPosition);vec2 p=vW.xz;float far=smoothstep(25.,140.,dist),L=uCfg.x;
  vec3 g1=col(p*.31,L),g2=col(p.yx*.043+.4,L),d1=col(p*.27,2.),mac=texture(uSurf,vec3(p*.0061,1.)).rgb,mc2=texture(uSurf,vec3(p.yx*.0017+.2,3.)).rgb;
+ vec3 cl=texture(uSurf,vec3(p.yx*.027+.13,2.)).rgb,cm=texture(uSurf,vec3(p*.083,3.)).rgb; // patches of some 10 m, clumps of some 3 m
  vec3 g=mix(g1,g2*1.02,.35+.45*far);float l=dot(g,vec3(.3,.55,.15));
  vec3 grass=l*mix(uT0,uT1,sat((mac.r-.42)*2.6+(mc2.g-.36)*1.6))*.80;grass*=.50+1.15*mac.g;
+ if(L<1.5){float tall=smoothstep(3.5,8.,vR+(cm.r-.4)*9.),pt=sat((cl.g-.30)*3.4),kl=sat((cm.g-.30)*3.);grass*=mix(1.04,mix(.60,1.02,kl),tall)*(.72+1.25*l);grass=mix(grass,grass*vec3(.70,.86,.62),pt*.75);grass=mix(grass,vec3(dot(grass,vec3(.4,.5,.1)))*vec3(1.30,1.06,.56),sat((mc2.r-.40)*3.+(cl.r-.42)*2.4-.1)*.62);}
  float wood=smoothstep(260.,620.,dist)*smoothstep(.40,.50,mac.g*.5+mc2.r*.5);grass=mix(grass,vec3(.045,.075,.032),wood*uCfg.z);
- float verge=.85*smoothstep(3.2,.2,vR);float bare=sat(verge+uCfg.y+(mc2.r-.52)*1.5+(l-.22)*.9-.18);vec3 c=mix(grass,d1*uEarth,smoothstep(.25,.62,bare));
+ float verge=.85*smoothstep(mix(1.9,3.0,smoothstep(.80,.96,gn.y)),.1,vR+(cm.r-.4)*1.6);float bare=sat(verge+uCfg.y+(mc2.r-.52)*1.5+(l-.22)*.9-.18);vec3 c=mix(grass,d1*uEarth,smoothstep(.25,.62,bare));
  float steep=smoothstep(.84,.56,gn.y+(mac.g-.5)*.34+(g2.g-.3)*.3+(l-.22)*.35);if(steep>0.){vec3 w=abs(gn);w/=w.x+w.z+1e-3;vec3 r=w.x*col(vW.zy*.09,3.)+w.z*col(vW.xy*.09,3.);vec3 r2=w.x*col(vW.zy*.017,3.)+w.z*col(vW.xy*.017,3.);r=mix(r,r2*1.1,.35+.35*far);c=mix(c,r*uRk,steep);}
  float beach=smoothstep(3.3,1.7,vW.y+(mac.g-.45)*4.)*(1.-steep*.7);if(beach>0.){vec3 sd=mix(col(p*.23,4.),col(p.yx*.037,4.),.4*far+.2);c=mix(c,sd*vec3(1.5,1.36,1.12),beach);c*=mix(1.,.55,smoothstep(.75,.1,vW.y));}
  vec2 q=mix(texture(uSurfN,vec3(p*.31,L)).rg,texture(uSurfN,vec3(p*.09,3.)).rg,steep)-.5;q*=(1.-far)*1.5;float gl=.08,f0=.02,un=under(vW),ao=un*(.72+.5*sat(l*3.))*mix(.6,1.,smoothstep(-7.,1.,vR));
