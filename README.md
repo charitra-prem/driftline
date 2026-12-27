@@ -7,7 +7,10 @@ It is a plain static website with no build step. Any HTTPS web host can serve th
 - `js/tracks/` holds the tracks. `TRACKS.md` explains how to add one.
 - `js/physics.js` is the car. The tables at the top set the engine, turning, grip and drift. `node test/handling.mjs` prints how the car behaves next to numbers published for Trackmania's Stadium car (trackmania.wiki, and the notes in cheatoskar/trackmania-internals).
 - `js/themes.js` is the look of each place.
-- `index.html` is the start page. `js/screens.js` draws the menus and results inside the picture, `js/hud.js` the race display and the basic shapes, and `PAGES` in `js/main.js` says what each menu row does. `node test/ui.mjs` takes a picture of every screen. `node test/art.mjs` redraws the controller sheet and the icons.
+- `index.html` is the start page. `js/main.js` starts the game, and its parts are in `js/app/`: `core` (shared settings, renderer and `g`, the state of the session), `load` (builds a track), `race` (start, checkpoints, finish), `ghosts` (recorded laps), `camera`, `carview`, `pages` (what each menu row does), `startpage`, `headset` and `frame` (one picture). `js/screens.js` draws the menus and results, `js/hud.js` the race display and the basic shapes.
+- `js/world.js` builds the scenery from `js/world/`: `land`, `road`, `structures`, `planting`, `props`, `scatter`. `js/decor.js` adds the festive things.
+- `node test/golden.mjs` fails when the handling or a track has changed. `node test/looks.mjs <folder>` takes the same pictures of every track each time, for before and after. `node test/ui.mjs` takes a picture of every screen. `node test/art.mjs` redraws the controller sheet and the icons.
+- `node tools/version.mjs` raises the version and the file list in `index.html`. Run it last, just before pushing to `main`.
 - `js/xr.js` puts the picture on the screen in the headset.
 - `vendor/` holds three.js and the Barlow Condensed font with their licences.
 

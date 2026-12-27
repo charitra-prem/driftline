@@ -1,0 +1,72 @@
+{
+ "tidebreaker driver": {
+  "hash": "83458a2e",
+  "end": null,
+  "last": "-49.992,6.087,330.094 34.889"
+ },
+ "tidebreaker script": {
+  "hash": "5497d1dc",
+  "end": null,
+  "last": "-148.014,-14.488,241.433 62.920"
+ },
+ "grand-tour driver": {
+  "hash": "b25f95d5",
+  "end": 32.705,
+  "last": "-317.295,11.502,107.393 73.381"
+ },
+ "grand-tour script": {
+  "hash": "d3384be9",
+  "end": null,
+  "last": "280.473,29.904,-71.520 25.704"
+ },
+ "nutcracker driver": {
+  "hash": "36573f64",
+  "end": 44.475,
+  "last": "-146.545,14.501,-45.657 122.352"
+ },
+ "nutcracker script": {
+  "hash": "4beccc35",
+  "end": null,
+  "last": "-160.127,16.531,-165.321 26.639"
+ },
+ "well-of-death driver": {
+  "hash": "2a0952bc",
+  "end": 34.355,
+  "last": "-151.186,11.501,3.091 123.525"
+ },
+ "well-of-death script": {
+  "hash": "6e52da3b",
+  "end": null,
+  "last": "-298.625,10.246,140.288 55.765"
+ },
+ "toboggan driver": {
+  "hash": "182fa9c3",
+  "end": 24.67,
+  "last": "-96.284,10.501,64.259 113.187"
+ },
+ "toboggan script": {
+  "hash": "9557d1f7",
+  "end": null,
+  "last": "-143.767,67.875,-222.876 12.894"
+ },
+ "ember-ridge driver": {
+  "hash": "a993f88a",
+  "end": 24.69,
+  "last": "51.790,12.507,189.411 66.775"
+ },
+ "ember-ridge script": {
+  "hash": "ab49f044",
+  "end": null,
+  "last": "214.881,12.763,198.812 58.497"
+ },
+ "whiteout driver": {
+  "hash": "61f92639",
+  "end": 34.485,
+  "last": "-245.141,18.503,-7.847 71.004"
+ },
+ "whiteout script": {
+  "hash": "2c85f95e",
+  "end": null,
+  "last": "-8.938,23.920,17.581 57.937"
+ }
+}
