@@ -11,7 +11,7 @@ async function open(ctx, url) {
 }
 const idle = p => p.waitForFunction('net.waiting() === 0 && net.state.board', null, { timeout: 15000 }), pic = async (p, n) => fs.writeFileSync(`${out}/friends-${n}.jpg`, Buffer.from((await p.evaluate('picture()')).split(',')[1], 'base64'));
 
-const alone = (async () => { const off = await open(await b.newContext(), `${S.game}?track=toboggan`); let asked = 0; off.on('request', q => { if (!q.url().startsWith(S.game)) asked++; }); assert.equal((await off.evaluate('lap(1)')).state, 'finish'); assert.equal(asked, 0); assert.equal(await off.evaluate(`localStorage.getItem('driftline.outbox')`), null); console.log('ok   without a server address the game plays as before and sends nothing'); })();
+const alone = (async () => { const off = await open(await b.newContext(), `${S.game}?track=toboggan`); let asked = 0; off.on('request', q => { if (!q.url().startsWith(S.game)) asked++; }); assert.equal((await off.evaluate('lap(1)')).state, 'finish'); assert.equal(asked, 0); assert.equal(await off.evaluate(`localStorage.getItem('driftline.outbox')`), null); console.log('ok   without a server the game plays as before and sends nothing'); })();
 const A = await b.newContext({ viewport: { width: 1280, height: 720 } }), B = await b.newContext({ viewport: { width: 1280, height: 720 } });
 let a = await open(A, base); const slow = await a.evaluate('lap(.8)'); assert.equal(slow.state, 'finish'); await a.waitForFunction('net.waiting() === 1');
 assert.equal(S.sql('SELECT COUNT(*) n FROM players')[0].n, 0); console.log(`ok   Asha drives ${slow.t.toFixed(2)}: without a name nothing is sent, the lap waits`);

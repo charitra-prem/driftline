@@ -5,9 +5,9 @@ import { BOARDS } from './boards.js';
 import { pack, unpack, wrong } from './lap.js';
 import { log } from './report.js';
 
-const SERVER = ''; // the address of the score server, without a slash at the end. Empty: friends are switched off
+const SERVER = 'https://driftline.charitraarora.workers.dev'; // the address of the score server, without a slash at the end. Empty: friends are switched off
 const local = ['localhost', '127.0.0.1'].includes(location.hostname), query = new URLSearchParams(location.search);
-const server = (local && query.get('server')) || SERVER; // tests on this computer may name their own. Never elsewhere: a link could then collect player keys
+const server = local ? query.get('server') || '' : SERVER; // on a developer's computer only a server named in the address, so tests never reach the real one. Never elsewhere: a link could then collect player keys
 export const online = !!server;
 
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem('driftline.' + k)) ?? d; } catch { return d; } }, write = (k, v) => { try { localStorage.setItem('driftline.' + k, JSON.stringify(v)); return true; } catch { return false; } };

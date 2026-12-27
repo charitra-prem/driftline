@@ -22,8 +22,7 @@ Keeps each player's times and the recording of their best lap, so friends can ra
 
 ## Publish it
 
-Needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the environment.
+It is online at https://driftline.charitraarora.workers.dev, the address in `SERVER` in `js/net.js`. Only a change in `server/` or `js/lap.js` needs a new version of it:
 
-1. `npx wrangler d1 create driftline`, and put the id it prints into `wrangler.jsonc`.
-2. `npm run deploy`. It prints the server's address.
-3. Put that address into `SERVER` in `js/net.js`, run `node tools/version.mjs` and push. Until then friends are switched off in the game and nothing is sent.
+    npm run deploy                 # needs CLOUDFLARE_API_TOKEN (Workers Scripts and D1, edit) and CLOUDFLARE_ACCOUNT_ID in the environment
+    node live.mjs                  # checks the real server with a made-up player, who is deleted again
