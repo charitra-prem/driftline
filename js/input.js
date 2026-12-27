@@ -4,11 +4,11 @@ const LAYOUTS = 'driftline.pads', clamp1 = v => Math.max(0, Math.min(1, v));
 export const isSony = id => /playstation|dualsense|dualshock|sony|054c|^wireless controller/i.test(id || '');
 // What the buttons are called on each device: ok, back, cam for the menus, the rest for the hints during a race
 const NAMES = {
-  quest: { ok: 'A', back: 'B', cam: 'X', respawn: 'Press A', drift: 'steer first, then hold the left trigger' },
-  keys: { ok: 'Enter', back: 'Esc', cam: 'C', respawn: 'Press R', drift: 'steer first, then hold down' },
-  touch: { ok: '>', back: '<', cam: 'x', respawn: 'Tap the flag', drift: 'steer first, then tap the brake' },
-  sony: { ok: 'X', back: 'O', cam: 'Square', respawn: 'Press X', drift: 'steer first, then hold L2' },
-  pad: { ok: 'A', back: 'B', cam: 'X', respawn: 'Press A', drift: 'steer first, then hold the left trigger' },
+  quest: { ok: 'A', back: 'B', cam: 'X', respawn: 'Press A' },
+  keys: { ok: 'Enter', back: 'Esc', cam: 'C', respawn: 'Press R' },
+  touch: { ok: '>', back: '<', cam: 'x', respawn: 'Tap the flag' },
+  sony: { ok: 'X', back: 'O', cam: 'Square', respawn: 'Press X' },
+  pad: { ok: 'A', back: 'B', cam: 'X', respawn: 'Press A' },
 };
 export class Input {
   constructor() {

@@ -1,7 +1,7 @@
 // What the car can't pass through: posts, tree trunks, stands, boards, and raised roads from the side and from below.
 // js/world/ registers the shapes while it builds them. hit(car) runs after each step of physics.js and only acts when the car's body touches one,
 // so driving on the road is exactly what it is without this file. test/solid.mjs checks both.
-const CELL = 8, HALF = [1.02, .62, 2.2], LIFT = .3; // half the car's body, and how far its middle is above car.p
+const SCRAPE = .45, CELL = 8, HALF = [1.02, .62, 2.2], LIFT = .3; // SCRAPE: friction along what it hits; half the car's body, and how far its middle is above car.p
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export class Solids {
   constructor() { this.list = []; this.grid = new Map(); }
@@ -50,7 +50,7 @@ export class Solids {
   // a thin thing at (x, z) in the car's own frame: straight on it stops the car, off centre the nose slides round it
   away(x, z, u, w, r, vz) {
     if (u > 0 && w > 0) { const l = Math.hypot(u, w); return [-Math.sign(x) * u / l, -Math.sign(z) * w / l, r - l]; }
-    if (u > w) return [-Math.sign(x || 1), 0, r - u]; const k = r < .8 && Math.abs(vz) > 3 ? .75 * clamp(x / HALF[0], -1, 1) : 0, l = Math.hypot(k, 1); return [-k / l, -Math.sign(z || 1) / l, (r - w) * l];
+    if (u > w) return [-Math.sign(x || 1), 0, r - u]; const k = r < .8 && Math.abs(vz) > 3 ? .35 * clamp(x / HALF[0], -1, 1) : 0, l = Math.hypot(k, 1); return [-k / l, -Math.sign(z || 1) / l, (r - w) * l];
   }
   // wedged between several things: free it from each in turn, a few times over
   hit(car, ground) { let n = 0; for (let i = 0; i < 4; i++) { const k = this.once(car, ground); n += k; if (k < 2) break; } return n; }
@@ -61,9 +61,12 @@ export class Solids {
       let q = this.touch(o, C, A, v); if (!q) continue;
       if (o.k === 0 && v[1] < 0 && o.y1 - C[1] + tall < .4 && o.y1 > ground(p[0], p[2]) + .5) q = { n: [0, 1, 0], d: o.y1 - C[1] + tall }; // came down on top of it
       if (q.n[1] < -.5 && p[1] < ground(p[0], p[2]) + 1.1) { const l = Math.hypot(v[0], v[2]); if (l > .5) q = { n: [-v[0] / l, 0, -v[2] / l], d: Math.min(.5, l * .006) }; } // no room below: it is stuck under something and goes back
-      n++; const m = Math.min(q.d, .8); for (let k = 0; k < 3; k++) p[k] += q.n[k] * m; const vn = dot(v, q.n); if (vn >= 0) continue;
-      const j = -vn * 1.18; for (let k = 0; k < 3; k++) v[k] = (v[k] + q.n[k] * j) * .985; const x = dot(q.n, A[0]), z = dot(q.n, A[2]), arm = z > .3 ? -1.6 : z < -.3 ? 1.6 : 0, spin = clamp(arm * x * -vn * .12, -2.5, 2.5); // z > 0: pushed back, so the nose was hit
-      for (let k = 0; k < 3; k++) car.w[k] += A[1][k] * spin; if (vn < -2.5) { car.impact = Math.max(car.impact, Math.min(1, -vn / 22)); car.drift = false; } car.scrape = 1;
+      if (Math.abs(q.n[1]) < .6) { const l = Math.hypot(q.n[0], q.n[2]); q = { n: [q.n[0] / l, 0, q.n[2] / l], d: q.d / l }; } // a leaning car is not lifted or pressed down
+      const up = v[1]; n++; const m = Math.min(q.d, .8); for (let k = 0; k < 3; k++) p[k] += q.n[k] * m; const vn = dot(v, q.n); if (vn >= 0) continue;
+      // Heavy, not springy: all speed into the thing is gone, and what is left scrapes along it. The harder the hit, the more of that goes too. The nose turns a little along the surface.
+      const speed = Math.hypot(...v), t = v.map((x, k) => x - q.n[k] * vn), slide = Math.hypot(...t), head = -vn / Math.max(speed, .1), left = slide > .01 ? Math.max(0, slide - SCRAPE * -vn) * (1 - .35 * head * head) / slide : 0; for (let k = 0; k < 3; k++) v[k] = t[k] * left; if (v[1] > 0) v[1] = Math.min(v[1], Math.max(0, up)); // never thrown up
+      const x = dot(q.n, A[0]), z = dot(q.n, A[2]), arm = z > .3 ? -1 : z < -.3 ? 1 : 0, spin = clamp(arm * x * -vn * .05, -.8, .8); // z > 0: pushed back, so the nose was hit
+      for (let k = 0; k < 3; k++) car.w[k] = car.w[k] * .8 + A[1][k] * spin; if (vn < -2.5) { car.impact = Math.max(car.impact, Math.min(1, -vn / 22)); car.drift = false; } car.scrape = 1;
     }
     return n;
   }

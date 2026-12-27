@@ -77,7 +77,7 @@ export function structures(path, road, land, th, group, place) {
     const li = S.map((o, i) => i).filter(i => S[i].loop), top = li.reduce((a, b) => S[a].u[1] < S[b].u[1] ? a : b), o = S[top];
     for (const i of li) if (i % 6 === 0) { const q = S[i], end = sd => { for (let e = q.w / 2 + 0.6; ; e -= .4) { const p = [q.x, q.y, q.z].map((v, k) => v + q.r[k] * e * sd - q.u[k] * 1.5); if (e < q.w / 4 || place.airLine(p, p, 1.8)) return p; } }, A = end(-1), B = end(1); sg.tube([A, B], 0.3, acc, [0.5, 0.05, 0], 6); }
     for (const sd of [-1, 1]) {
-      const leg = (d, dx) => { const zz = o.z + o.r[2] * sd * d, gy = land.h(o.x + dx * 16, zz) - 1; return [[o.x + dx * 16, gy, zz], [o.x + dx * 6, o.y - 8, zz], [o.x, o.y + 1.4, o.z + o.r[2] * sd * 9]]; }, far = [23.5, 26, 29, 32, 35].find(d => [-1, 1].every(dx => { const [a, b] = leg(d, dx); return place.airLine(a, b, 3); })) || 35; // clear of the lanes in and out
+      const leg = (d, dx) => { const zz = o.z + o.r[2] * sd * d, gy = land.h(o.x + dx * 16, zz) - 1; return [[o.x + dx * 16, gy, zz], [o.x + dx * 6, o.y - 8, zz], [o.x + dx * 1.5, o.y + 2.2, o.z + o.r[2] * sd * (o.w / 2 + 2.5)], [o.x, o.y + 2.2, o.z + o.r[2] * sd * 9]]; /* over the edge of the lane, not through it */ }, far = [23.5, 26, 29, 32, 35].find(d => [-1, 1].every(dx => { const [a, b] = leg(d, dx); return place.airLine(a, b, 3); })) || 35; // clear of the lanes in and out
       for (const dx of [-1, 1]) { const p = leg(far, dx); place.take('loop frame', p[0][0], p[0][2], .8, p[0][1], o.y, { set: 'loop' }); sg.tube(p, 0.7, wht, PL, 10); }
     }
   }

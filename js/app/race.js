@@ -30,5 +30,5 @@ export function step() {
 export function watchLost(dt) { // off the road, upside down or in the sea
   const limit = lostTime(path, car, land), off = limit > 0;
   const next = path.cps[g.cpDone] ?? path.finishI, missed = g.state === 'race' && car.grounded && car.s > next * 2 + 30;
-  g.lost = off ? g.lost + dt : 0; g.hint = missed && !off ? 'You missed a checkpoint. ' + input.names.respawn + ' to go back' : off ? input.names.respawn + ' to go back to the checkpoint' : g.time < 7 && !g.best && g.state === 'race' ? [1, 2, 3].includes(car.surf) ? 'Loose ground slides by itself, just steer' : 'Drift above 190 km/h: ' + input.names.drift : null; if (off && g.lost > limit) respawn(true);
+  g.lost = off ? g.lost + dt : 0; g.hint = missed && !off ? 'You missed a checkpoint. ' + input.names.respawn + ' to go back' : off ? input.names.respawn + ' to go back to the checkpoint' : g.time < 7 && !g.best && g.state === 'race' && [1, 2, 3].includes(car.surf) ? 'Loose ground slides by itself, just steer' : null; if (off && g.lost > limit) respawn(true);
 }
