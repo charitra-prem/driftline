@@ -234,6 +234,7 @@ export class Geo {
   }
   // box around centre with half sizes and axes; taper scales the top
   box(c, hx, hy, hz, col, m, R = [1, 0, 0], F = [0, 0, 1], taper = 1, Up = [0, 1, 0]) {
+    if ((R[1] * Up[2] - R[2] * Up[1]) * F[0] + (R[2] * Up[0] - R[0] * Up[2]) * F[1] + (R[0] * Up[1] - R[1] * Up[0]) * F[2] < 0) F = F.map(v => -v); // axes given mirrored: without this the box is inside out
     const P = (a, b, d) => { const t = b > 0 ? taper : 1; return [0, 1, 2].map(i => c[i] + R[i] * a * hx * t + Up[i] * b * hy + F[i] * d * hz * t); };
     const q = [P(-1, -1, -1), P(1, -1, -1), P(1, 1, -1), P(-1, 1, -1), P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1)];
     this.quad(q[4], q[5], q[6], q[7], col, m); this.quad(q[1], q[0], q[3], q[2], col, m); this.quad(q[5], q[1], q[2], q[6], col, m); this.quad(q[0], q[4], q[7], q[3], col, m); this.quad(q[7], q[6], q[2], q[3], col, m); this.quad(q[0], q[1], q[5], q[4], col, m);

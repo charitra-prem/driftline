@@ -139,8 +139,10 @@ void main(){vec4 p=instanceMatrix*vec4(position,1.);vec3 o=instanceMatrix[3].xyz
 // a fine fixed pattern decides which pixels go first while a tree fades
 const FADE = 'float thin(){if(vF>=.999)return 1.;float h=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));return vF>0.?step(h,vF):step(1.+vF,h);}';
 // what every leaf shows: the picture's own colour, tinted where it is green, with the sun shining through it from behind; snow settles on the upper leaves
-const LEAF = `vec3 foliage(vec3 t,vec3 n,float ao,float lf){vec3 c=t*t;float leaf=smoothstep(-.02,.03,c.g-c.r*.93)*lf;c=mix(c,c*vC,leaf);vec3 v=normalize(vW-cameraPosition);float sh=shadowS(vW,n);
-   vec3 o=lit(c,n,vW,.12,.03,ao,sh*mix(.55,1.,ao));o+=c*vec3(.95,1.1,.35)*uSunCol*(.10+.55*pow(sat(dot(v,uSun)),3.))*sh*ao*leaf*(1.-.8*snowOn(n,vW));return o;}`;
+const LEAF = `// snow lies in clumps on the boughs, more towards the top, and the green shows in between
+  float boughs(vec3 n,vec3 p,float lum){float k=.5+.5*sin(p.x*2.1+p.y*1.7)*sin(p.z*2.4-p.y*2.3),j=.5+.5*sin(p.x*5.3-p.z*3.1+p.y*6.1);return uSnow*.88*smoothstep(.52,.80,.26+.24*n.y+.26*k+.14*j+.9*lum);}
+  vec3 foliage(vec3 t,vec3 n,float ao,float lf){vec3 c=t*t;float leaf=smoothstep(-.02,.03,c.g-c.r*.93)*lf;c=mix(c,c*vC,leaf);vec3 v=normalize(vW-cameraPosition);float sh=shadowS(vW,n);
+   float sn=boughs(n,vW,dot(t,vec3(.3))),gl=.12;c*=1.-.25*uWet;gl=mix(gl,.4,uWet);vec3 o=lit0(mix(c,vec3(.56,.61,.68),sn),n,vW,gl,.03,ao,sh*mix(.55,1.,ao));o+=c*vec3(.95,1.1,.35)*uSunCol*(.10+.55*pow(sat(dot(v,uSun)),3.))*sh*ao*leaf*(1.-.8*sn);return o;}`;
 // the picture's alpha says how much of the pixel a leaf covers; what is written is 0, because alpha in the scene means glow
 const cutout = m => Object.assign(m, { alphaToCoverage: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor });
 export const leafMat = (t, defines = {}) => cutout(mat({ defines, uniforms: { uCards: { value: t.cards } }, side: THREE.DoubleSide, vs: TREE_VS, fs: /* glsl */`uniform sampler2D uCards;varying vec2 vU;varying vec3 vW,vN,vC;varying float vA,vF;${FADE}${LEAF}

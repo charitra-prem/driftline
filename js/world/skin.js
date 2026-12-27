@@ -4,7 +4,7 @@ import { THREE, mat, solidVS } from '../gfx.js';
 const FS = /* glsl */`varying vec3 vW,vN,vC,vM,vL;uniform highp sampler2DArray uDetail;
 void main(){vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;vec3 a=abs(n);vec2 q=a.y>.6?vW.xz:a.x>a.z?vW.zy:vW.xy;
  float dist=length(vW-cameraPosition),k=sat(1.5-dist*.012);vec4 g=texture(uDetail,vec3(q*.42,6.)),b=texture(uDetail,vec3(q*.047,6.));float run=texture(uDetail,vec3(vec2(q.x*.33,q.y*.022),6.)).r;
- float rough=1.-smoothstep(.35,.6,vM.x);vec3 c=vC*mix(1.,(.62+.80*g.r)*(.70+.62*b.r),.35+.65*rough);if(a.y<.5)c*=1.-.30*rough*smoothstep(.40,.62,run);
+ float rough=1.-smoothstep(.35,.6,vM.x);vec3 c=vC*mix(1.,(.62+.80*g.r)*(.70+.62*b.r),.35+.65*rough);if(a.y<.5)c*=1.-.30*rough*smoothstep(.9,.6,vC.b)*smoothstep(.40,.62,run);
  n=normalize(n+(a.y>.6?vec3(g.b-.5,0.,g.a-.5):a.x>a.z?vec3(0.,g.a-.5,g.b-.5):vec3(g.b-.5,g.a-.5,0.))*.55*k*rough);
  float sh=shadowS(vW,normalize(vN));
 #ifdef CARSH

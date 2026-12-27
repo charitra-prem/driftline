@@ -19,11 +19,12 @@ function treeGeos(lod) {
   return [A.build(), B.build()];
 }
 // The new look: scanned trees, bushes, boulders and thin grass
-function scanned(path, land, def, group, place, kit) {
+function scanned(path, land, def, group, place, kit, firs = []) {
   const r = rng((def.seed || 7) * 31), { S, N } = path, E = land.ext * 0.9, w = kit.woods, out = [], [t0, t1] = w.tint, steep = (x, z, h) => Math.abs(land.h(x + 3, z) - h) + Math.abs(land.h(x, z + 3) - h);
   const tint = () => { const t = r(), b = .82 + r() * .36; return t0.map((v, i) => mix(v, t1[i], t) * b); }, groves = {}; for (const [k, t] of Object.entries(kit.trees)) groves[k] = new Grove(k === 'bush' ? 'bush' : 'tree', t.near, t.farther, k === 'bush' ? 45 : 80, k === 'bush' ? 420 : 1700, t.height);
   const plant = (k, x, z, h, s) => { const t = kit.trees[k], R = t.wide * s, sy = s * (.9 + r() * .22); if (!place.try(k === 'bush' ? 'bush' : 'tree', x, z, R, h - .5, h + t.height * sy, { soft: R * (k === 'bush' ? .55 : .62), keep: k === 'bush' ? 1.5 : 2.5 })) return false; groves[k].add(x, h - .12 * s, z, r() * 6.283, s, sy, tint()); return true; };
   const pick = x => { let a = x; for (const [k, v] of Object.entries(w.trees)) if ((a -= v[0]) < 0) return k; return Object.keys(w.trees)[0]; };
+  for (const [x, y, z, turn, s] of firs) groves.fir.add(x, y, z, turn, s, s, [.44, .68, .60]); // the decorated ones; js/decor.js found their places and hangs the lights
   for (let n = 0, tries = 0; n < w.n && tries < 40000; tries++) {
     const by = r() < .45, o = S[(r() * N) | 0], q = (o.w / 2 + 6 + r() ** 1.3 * 110) * (r() < .5 ? -1 : 1), x = by ? o.x + o.r[0] * q : land.cx + (r() * 2 - 1) * E, z = by ? o.z + o.r[2] * q : land.cz + (r() * 2 - 1) * E, d = land.nearRoad(x, z), h = land.h(x, z); if (d < 5 || h < 2.6 || steep(x, z, h) > 2.6) continue;
     if (land.nz.fbm(x * 0.012, z * 0.012, 3) < -0.02 + r() * 0.12 - (d < 40 ? 0.10 : 0)) continue; const k = pick((r() + Math.max(0, Math.min(1, .5 + land.nz.n(x * .009 + 50, z * .009) * 1.6))) / 2), [, a, b] = w.trees[k]; if (plant(k, x, z, h, a + r() ** 1.4 * (b - a))) n++; // woods of one kind that run into each other
@@ -45,8 +46,8 @@ function scanned(path, land, def, group, place, kit) {
   }
   return out;
 }
-export function planting(path, land, th, def, group, place, kit) {
-  if (kit) return scanned(path, land, def, group, place, kit);
+export function planting(path, land, th, def, group, place, kit, firs) {
+  if (kit) return scanned(path, land, def, group, place, kit, firs);
   const r = rng((def.seed || 7) * 31), { S, N } = path, scat = [], leaf = th.trees.leaf.map(h => lin(h));
   const lm = mat({ vs: solidVS, fs: solidFS, vertexColors: true, defines: { SWAY: '.0022', LEAF: 1 } }), near = treeGeos(0), far = treeGeos(1);
   const kinds = [0, 1].map(i => new Scatter([near[i], far[i]], lm, 150, 165, 1500)); let n = 0, tries = 0; const E = land.ext * 0.9;
