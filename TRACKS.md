@@ -1,0 +1,74 @@
+# Adding a track to Driftline
+
+A track is one small data file. The game builds the road, walls, scenery, crowd, signs, checkpoints and collision from it.
+
+1. Copy `js/tracks/ember-ridge.js` to `js/tracks/my-track.js` and change the `id` to `my-track`.
+2. Edit the points.
+3. Add `'my-track'` to the list in `js/tracks/index.js`. It now shows up under Track in the menu.
+
+## The file
+
+```js
+export default {
+  id: 'my-track',            // same as the file name
+  name: 'My Track',
+  theme: 'coast',            // coast, redisland or whiteshore (see js/themes.js)
+  seed: 5,                   // a different number gives different hills and trees
+  blurb: 'One line for the menu',
+  medals: [30, 32, 36, 45],  // seconds: author, gold, silver, bronze
+  points: [ ... ],           // the road, in driving order
+  pads: [ ... ],             // boost pads
+  water: [ ... ],            // optional inlets and lakes
+};
+```
+
+Units are metres. `x` runs east, `z` runs south and `y` is height. Sea level is 0.
+
+## Points
+
+The road runs in straight lines from point to point. Give a point a radius and it becomes a corner.
+
+| Field | Meaning |
+| --- | --- |
+| `x`, `z` | Position. Always needed. |
+| `y` | Height of the road here. Heights are blended smoothly between points. |
+| `r` | Corner radius. 30 is a hairpin, 45 a normal corner, 90 a fast sweeper. |
+| `bank` | How much the corner leans. 1 is normal, 2.4 is a steep bowl. |
+| `g` | Fixed slope at this point: 0 is flat, 0.15 climbs 15 cm per metre. Use it for ramps. |
+| `on` | Changes the road from here on, until something else changes it (see below). |
+| `start`, `cp`, `finish` | Start line, checkpoint, finish line. Set to 1. |
+| `gap`, `gapEnd` | The road stops at `gap` and starts again at `gapEnd`. This makes a jump. |
+| `loop` | `{ shift: 23, r: 18 }` makes a loop. `shift` moves the exit sideways so it misses the entry. The road must run along `x` here, on flat ground (`g: 0`). |
+
+`on` takes any of these:
+
+- `surf`: `tarmac`, `dirt`, `ice`, `grass`, `neon` or `wood`
+- `w`: road width, usually 15 to 24
+- `wl`, `wr`: wall on the left or right, 1 or 0
+- `bump`: a rounded road that is higher in the middle, 0 to about 1
+
+## Boost pads and water
+
+- `{ x: -200, z: 180, u: 0, k: 1 }` puts a pad at the closest piece of road. `k: 1` is turbo and `k: 2` is super turbo. `u` moves it sideways and `half` sets half its width.
+- `{ pts: [[150, -420], [128, -190]], r: 34 }` cuts a channel of water along those positions.
+
+## What works well
+
+- Put a turbo pad 60 to 100 m before a loop. Arrive fast: the two loops here are taken at roughly 250 km/h or more.
+- For a jump, ramp up with `g` between 0.10 and 0.15 and land on a slope of about -0.12. Gaps of 40 to 60 m suit 180 to 230 km/h, and longer gaps need a super turbo.
+- Leave at least 40 m of straight road before the start line's first corner and about 90 m after the finish.
+- Put a checkpoint after every hard section, never in the middle of one.
+- Keep separate pieces of road at least 14 m apart, or 9 m apart in height when they cross.
+- "corner too tight" in the browser console means the radius does not fit between its neighbours. Use a smaller `r` or move the points apart.
+
+## Checking it
+
+Node.js is enough for the first two. Run them from the main folder of the project, and make an `out` folder there first.
+
+- `node test/plot.mjs my-track` draws a map and lists places where two pieces of road are too close.
+- `node test/drive.mjs my-track 0.6,0.8,1,1.1` lets the computer driver race it at four skill levels. Set the author medal just under the best time, gold about 6% above it, silver about 18% above and bronze about 45% above.
+- Open the game with `?track=my-track` at the end of the address to start on it.
+
+## A new look
+
+Add an entry to `js/themes.js`. It holds the sun, sky, haze, ground colours, sea, hills and trees. Use its name as `theme`.

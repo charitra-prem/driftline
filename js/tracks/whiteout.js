@@ -1,0 +1,26 @@
+// Whiteout: flat-out speed. Wide sweepers, a bobsleigh run and a loop.
+export default {
+  id: 'whiteout', name: 'Whiteout', theme: 'whiteshore', seed: 12, blurb: 'Flat-out sweepers, a bobsleigh run and a loop',
+  medals: [30, 32, 35.5, 43],
+  points: [
+    { x: -330, z: -150, y: 20, on: { surf: 'tarmac', w: 20, wl: 1, wr: 1 } },
+    { x: -300, z: -150, y: 20, start: 1 },
+    { x: -180, z: -150, y: 22 },
+    { x: 0, z: -150, y: 24, r: 92, bank: 2.2 },
+    { x: 0, z: -40, y: 20, cp: 1, on: { surf: 'ice', w: 24 } },
+    { x: 0, z: 62, y: 16, r: 78, bank: 1.7 },
+    { x: 200, z: 62, y: 14, r: 78, bank: 1.7 },
+    { x: 200, z: -112, y: 12, r: 62, bank: 1.7 },
+    { x: 340, z: -112, y: 11, r: 66, bank: 1.7, cp: 1 },
+    { x: 340, z: 20, y: 10, on: { surf: 'neon', w: 18 } },
+    { x: 340, z: 190, y: 12, r: 88, bank: 2.4 },
+    { x: 190, z: 190, y: 12, g: 0, cp: 1 },
+    { x: 150, z: 190, y: 12, g: 0, loop: { shift: 23, r: 18 } },
+    { x: -110, z: 167, y: 14, r: 86, bank: 2.2 },
+    { x: -110, z: 40, y: 17, cp: 1, on: { surf: 'tarmac', w: 20 } },
+    { x: -110, z: -10, y: 18, r: 46, bank: 1.4 },
+    { x: -260, z: -10, y: 18, finish: 1 },
+    { x: -350, z: -10, y: 18 },
+  ],
+  pads: [{ x: -240, z: -150, u: 0, k: 1 }, { x: -110, z: -150, u: 0, k: 1 }, { x: 98, z: 62, u: 0, k: 1 }, { x: 340, z: 40, u: 0, k: 2 }, { x: 236, z: 190, u: 0, k: 1, half: 5 }, { x: 176, z: 190, u: 0, k: 2, half: 5 }, { x: 20, z: 167, u: 0, k: 1 }],
+};

@@ -1,0 +1,18 @@
+<!DOCTYPE html><meta charset=utf8><body style="margin:0;background:#000"><canvas id=c style="width:100vw;height:100vh;display:block"></canvas><script type=module>
+import {THREE,U,applyTheme,makeDetail,makeSky,skyMesh,ShadowMap} from './js/gfx.js';import {THEMES} from './js/themes.js';import {buildPath,buildRoad} from './js/track.js';import {buildCar} from './js/carmodel.js';import {WHEELS} from './js/physics.js';import {quatFromAxes} from './js/physics.js';import {buildWorld,buildLand} from './js/world.js';
+try{
+const q=new URLSearchParams(location.search),def=(await import('./js/tracks/'+(q.get('t')||'tidebreaker')+'.js')).default;
+const T=performance.now(),lg=m=>console.log(m,(performance.now()-T).toFixed(0));
+const r=new THREE.WebGLRenderer({canvas:c,antialias:true,alpha:false});r.setSize(innerWidth,innerHeight,false);r.autoClear=false;r.debug.checkShaderErrors=true;r.info.autoReset=false;
+const th=THEMES[q.get('th')||def.theme];applyTheme(th);makeDetail(r);lg('detail');await makeSky(r,th);lg('sky');
+const path=buildPath(def),road=buildRoad(path),land=buildLand(path,def,th);lg('land');const w=buildWorld(path,road,def,th,land);lg('world');
+const sc=new THREE.Scene();sc.add(w.group);const ss=new ShadowMap(4096,U.uShS,U.uMS),sC=new ShadowMap(1024,U.uShC,U.uMC);
+const ns=[];w.group.traverse(o=>{if(o.userData.noShadow&&o.visible){ns.push(o);o.visible=false}});w.update({x:0,z:0},0);ss.fit(new THREE.Vector3(land.cx,10,land.cz),land.half*1.08,700);ss.render(r,sc);ns.forEach(o=>o.visible=true);
+sC.fit(new THREE.Vector3(0,-500,0),6,20);sC.render(r,new THREE.Scene());
+sc.add(skyMesh());const cam=new THREE.PerspectiveCamera(+(q.get('fov')||72),innerWidth/innerHeight,.3,7000);
+const car=buildCar(q.get('l')||'ember');sc.add(car.root);car.wheels.forEach((w,i)=>w.h.position.set(WHEELS[i][0],-.14,WHEELS[i][1]));
+window.carAt=(s,yaw=0)=>{const o=path.S[Math.round(s/2)];car.root.position.set(o.x+o.u[0]*.52,o.y+o.u[1]*.52,o.z+o.u[2]*.52);car.root.quaternion.set(...quatFromAxes(o.r,o.u,o.f.map(v=>-v)));car.root.rotateY(yaw);car.root.updateMatrixWorld(true);U.uCar.value.copy(car.root.position);const cs=new THREE.Scene();cs.add(car.root);sC.fit(car.root.position,4.5,12);sC.render(r,cs);sc.add(car.root);window.cp=car.root};
+window.orbit=(a,h,d,ty=0)=>{const p=car.root.position;return shot([[p.x+Math.sin(a)*d,p.y+h,p.z+Math.cos(a)*d],[p.x,p.y+ty,p.z]])};
+window.shot=(s,back=9,up=3.4,side=0,yaw=0,pitch=-.08)=>{let p,f;if(Array.isArray(s)){cam.position.set(...s[0]);cam.up.set(0,1,0);cam.lookAt(...s[1])}else{const o=path.S[Math.round(s/2)];cam.position.set(o.x-o.f[0]*back+o.u[0]*up+o.r[0]*side,o.y-o.f[1]*back+o.u[1]*up+o.r[1]*side,o.z-o.f[2]*back+o.u[2]*up+o.r[2]*side);cam.up.set(...o.u);const l=cam.position.clone();cam.lookAt(l.x+o.f[0],l.y+o.f[1]+pitch,l.z+o.f[2]);cam.rotateY(yaw)}cam.updateMatrixWorld();U.uTime.value=3;w.update(cam.position,3);r.info.reset();r.setRenderTarget(null);r.clear();r.render(sc,cam);{const g=r.getContext();g.colorMask(false,false,false,true);g.clearColor(0,0,0,1);g.clear(16384);g.colorMask(true,true,true,true);r.resetState()}return JSON.stringify(r.info.render)};
+window.ready=1;lg('ready');}catch(e){console.log('ERR '+e.stack);window.ready=2}
+</script>

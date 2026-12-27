@@ -1,0 +1,6 @@
+// node test/view.mjs outprefix query W H  'js shot expr' ...
+import {createRequire} from 'module'; import http from 'http'; import fs from 'fs'; import path from 'path'; const require=createRequire('/opt/node-tools/node_modules/'); const {chromium}=require('playwright');
+const root=path.resolve('.'),mt={'.js':'text/javascript','.html':'text/html','.woff2':'font/woff2'}; const srv=http.createServer((q,s)=>{const f=path.join(root,decodeURIComponent(q.url.split('?')[0]));fs.readFile(f,(e,d)=>{s.writeHead(e?404:200,{'content-type':mt[path.extname(f)]||'application/octet-stream'});s.end(d)})}).listen(0);
+const [,,pre,qs,w,h,...ex]=process.argv; const b=await chromium.launch(); const p=await b.newPage({viewport:{width:+w,height:+h}}); p.on('console',m=>console.log('>',m.text().slice(0,1500)));p.on('pageerror',e=>console.log('PE',e.message));
+await p.goto(`http://localhost:${srv.address().port}/${qs}`); await p.waitForFunction('window.ready',null,{timeout:300000}); let i=0; for(const e of ex){const t=Date.now();const r=await p.evaluate(e+';');const u=await p.evaluate(/shot|orbit/.test(e)?`(()=>{${e};return document.getElementById('c').toDataURL('image/jpeg',.92)})()`:'""');if(u){fs.writeFileSync(`${pre}${i}.jpg`,Buffer.from(u.split(',')[1],'base64'));console.log(i,e,r,Date.now()-t,'ms')}else console.log(e,r);i++}
+await b.close();srv.close();process.exit(0);

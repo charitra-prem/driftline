@@ -1,0 +1,27 @@
+// Scene target (4x MSAA) -> bloom -> composite. The scene's alpha channel says how much each pixel glows.
+import { THREE, Pass } from './gfx.js';
+export class Post {
+  constructor(r, w, h) {
+    this.r = r; this.w = w; this.h = h; this.scale = 1;
+    this.scene = new THREE.WebGLRenderTarget(w, h, { samples: 4, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
+    const o = { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
+    this.lv = [4, 8, 16, 32].map(d => new THREE.WebGLRenderTarget(Math.ceil(w / d), Math.ceil(h / d), o)); this.up = [4, 8, 16].map(d => new THREE.WebGLRenderTarget(Math.ceil(w / d), Math.ceil(h / d), o));
+    this.first = new Pass('uniform sampler2D t;uniform vec2 px;uniform float sc;vec4 s(vec2 o){vec4 c=texture2D(t,min(vUv*sc+o*px,vec2(sc)-px));return vec4(pow(c.rgb,vec3(2.2))*c.a,1.);}void main(){gl_FragColor=(s(vec2(-1,-1))+s(vec2(1,-1))+s(vec2(-1,1))+s(vec2(1,1)))*.25;}', { t: { value: null }, px: { value: new THREE.Vector2(1 / w, 1 / h) }, sc: { value: 1 } });
+    this.down = new Pass('uniform sampler2D t;uniform vec2 px;void main(){gl_FragColor=(texture2D(t,vUv)*4.+texture2D(t,vUv+px*vec2(-1,-1))+texture2D(t,vUv+px*vec2(1,-1))+texture2D(t,vUv+px*vec2(-1,1))+texture2D(t,vUv+px))*.125;}', { t: { value: null }, px: { value: new THREE.Vector2() } });
+    this.upP = new Pass('uniform sampler2D t,b;uniform vec2 px;void main(){vec4 c=texture2D(t,vUv)*4.;c+=(texture2D(t,vUv+vec2(px.x,0))+texture2D(t,vUv-vec2(px.x,0))+texture2D(t,vUv+vec2(0,px.y))+texture2D(t,vUv-vec2(0,px.y)))*2.;c+=texture2D(t,vUv+px)+texture2D(t,vUv-px)+texture2D(t,vUv+px*vec2(1,-1))+texture2D(t,vUv+px*vec2(-1,1));gl_FragColor=texture2D(b,vUv)+c/16.*.95;}', { t: { value: null }, b: { value: null }, px: { value: new THREE.Vector2() } });
+    this.u = { t: { value: this.scene.texture }, b: { value: this.up[0].texture }, sc: { value: 1 }, blur: { value: 0 }, vp: { value: new THREE.Vector2(.5, .56) }, dim: { value: 0 }, soft: { value: 0 }, asp: { value: w / h }, flash: { value: 0 } };
+    this.comp = new Pass(/* glsl */`uniform sampler2D t,b;uniform float sc,blur,dim,soft,asp,flash;uniform vec2 vp;
+      void main(){vec2 d=(vUv-vp)*vec2(asp,1.);float r=length(d);vec3 c;vec2 car=(vUv-vec2(.5,.3))*vec2(asp*.9,1.);float k=blur*smoothstep(.22,1.05,r)*smoothstep(.16,.36,length(car));
+       if(k>.002){c=vec3(0.);vec2 q=(vp-vUv)*k;float j=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);for(int i=0;i<6;i++)c+=texture2D(t,(vUv+q*(float(i)+j)/6.)*sc).rgb;c/=6.;}else c=texture2D(t,vUv*sc).rgb;
+       vec3 bl=texture2D(b,vUv).rgb;if(soft>0.)c=mix(c,pow(max(bl*.0+c,0.),vec3(1.)),1.);
+       c=pow(c,vec3(2.2));c+=bl*.62;c=pow(c,vec3(1./2.2));c=mix(c,c*c*(3.-2.*c),.18);
+       c*=1.-.26*smoothstep(.55,1.25,length((vUv-.5)*vec2(asp*.72,1.1)));c=mix(c,vec3(.02,.03,.06),dim);c+=flash;gl_FragColor=vec4(c,1.);}`, this.u);
+  }
+  begin() { const { r, scene, w, h, scale } = this; scene.viewport.set(0, 0, Math.round(w * scale), Math.round(h * scale)); scene.scissor.copy(scene.viewport); scene.scissorTest = scale < 1; r.setRenderTarget(scene); r.clear(); }
+  end(target) {
+    const { r, lv, up, scale } = this, f = this.first.u; f.t.value = this.scene.texture; f.sc.value = scale; this.first.render(r, lv[0]);
+    for (let i = 1; i < 4; i++) { this.down.u.t.value = lv[i - 1].texture; this.down.u.px.value.set(1.5 / lv[i - 1].width, 1.5 / lv[i - 1].height); this.down.render(r, lv[i]); }
+    let src = lv[3]; for (let i = 2; i >= 0; i--) { const u = this.upP.u; u.t.value = src.texture; u.b.value = lv[i].texture; u.px.value.set(1 / src.width, 1 / src.height); this.upP.render(r, up[i]); src = up[i]; }
+    this.u.sc.value = scale; this.comp.render(r, target);
+  }
+}

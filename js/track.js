@@ -1,0 +1,225 @@
+// The circuit: one point-to-point course described as a polyline with filleted corners.
+// Everything else (road mesh, walls, collision, scenery placement) derives from the samples built here.
+
+// Track data lives in js/tracks/*.js; see TRACKS.md for the format.
+
+export const SURF = { tarmac: 0, dirt: 1, ice: 2, grass: 3, neon: 4, wood: 5 };
+export const SURF_NAMES = ['Tarmac', 'Dirt', 'Ice', 'Grass', 'Neon', 'Wood'];
+const { dirt: DIRT, ice: ICE, grass: GRASS, neon: NEON, tarmac: TARMAC } = SURF;
+
+const DS = 2;
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+
+export function buildPath(def) {
+  const P = def.points.map(p => p.on?.surf ? { ...p, on: { ...p.on, surf: SURF[p.on.surf] } } : p), PADS = def.pads;
+  // 1. plan path: dense points {x,z,h heading,k curvature} plus keys at each polyline point
+  const raw = []; const keys = []; let len = 0;
+  const push = (x, z, h, k, extra) => { raw.push({ x, z, h, k, s: len, ...extra }); };
+  const line = (x0, z0, x1, z1) => {
+    const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(L / 0.5)), h = Math.atan2(x1 - x0, -(z1 - z0));
+    for (let i = 1; i <= n; i++) { len += L / n; push(lerp(x0, x1, i / n), lerp(z0, z1, i / n), h, 0); }
+  };
+  let cx = P[0].x, cz = P[0].z;
+  push(cx, cz, Math.atan2(P[1].x - cx, -(P[1].z - cz)), 0); keys.push({ s: 0, p: P[0] });
+  for (let i = 1; i < P.length; i++) {
+    const p = P[i];
+    if (p.loop) {
+      line(cx, cz, p.x, p.z); keys.push({ s: len, p });
+      // clothoid loop: curvature ramps in and out so the entry is not a wall
+      const dx = Math.sign(P[i + 1].x - p.x), kmax = 1 / p.loop.r, ramp = 0.32;
+      const total = 2 * Math.PI / (kmax * (1 - ramp)), n = Math.ceil(total / 0.25), d = total / n;
+      let a = 0, lx = 0, ly = 0; const s0 = len;
+      for (let j = 1; j <= n; j++) {
+        const t = (j - 0.5) / n, kk = kmax * Math.min(1, t / ramp, (1 - t) / ramp);
+        a += kk * d / 2; lx += Math.cos(a) * d; ly += Math.sin(a) * d; a += kk * d / 2;
+        len += d;
+        push(p.x + dx * lx, p.z + dx * p.loop.shift * smooth(j / n), dx > 0 ? Math.PI / 2 : -Math.PI / 2, 0,
+          { ly, la: a, loop: 1 });
+      }
+      cx = p.x + dx * lx; cz = p.z + dx * p.loop.shift;
+      keys.push({ s: len, p: { y: p.y, g: 0 } });
+      raw.loopRange = [s0, len];
+      continue;
+    }
+    if (!p.r) { line(cx, cz, p.x, p.z); cx = p.x; cz = p.z; keys.push({ s: len, p }); continue; }
+    const q = P[i + 1];
+    let ax = p.x - cx, az = p.z - cz, al = Math.hypot(ax, az); ax /= al; az /= al;
+    let bx = q.x - p.x, bz = q.z - p.z, bl = Math.hypot(bx, bz); bx /= bl; bz /= bl;
+    const cross = ax * bz - az * bx, ang = Math.atan2(cross, ax * bx + az * bz); // + = right turn (x east, z south)
+    const t = p.r * Math.tan(Math.abs(ang) / 2);
+    if (t > al + 0.01 || t > bl) console.warn('corner too tight', i, t.toFixed(1), al.toFixed(1), bl.toFixed(1));
+    line(cx, cz, p.x - ax * t, p.z - az * t);
+    const sx = p.x - ax * t, sz = p.z - az * t, sg = Math.sign(ang), nx = -az * sg, nz = ax * sg;
+    const ox = sx + nx * p.r, oz = sz + nz * p.r, aL = Math.abs(ang) * p.r, n = Math.ceil(aL / 0.5), h0 = Math.atan2(ax, -az);
+    const sMid = len + aL / 2;
+    for (let j = 1; j <= n; j++) {
+      const f = ang * j / n, c = Math.cos(f), s = Math.sin(f), rx = sx - ox, rz = sz - oz;
+      len += aL / n;
+      push(ox + rx * c - rz * s, oz + rx * s + rz * c, h0 + f, sg / p.r, { bm: p.bank ?? 1 });
+    }
+    keys.push({ s: sMid, p });
+    cx = p.x + bx * t; cz = p.z + bz * t;
+  }
+  // 2. height profile: PCHIP with optional explicit grades
+  const K = keys.filter(k => k.p.y !== undefined), n = K.length, m = new Array(n);
+  for (let i = 0; i < n; i++) {
+    if (K[i].p.g !== undefined) { m[i] = K[i].p.g; continue; }
+    if (i === 0 || i === n - 1) { m[i] = 0; continue; }
+    const d0 = (K[i].p.y - K[i - 1].p.y) / (K[i].s - K[i - 1].s), d1 = (K[i + 1].p.y - K[i].p.y) / (K[i + 1].s - K[i].s);
+    m[i] = d0 * d1 <= 0 ? 0 : 2 * d0 * d1 / (d0 + d1);
+  }
+  let ki = 0;
+  const height = s => {
+    while (ki < n - 2 && s > K[ki + 1].s) ki++;
+    while (ki > 0 && s < K[ki].s) ki--;
+    const a = K[ki], b = K[ki + 1], h = b.s - a.s, t = Math.max(0, Math.min(1, (s - a.s) / h)), t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * a.p.y + (t3 - 2 * t2 + t) * h * m[ki] + (-2 * t3 + 3 * t2) * b.p.y + (t3 - t2) * h * m[ki + 1];
+  };
+  // 3. uniform samples
+  const N = Math.floor(len / DS) + 1, S = []; let j = 0;
+  for (let i = 0; i < N; i++) {
+    const s = i * DS; while (j < raw.length - 2 && raw[j + 1].s < s) j++;
+    const a = raw[j], b = raw[j + 1], t = (s - a.s) / (b.s - a.s || 1);
+    const loop = a.loop && b.loop;
+    S.push({
+      s, x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t), y: height(s) + lerp(a.ly || 0, b.ly || 0, t),
+      h: lerp(a.h, b.h, t), k: b.k, bm: b.bm || 1, loop: loop ? 1 : 0, la: loop ? lerp(a.la, b.la, t) : 0,
+    });
+  }
+  // bank: smoothed curvature
+  const R = 9, kb = S.map(o => o.k * o.bm), ks = S.map((_, i) => {
+    let a = 0, w = 0; for (let d = -R; d <= R; d++) { const q = kb[Math.max(0, Math.min(N - 1, i + d))], g = Math.exp(-d * d / (R * R * 0.4)); a += q * g; w += g; } return a / w;
+  });
+  // 4. frames
+  for (let i = 0; i < N; i++) {
+    const o = S[i], p = S[Math.max(0, i - 1)], q = S[Math.min(N - 1, i + 1)];
+    let fx = q.x - p.x, fy = q.y - p.y, fz = q.z - p.z, l = Math.hypot(fx, fy, fz); fx /= l; fy /= l; fz /= l;
+    let ux = 0, uy = 1, uz = 0;
+    if (o.loop) { ux = -Math.sin(o.la) * Math.sin(o.h); uy = Math.cos(o.la); uz = Math.sin(o.la) * Math.cos(o.h); }
+    let rx = fy * uz - fz * uy, ry = fz * ux - fx * uz, rz = fx * uy - fy * ux; l = Math.hypot(rx, ry, rz); rx /= l; ry /= l; rz /= l;
+    ux = ry * fz - rz * fy; uy = rz * fx - rx * fz; uz = rx * fy - ry * fx;
+    const bank = o.loop ? 0 : Math.max(-0.62, Math.min(0.62, ks[i] * 13)), c = Math.cos(bank), s = Math.sin(bank);
+    // right turn (+k): right side drops
+    o.f = [fx, fy, fz]; o.bank = bank;
+    o.r = [rx * c - ux * s, ry * c - uy * s, rz * c - uz * s];
+    o.u = [ux * c + rx * s, uy * c + ry * s, uz * c + rz * s];
+  }
+  // 5. attributes
+  let cur = { surf: TARMAC, w: 18, wl: 0, wr: 0, bump: 0 }, gap = false; const events = keys.map(k => ({ i: Math.round(k.s / DS), p: k.p })).sort((a, b) => a.i - b.i);
+  let e = 0; const cps = []; let startI = 0, finishI = N - 1;
+  for (let i = 0; i < N; i++) {
+    while (e < events.length && events[e].i <= i) {
+      const p = events[e].p; if (p.on) cur = { ...cur, ...p.on }; if (p.gap) gap = true; if (p.gapEnd) gap = false;
+      if (p.cp) cps.push(i); if (p.start) startI = i; if (p.finish) finishI = i; e++;
+    }
+    Object.assign(S[i], cur); S[i].gap = gap;
+  }
+  const w = S.map(o => o.w); for (let i = 0; i < N; i++) { let a = 0, c = 0; for (let d = -6; d <= 6; d++) { const q = i + d; if (q >= 0 && q < N && S[q].gap === S[i].gap) { a += w[q]; c++; } } S[i].w = a / c; }
+  const nearest = (x, z, u) => { let b = 0, bd = 1e9; for (let i = 0; i < N; i++) { if (S[i].loop) continue; const d = (S[i].x - x) ** 2 + (S[i].z - z) ** 2; if (d < bd) { bd = d; b = i; } } return b; };
+  const pads = PADS.map(p => { const i = nearest(p.x, p.z); return { s: i * DS, i, u: p.u, k: p.k, len: 14, half: p.half || 3.4 }; }).sort((a, b) => a.s - b.s);
+  return { S, N, DS, length: len, startI, finishI, cps, pads, loopRange: raw.loopRange };
+}
+
+// Height of the road above its flat plane at lateral offset u: bowls on dirt, ice and neon
+export function bowl(surf, u, hw, bump) {
+  const t = Math.abs(u) / hw;
+  if (bump) return bump * (1 - t * t); // rounded 'sausage' road: pushes you outwards
+  if (surf === ICE) return 2.2 * Math.pow(t, 3.2);
+  if (surf === DIRT) return 0.9 * Math.pow(t, 4) ;
+  if (surf === NEON) return 0.7 * Math.pow(t, 4);
+  if (surf === GRASS) return 0.55 * Math.pow(t, 4);
+  return 0;
+}
+
+export const LAT = 12; // lateral strips
+// Road surface grid: position and normal for each (row, column)
+export function buildRoad(path) {
+  const { S, N } = path, C = LAT + 1;
+  const pos = new Float32Array(N * C * 3), nor = new Float32Array(N * C * 3), U = new Float32Array(N * C);
+  // blend the bowl height between surfaces
+  const bh = S.map((o, i) => { const v = new Float32Array(C); let c = 0; for (let d = -8; d <= 8; d++) { const q = S[i + d]; if (!q || (q.gap !== o.gap)) continue; c++; for (let j = 0; j < C; j++) v[j] += o.loop ? 0 : bowl(q.surf, (j / LAT - 0.5) * q.w, q.w / 2, q.bump); } for (let j = 0; j < C; j++) v[j] /= c; return v; });
+  for (let i = 0; i < N; i++) {
+    const o = S[i]; o.edge = bh[i][0];
+    for (let j = 0; j < C; j++) {
+      const u = (j / LAT - 0.5) * o.w, h = bh[i][j], k = (i * C + j) * 3;
+      U[i * C + j] = u;
+      pos[k] = o.x + o.r[0] * u + o.u[0] * h; pos[k + 1] = o.y + o.r[1] * u + o.u[1] * h; pos[k + 2] = o.z + o.r[2] * u + o.u[2] * h;
+    }
+  }
+  for (let i = 0; i < N; i++) for (let j = 0; j < C; j++) {
+    const ia = i > 0 && S[i - 1].gap === S[i].gap ? i - 1 : i, ib = i < N - 1 && S[i + 1].gap === S[i].gap ? i + 1 : i, ja = Math.max(0, j - 1), jb = Math.min(LAT, j + 1);
+    const a = (ia * C + j) * 3, b = (ib * C + j) * 3, c = (i * C + ja) * 3, d = (i * C + jb) * 3;
+    const fx = pos[b] - pos[a], fy = pos[b + 1] - pos[a + 1], fz = pos[b + 2] - pos[a + 2], rx = pos[d] - pos[c], ry = pos[d + 1] - pos[c + 1], rz = pos[d + 2] - pos[c + 2];
+    let nx = ry * fz - rz * fy, ny = rz * fx - rx * fz, nz = rx * fy - ry * fx; const l = Math.hypot(nx, ny, nz) || 1, k = (i * C + j) * 3;
+    nor[k] = nx / l; nor[k + 1] = ny / l; nor[k + 2] = nz / l;
+  }
+  return { pos, nor, U, C };
+}
+
+export const WALL_H = 1.15;
+// Triangle soup with a grid for wheel rays and body contacts
+export class Collider {
+  constructor(path, road) {
+    this.path = path; this.tris = []; this.grid = new Map(); this.cell = 10;
+    const { S, N } = path, { pos, nor, U, C } = road;
+    const v = k => [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]], n = k => [nor[k * 3], nor[k * 3 + 1], nor[k * 3 + 2]];
+    for (let i = 0; i < N - 1; i++) {
+      if (S[i].gap) continue;
+      for (let j = 0; j < LAT; j++) {
+        const a = i * C + j, b = a + 1, c = a + C, d = c + 1, i1 = S[i + 1].gap;
+        if (i1) { /* lip: last strip before a gap still belongs to the ramp */ }
+        this.add(v(a), v(b), v(c), n(a), n(b), n(c), S[i].surf, [S[i].s, S[i].s, S[i + 1].s], [U[a], U[b], U[c]], 0);
+        this.add(v(b), v(d), v(c), n(b), n(d), n(c), S[i].surf, [S[i].s, S[i + 1].s, S[i + 1].s], [U[b], U[d], U[c]], 0);
+      }
+      for (const side of [-1, 1]) {
+        if (!(side < 0 ? S[i].wl : S[i].wr)) continue;
+        const e0 = i * C + (side < 0 ? 0 : LAT), e1 = e0 + C, A = v(e0), B = v(e1), H = 2.2; // taller than drawn, so a hop does not clear it
+        const A2 = A.map((x, q) => x + S[i].u[q] * H), B2 = B.map((x, q) => x + S[i + 1].u[q] * H);
+        const nn = S[i].r.map(x => -x * side), nb = S[i + 1].r.map(x => -x * side);
+        this.add(A, B, A2, nn, nb, nn, 9, [0, 0, 0], [0, 0, 0], 1); this.add(B, B2, A2, nb, nb, nn, 9, [0, 0, 0], [0, 0, 0], 1);
+      }
+    }
+  }
+  add(a, b, c, na, nb, nc, surf, s, u, wall) {
+    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    let g = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]; const l = Math.hypot(...g); if (l < 1e-6) return;
+    g = g.map(x => x / l); if (g[0] * na[0] + g[1] * na[1] + g[2] * na[2] < 0) g = g.map(x => -x);
+    const t = { a, e1, e2, na, nb, nc, g, surf, s, u, wall }, pad = 2.5, q = this.cell;
+    const x0 = Math.floor((Math.min(a[0], b[0], c[0]) - pad) / q), x1 = Math.floor((Math.max(a[0], b[0], c[0]) + pad) / q);
+    const z0 = Math.floor((Math.min(a[2], b[2], c[2]) - pad) / q), z1 = Math.floor((Math.max(a[2], b[2], c[2]) + pad) / q);
+    for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const k = x * 4096 + z; let arr = this.grid.get(k); if (!arr) this.grid.set(k, arr = []); arr.push(t); }
+  }
+  near(x, z) { return this.grid.get(Math.floor(x / this.cell) * 4096 + Math.floor(z / this.cell)); }
+  // Ray (o, unit d, max L) against drivable triangles
+  ray(ox, oy, oz, dx, dy, dz, L, out) {
+    const list = this.near(ox, oz); out.hit = false; if (!list) return out; let best = L;
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i]; if (t.wall) continue;
+      const g = t.g, dn = dx * g[0] + dy * g[1] + dz * g[2]; if (dn > -0.15) continue;
+      const ax = ox - t.a[0], ay = oy - t.a[1], az = oz - t.a[2], h = -(ax * g[0] + ay * g[1] + az * g[2]) / dn; if (h < -0.05 || h > best) continue;
+      const px = ax + dx * h, py = ay + dy * h, pz = az + dz * h, e1 = t.e1, e2 = t.e2;
+      const d11 = e1[0] * e1[0] + e1[1] * e1[1] + e1[2] * e1[2], d12 = e1[0] * e2[0] + e1[1] * e2[1] + e1[2] * e2[2], d22 = e2[0] * e2[0] + e2[1] * e2[1] + e2[2] * e2[2];
+      const p1 = px * e1[0] + py * e1[1] + pz * e1[2], p2 = px * e2[0] + py * e2[1] + pz * e2[2], D = d11 * d22 - d12 * d12;
+      const v = (d22 * p1 - d12 * p2) / D, w = (d11 * p2 - d12 * p1) / D; if (v < -0.002 || w < -0.002 || v + w > 1.002) continue;
+      const q = 1 - v - w; best = h; out.hit = true; out.t = h; out.surf = t.surf;
+      out.nx = t.na[0] * q + t.nb[0] * v + t.nc[0] * w; out.ny = t.na[1] * q + t.nb[1] * v + t.nc[1] * w; out.nz = t.na[2] * q + t.nb[2] * v + t.nc[2] * w;
+      out.s = t.s[0] * q + t.s[1] * v + t.s[2] * w; out.u = t.u[0] * q + t.u[1] * v + t.u[2] * w;
+    }
+    return out;
+  }
+  // One-sided sphere contacts; calls cb(nx,ny,nz,depth,wall)
+  sphere(x, y, z, r, cb) {
+    const list = this.near(x, z); if (!list) return;
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i], g = t.g, ax = x - t.a[0], ay = y - t.a[1], az = z - t.a[2], d = ax * g[0] + ay * g[1] + az * g[2];
+      if (d > r || d < (t.wall ? -1.6 : -0.5)) continue;
+      const px = ax - g[0] * d, py = ay - g[1] * d, pz = az - g[2] * d, e1 = t.e1, e2 = t.e2;
+      const d11 = e1[0] * e1[0] + e1[1] * e1[1] + e1[2] * e1[2], d12 = e1[0] * e2[0] + e1[1] * e2[1] + e1[2] * e2[2], d22 = e2[0] * e2[0] + e2[1] * e2[1] + e2[2] * e2[2];
+      const p1 = px * e1[0] + py * e1[1] + pz * e1[2], p2 = px * e2[0] + py * e2[1] + pz * e2[2], D = d11 * d22 - d12 * d12;
+      const v = (d22 * p1 - d12 * p2) / D, w = (d11 * p2 - d12 * p1) / D; if (v < -0.01 || w < -0.01 || v + w > 1.01) continue;
+      const q = 1 - v - w; let nx = t.na[0] * q + t.nb[0] * v + t.nc[0] * w, ny = t.na[1] * q + t.nb[1] * v + t.nc[1] * w, nz = t.na[2] * q + t.nb[2] * v + t.nc[2] * w; const l = Math.hypot(nx, ny, nz);
+      cb(nx / l, ny / l, nz / l, r - d, t.wall);
+    }
+  }
+}

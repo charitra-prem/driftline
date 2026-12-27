@@ -1,0 +1,219 @@
+// Arcade car: a real rigid body on four sprung wheel rays, with a hand-shaped tyre model on top.
+// Runs at a fixed 200 Hz so a run is repeatable whatever the frame rate.
+export const DT = 1 / 200;
+const G = 25;
+export const WHEELS = [[-0.86, -1.42], [0.86, -1.42], [-0.9, 1.3], [0.9, 1.3]]; // x, z (front is -z): FL FR RL RR
+const TOP = 0.35, RIDE = 0.52, TRAVEL = 0.24;
+
+// Per surface: pull = engine multiplier, lat = cornering accel (m/s²) when gripping, dlat = when sliding,
+// scrub = speed lost while sideways, auto = slides without touching the brake, ang = slide angle at full lock (deg),
+// bite = how fast sideways motion is killed, drag = rolling loss, brake
+const D = Math.PI / 180;
+export const TYRE = [
+  { pull: 1.0, lat: 46, dlat: 66, scrub: 15, auto: 0, ang: 44, bite: 14, drag: 0.4, brake: 44 }, // tarmac
+  { pull: 0.92, lat: 36, dlat: 52, scrub: 9, auto: 1, ang: 38, bite: 6, drag: 1.0, brake: 28 }, // dirt
+  { pull: 0.62, lat: 13, dlat: 25, scrub: 3, auto: 1, ang: 52, bite: 2.2, drag: 0.1, brake: 9 }, // ice
+  { pull: 0.82, lat: 30, dlat: 44, scrub: 8, auto: 1, ang: 32, bite: 5, drag: 1.8, brake: 24 }, // grass
+  { pull: 1.12, lat: 58, dlat: 74, scrub: 12, auto: 0, ang: 38, bite: 18, drag: 0.2, brake: 44 }, // neon
+  { pull: 1.0, lat: 70, dlat: 74, scrub: 24, auto: 0, ang: 26, bite: 24, drag: 0.5, brake: 50 }, // wood
+  { pull: 0.5, lat: 18, dlat: 26, scrub: 9, auto: 1, ang: 30, bite: 4, drag: 7, brake: 22 }, // landscape, off the road
+];
+const ENG = [[0, 25], [14, 23], [28, 18.5], [45, 13.5], [62, 9.5], [80, 6.2], [100, 3.6], [125, 1.6], [160, 0]];
+function engine(v) { v = Math.abs(v); for (let i = 1; i < ENG.length; i++) if (v < ENG[i][0]) { const a = ENG[i - 1], b = ENG[i]; return a[1] + (b[1] - a[1]) * (v - a[0]) / (b[0] - a[0]); } return 0; }
+export const GEARS = [0, 26, 44, 63, 86, 115, 170];
+
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+export class Car {
+  constructor(collider, terrainH) {
+    this.col = collider; this.terrainH = terrainH || (() => -1e3);
+    this.p = [0, 0, 0]; this.v = [0, 0, 0]; this.q = [0, 0, 0, 1]; this.w = [0, 0, 0];
+    this.R = new Float64Array(9); this.susp = [0, 0, 0, 0]; this.contact = [0, 0, 0, 0]; this.wsurf = [0, 0, 0, 0];
+    this.wpos = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]; this.hit = { hit: false }; this.n = [0, 1, 0];
+    this.reset([0, 0, 0], [0, 0, -1], [0, 1, 0]);
+  }
+  reset(p, f, u, v) {
+    this.p = [p[0] + u[0] * (RIDE + 0.02), p[1] + u[1] * (RIDE + 0.02), p[2] + u[2] * (RIDE + 0.02)];
+    this.v = v ? v.slice() : [0, 0, 0]; this.w = [0, 0, 0];
+    const r = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]];
+    this.q = quatFromAxes(r, u, [-f[0], -f[1], -f[2]]);
+    Object.assign(this, { steer: 0, drift: false, slip: 0, boost: 0, boostA: 0, boostK: 0, speed: 0, surf: 0, grounded: 0, air: 0, rpm: 0, gear: 1, shift: 0, s: this.s ?? 0, u: 0, offroad: 0, impact: 0, scrape: 0, landed: 0, brakeOn: 0, gas: 0, load: G, flipped: 0, padT: 0, slipPow: 0, throttle: 0 });
+    this.axes();
+  }
+  axes() {
+    const [x, y, z, w] = this.q, R = this.R;
+    R[0] = 1 - 2 * (y * y + z * z); R[1] = 2 * (x * y + z * w); R[2] = 2 * (x * z - y * w); // right
+    R[3] = 2 * (x * y - z * w); R[4] = 1 - 2 * (x * x + z * z); R[5] = 2 * (y * z + x * w); // up
+    R[6] = 2 * (x * z + y * w); R[7] = 2 * (y * z - x * w); R[8] = 1 - 2 * (x * x + y * y); // back
+  }
+  // steer -1..1 (right +), gas 0..1, brake 0..1
+  step(input, pads) {
+    const dt = DT, p = this.p, v = this.v, w = this.w, R = this.R;
+    // steering slew: quick, but not instant
+    const st = clamp(input.steer, -1, 1), rate = (Math.sign(st) !== Math.sign(this.steer) || Math.abs(st) < Math.abs(this.steer)) ? 11 : 7;
+    this.steer += clamp(st - this.steer, -rate * dt, rate * dt); this.gas = input.gas; this.brakeOn = input.brake;
+    const rx = R[0], ry = R[1], rz = R[2], ux = R[3], uy = R[4], uz = R[5], bx = R[6], by = R[7], bz = R[8];
+    let ax = 0, ay = -G, az = 0, tx = 0, ty = 0, tz = 0, hits = 0, nx = 0, ny = 0, nz = 0, surfVote = null, deep = 0, roadS = -1, roadU = 0, push = 0;
+    const K = 118, C = 9.5;
+    for (let i = 0; i < 4; i++) {
+      const lx = WHEELS[i][0], lz = WHEELS[i][1];
+      const ox = rx * lx + bx * lz, oy = ry * lx + by * lz, oz = rz * lx + bz * lz; // lever arm at body height
+      const wx = p[0] + ox + ux * TOP, wy = p[1] + oy + uy * TOP, wz = p[2] + oz + uz * TOP, L = TOP + RIDE + TRAVEL * 0.5;
+      const h = this.col.ray(wx, wy, wz, -ux, -uy, -uz, L, this.hit);
+      let t = 1e9, hnx, hny, hnz, sf;
+      if (h.hit) { t = h.t; hnx = h.nx; hny = h.ny; hnz = h.nz; sf = h.surf; }
+      else if (uy > 0.3) { // landscape height field
+        const ty0 = this.terrainH(wx, wz), d = (wy - ty0) / uy;
+        if (d < L) { t = d; const e = 0.8; hnx = (this.terrainH(wx - e, wz) - this.terrainH(wx + e, wz)) / (2 * e); hnz = (this.terrainH(wx, wz - e) - this.terrainH(wx, wz + e)) / (2 * e); const l = Math.hypot(hnx, 1, hnz); hnx /= l; hny = 1 / l; hnz /= l; sf = 6; }
+      }
+      if (t > L) { this.contact[i] = 0; this.susp[i] += (-TRAVEL * 0.5 - this.susp[i]) * 0.06; this.wsurf[i] = -1; continue; }
+      const c = TOP + RIDE - t; // + compressed
+      const vx = v[0] + w[1] * oz - w[2] * oy, vy = v[1] + w[2] * ox - w[0] * oz, vz = v[2] + w[0] * oy - w[1] * ox;
+      const vn = vx * hnx + vy * hny + vz * hnz;
+      let F = G / 4 + K * c - C * vn; if (c > TRAVEL * 0.6) F += (c - TRAVEL * 0.6) * 900; if (F < 0) F = 0;
+      ax += hnx * F; ay += hny * F; az += hnz * F;
+      const fx = ux * F, fy = uy * F, fz = uz * F; tx += oy * fz - oz * fy; ty += oz * fx - ox * fz; tz += ox * fy - oy * fx;
+      if (c > TRAVEL) deep = Math.max(deep, c - TRAVEL);
+      hits++; nx += hnx; ny += hny; nz += hnz; push += F; this.susp[i] = clamp(c, -TRAVEL * 0.5, TRAVEL); this.contact[i] = 1; this.wsurf[i] = sf;
+      const wp = this.wpos[i], tt = Math.max(0, t); wp[0] = wx - ux * tt; wp[1] = wy - uy * tt; wp[2] = wz - uz * tt;
+      if (surfVote === null || i >= 2) surfVote = sf; if (h.hit && sf < 6) { roadS = h.s; roadU = h.u; }
+    }
+    this.load += (push - this.load) * 0.1;
+    // bump stop
+    if (hits) {
+      const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l; this.n[0] = nx; this.n[1] = ny; this.n[2] = nz;
+      if (deep > 0) { p[0] += nx * deep * 0.6; p[1] += ny * deep * 0.6; p[2] += nz * deep * 0.6; const vn = v[0] * nx + v[1] * ny + v[2] * nz; if (vn < 0) { v[0] -= nx * vn; v[1] -= ny * vn; v[2] -= nz * vn; } }
+      if (this.air > 0.22) { const vn = -(v[0] * nx + v[1] * ny + v[2] * nz); this.landed = Math.max(0.15, Math.min(1, vn / 24)); }
+    }
+    const wasAir = this.air; this.grounded = hits; this.air = hits ? 0 : this.air + dt;
+    if (roadS >= 0) { this.s = roadS; this.u = roadU; }
+    if (hits) this.surf = surfVote; this.offroad = hits && surfVote === 6 ? this.offroad + dt : hits ? 0 : this.offroad;
+    // torque -> spin (per unit mass inertia)
+    const iR = 1 / 1.5, iU = 1 / 2.2, iB = 1 / 0.9;
+    let wr = w[0] * rx + w[1] * ry + w[2] * rz, wu = w[0] * ux + w[1] * uy + w[2] * uz, wb = w[0] * bx + w[1] * by + w[2] * bz;
+    const tr = tx * rx + ty * ry + tz * rz, tb = tx * bx + ty * by + tz * bz;
+    wr += tr * iR * dt; wb += tb * iB * dt;
+
+    // --- tyres ---------------------------------------------------------------
+    const T = TYRE[this.surf] || TYRE[0]; let vmag = Math.hypot(v[0], v[1], v[2]); this.throttle = 0;
+    if (hits >= 1) {
+      const load = clamp(this.load / G, 0, 3.2), grip = (0.35 + 0.65 * Math.min(load, 1)) * (1 + 0.42 * Math.max(0, load - 1)) * Math.min(1, hits / 2);
+      // axes in the contact plane
+      let d = -(bx * nx + by * ny + bz * nz), fx = -bx - nx * d, fy = -by - ny * d, fz = -bz - nz * d, l = Math.hypot(fx, fy, fz) || 1; fx /= l; fy /= l; fz /= l;
+      const sx = fy * nz - fz * ny, sy = fz * nx - fx * nz, sz = fx * ny - fy * nx; // right
+      let vf = v[0] * fx + v[1] * fy + v[2] * fz, vs = v[0] * sx + v[1] * sy + v[2] * sz; const sp = Math.hypot(vf, vs);
+      const s = this.steer, as = Math.abs(s), rev = vf < -0.5;
+      // slip: angle from travel direction to nose, + when the nose points left of travel (car slides right)
+      let beta = sp > 3 && !rev ? Math.atan2(vs, vf) : 0; this.slip = beta;
+      // enter a drift: brake while turning at speed; loose surfaces slide by themselves; so does landing sideways
+      if (!this.drift && hits >= 3 && !rev) {
+        if (input.brake > 0.3 && as > 0.25 && sp > 24) { this.drift = true; this.driftDir = Math.sign(s); this.driftT = 0; }
+        else if (T.auto && as > 0.3 && sp > 14) { this.drift = true; this.driftDir = Math.sign(s); this.driftT = 0; }
+        else if (Math.abs(beta) > 0.42) { this.drift = true; this.driftDir = -Math.sign(beta); this.driftT = 0; }
+      }
+      const ab = Math.abs(beta);
+      if (this.drift) {
+        this.driftT += dt;
+        const letgo = as < 0.18 || Math.sign(s) !== this.driftDir;
+        if (sp < 12 || rev || (letgo && ab < 0.12 && this.driftT > 0.12)) this.drift = false;
+      }
+      // how hard the path can bend
+      const Rmin = 7.5 + sp * 0.16, A = (this.drift ? T.dlat : T.lat) * grip;
+      let yaw; // desired yaw rate about the road normal, + = left
+      if (this.drift) {
+        const same = Math.sign(s) === this.driftDir;
+        const want = -this.driftDir * (same ? (T.ang * D) * (0.35 + 0.65 * as) * (1 + 0.25 * input.brake) : 0); // slip we steer towards
+        // nose left of travel means beta > 0
+        const bend = A * clamp(ab / (20 * D), 0, 1) / Math.max(sp, 8), dir = Math.sign(beta);
+        yaw = dir * bend + clamp((want - beta) * (same ? 6.5 : 7.5), -3.4, 3.4);
+        // wind-up: slower to start the slide than to hold it
+        if (this.driftT < 0.15) yaw *= 0.55 + 3 * this.driftT;
+      } else {
+        const kmax = Math.min(1 / Rmin, A * 0.96 / Math.max(sp * sp, 1));
+        yaw = -s * kmax * vf;
+      }
+      wu += (yaw - wu) * (1 - Math.exp(-(this.drift ? 15 : 18) * dt));
+      // turn the velocity towards the nose
+      if (sp > 0.3) {
+        if (sp < 6 || rev) { const k = Math.exp(-20 * dt); v[0] -= sx * vs * (1 - k); v[1] -= sy * vs * (1 - k); v[2] -= sz * vs * (1 - k); }
+        else {
+          const g = this.drift ? clamp(ab / (20 * D), 0, 1) : clamp(ab / (2.5 * D), 0, 1);
+          let turn = Math.min(A * g * dt / sp, ab * (1 - Math.exp(-(this.drift ? 30 : T.bite * 4) * dt)));
+          turn *= Math.sign(beta); // towards nose
+          const c = Math.cos(turn), q = Math.sin(turn); const nf = vf * c + vs * q, ns = vs * c - vf * q;
+          const loss = Math.min(sp, T.scrub * Math.sin(ab) * (ab > 0.05 ? 1 : 0) * Math.min(1.3, grip) * dt), kk = (sp - loss) / sp;
+          const df = nf * kk - vf, ds = ns * kk - vs; vf += df; vs += ds;
+          v[0] += fx * df + sx * ds; v[1] += fy * df + sy * ds; v[2] += fz * df + sz * ds;
+        }
+      }
+      // engine, brakes, drag
+      let a = 0; const speedslide = this.surf === 0 && sp > 75 && ab > 0.03 && ab < 0.3 ? 1.25 : 1;
+      if (input.gas > 0.02 && vf > -1) { a += engine(sp) * T.pull * input.gas * speedslide * (this.drift ? 1.12 : 1) * (this.shift > 0 ? 0.55 : 1); this.throttle = input.gas; }
+      else if (input.gas > 0.02) a += 34;
+      if (input.brake > 0.02) { if (vf > 1) a -= T.brake * input.brake * (this.drift ? 0.34 : 1); else if (input.gas < 0.1 && vf > -16) a -= 13 * input.brake; }
+      a -= Math.sign(vf) * (T.drag + 0.00034 * sp * sp + (input.gas < 0.02 ? 2.2 : 0) + as * sp * 0.012) * Math.min(1, Math.abs(vf));
+      ax += fx * a; ay += fy * a; az += fz * a;
+      // slope pulls less than reality, so hills stay fun
+      const gn = G * ny; ax += (nx * -gn + 0) * 0; ay += 0; const along = -G * fy; ax -= fx * along * 0.35; ay -= fy * along * 0.35; az -= fz * along * 0.35;
+      // hold the body to the road
+      const ex = uy * nz - uz * ny, ey = uz * nx - ux * nz, ez = ux * ny - uy * nx;
+      wr += (ex * rx + ey * ry + ez * rz) * 46 * dt; wb += (ex * bx + ey * by + ez * bz) * 46 * dt; const kd = Math.exp(-7 * dt); wr *= kd; wb *= kd;
+      // aero: presses on when fast (keeps crests and loops glued)
+      const df = Math.min(9, sp * sp * 0.0016); ax -= nx * df; ay -= ny * df; az -= nz * df;
+      this.slipPow = this.drift || ab > 0.15 ? Math.min(1, ab / 0.5) * Math.min(1, sp / 25) : input.brake > 0.3 && sp > 10 ? 0.5 * input.brake : 0;
+      this.speed = sp; this.vf = vf;
+    } else {
+      this.slipPow = 0; this.speed = vmag; this.drift = false; this.slip = 0;
+      const vx = v[0], vz = v[2];
+      if (input.brake > 0.3) { const k = Math.exp(-9 * dt); wr *= k; wu *= k; wb *= k; } // air brake: stop rotating
+      else { const k = Math.exp(-0.5 * dt); wr *= k; wb *= k; wu += (-this.steer * 0.5 - wu) * 1.6 * dt; }
+      // gentle self-righting: nose follows the flight path, roll returns to level
+      const sp = Math.max(vmag, 1), tyv = clamp(v[1] / sp, -0.7, 0.7);
+      const pitchErr = tyv - -by; wr += (pitchErr * 9 - wr * 4) * dt * Math.min(1, this.air * 2.5); wb += (-ry * 16 - wb * 5) * dt * Math.min(1, this.air * 2.5);
+      ax -= vx * 0.004 * vmag * 0.2; az -= vz * 0.004 * vmag * 0.2;
+    }
+    // boost pads
+    if (pads && hits && roadS >= 0) for (const pad of pads) if (Math.abs(roadS - pad.s) < pad.len / 2 && Math.abs(roadU - pad.u) < pad.half + 0.6 && (this.padId !== pad || this.boost < 0.6)) { this.boost = pad.k > 1 ? 1.5 : 1.0; this.boostA = pad.k > 1 ? 32 : 24; this.boostK = pad.k; this.padId = pad; this.padT = 1; }
+    if (this.boost > 0) { this.boost -= dt; const a = this.boostA * clamp(this.boost * 2.5, 0, 1) * clamp((150 - this.speed) / 40, 0, 1); if (hits) { ax -= bx * a; ay -= by * a; az -= bz * a; } }
+
+    v[0] += ax * dt; v[1] += ay * dt; v[2] += az * dt;
+    p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt;
+    // body against walls and road
+    this.scrape = Math.max(0, this.scrape - dt * 6);
+    for (let i = 0; i < 6; i++) {
+      const lx = i < 4 ? WHEELS[i][0] * 0.82 : 0, lz = i < 4 ? Math.sign(WHEELS[i][1]) * 1.75 : i === 4 ? 0.1 : 1.6, ly = i < 4 ? 0.3 : 0.62, r = i < 4 ? 0.34 : 0.3;
+      const ox = rx * lx + ux * ly + bx * lz, oy = ry * lx + uy * ly + by * lz, oz = rz * lx + uz * ly + bz * lz;
+      this.col.sphere(p[0] + ox, p[1] + oy, p[2] + oz, r, (cx, cy, cz, dep, wall) => {
+        const e = Math.min(dep, 0.5) * 0.7; p[0] += cx * e; p[1] += cy * e; p[2] += cz * e;
+        const vn = v[0] * cx + v[1] * cy + v[2] * cz; if (vn >= 0) return;
+        const j = -vn * (wall ? 1.12 : 1.05); v[0] += cx * j; v[1] += cy * j; v[2] += cz * j;
+        if (wall) { const t0 = Math.hypot(v[0], v[1], v[2]); if (t0 > 3) { const k = Math.sqrt(t0 * t0 + 0.4 * vn * vn) / t0; v[0] *= k; v[1] *= k; v[2] *= k; } } // a glancing wall turns you more than it stops you
+        const vt = Math.hypot(v[0], v[1], v[2]), los = Math.min(0.5, (wall ? 0.13 : hits > 2 ? 0 : 0.3) * -vn / Math.max(vt, 1) + (wall ? 0.0006 : hits > 2 ? 0 : 0.002)); v[0] *= 1 - los; v[1] *= 1 - los; v[2] *= 1 - los;
+        if (-vn > 2.5 && (wall || hits < 3)) this.impact = Math.max(this.impact, Math.min(1, -vn / 22)); this.scrape = 1;
+        if (wall) { // glance off: swing the nose along the wall
+          const dn = -(bx * cx + by * cy + bz * cz); if (dn < 0) { const dirU = (cx * rx + cy * ry + cz * rz) > 0 ? -1 : 1; wu += dirU * Math.min(1.6, -dn * 6) * 0.5; }
+          this.drift = this.drift && Math.abs(vn) < 6;
+        } else { const k = 0.9; wr = wr * k + (oz * 0) ; wb *= k; }
+      });
+    }
+    if (p[1] < this.terrainH(p[0], p[2]) + 0.2) { p[1] = this.terrainH(p[0], p[2]) + 0.2; if (v[1] < 0) v[1] = 0; v[0] *= 0.995; v[2] *= 0.995; }
+    // integrate rotation
+    w[0] = rx * wr + ux * wu + bx * wb; w[1] = ry * wr + uy * wu + by * wb; w[2] = rz * wr + uz * wu + bz * wb;
+    const wl = Math.hypot(w[0], w[1], w[2]); if (wl > 14) { w[0] *= 14 / wl; w[1] *= 14 / wl; w[2] *= 14 / wl; }
+    const q = this.q, hx = w[0] * dt / 2, hy = w[1] * dt / 2, hz = w[2] * dt / 2, [qx, qy, qz, qw] = q;
+    q[0] += hx * qw + hy * qz - hz * qy; q[1] += hy * qw + hz * qx - hx * qz; q[2] += hz * qw + hx * qy - hy * qx; q[3] -= hx * qx + hy * qy + hz * qz;
+    const ql = Math.hypot(...q); q[0] /= ql; q[1] /= ql; q[2] /= ql; q[3] /= ql; this.axes();
+    this.flipped = R[4] < 0.25 && vmag < 6 ? this.flipped + dt : 0;
+    // gearbox (sound, HUD and a small dip in drive on each upshift)
+    this.shift -= dt; const g = this.gear;
+    if (g < 6 && this.speed > GEARS[g]) { this.gear++; this.shift = 0.09; } else if (g > 1 && this.speed < GEARS[g - 1] * 0.86) this.gear--;
+    const lo = this.gear > 1 ? GEARS[this.gear - 1] * 0.62 : 0; const target = clamp((this.speed - lo) / (GEARS[this.gear] - lo), 0, 1.05) * 0.78 + 0.2;
+    this.rpm += ((hits ? target : Math.min(1.08, target + 0.2 * input.gas)) - this.rpm) * 0.06; void wasAir;
+  }
+}
+export function quatFromAxes(r, u, b) {
+  const m00 = r[0], m10 = r[1], m20 = r[2], m01 = u[0], m11 = u[1], m21 = u[2], m02 = b[0], m12 = b[1], m22 = b[2], t = m00 + m11 + m22; let s;
+  if (t > 0) { s = 0.5 / Math.sqrt(t + 1); return [(m21 - m12) * s, (m02 - m20) * s, (m10 - m01) * s, 0.25 / s]; }
+  if (m00 > m11 && m00 > m22) { s = 2 * Math.sqrt(1 + m00 - m11 - m22); return [0.25 * s, (m01 + m10) / s, (m02 + m20) / s, (m21 - m12) / s]; }
+  if (m11 > m22) { s = 2 * Math.sqrt(1 + m11 - m00 - m22); return [(m01 + m10) / s, 0.25 * s, (m12 + m21) / s, (m02 - m20) / s]; }
+  s = 2 * Math.sqrt(1 + m22 - m00 - m11); return [(m02 + m20) / s, (m12 + m21) / s, 0.25 * s, (m10 - m01) / s];
+}
