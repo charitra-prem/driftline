@@ -39,12 +39,14 @@ export const ghostMaterial = () => mat({ transparent: true, vs: 'varying vec3 vW
 
 let parts = null, wait = null; export const loadCar = () => wait ??= carParts().then(p => { parts = p; }, e => { wait = null; throw e; });
 const SPOT = [[-.87, -1.42], [.87, -1.42], [-.91, 1.3], [.91, 1.3]], paint = { uPaint: { value: new THREE.Vector3() }, uFlake: { value: 0 } }, brake = { value: 0 }; let painted, trimmed;
+// every car on the picture shares one paint; this changes it at once
+export function repaint(livery) { const [c, flake] = LIVERIES[livery] || LIVERIES.ember; paint.uPaint.value.set(...c); paint.uFlake.value = flake; }
 // 'ghost' is one light shape without separate wheels. Call loadCar first. body holds everything that leans, wheels[i].h is moved and steered, wheels[i].m turns
 export function buildCar(livery = 'ember') {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body); let wheels;
   if (livery === 'ghost') { body.add(new THREE.Mesh(parts.ghost, ghostMaterial())); wheels = SPOT.map(() => ({ h: new THREE.Object3D(), m: new THREE.Object3D() })); }
   else {
-    const [c, flake] = LIVERIES[livery] || LIVERIES.ember; paint.uPaint.value.set(...c); paint.uFlake.value = flake; painted ??= paintMat(parts, paint); trimmed ??= trimMat({ ...paint, uBrake: brake }); body.add(new THREE.Mesh(parts.body, painted), new THREE.Mesh(parts.trim, trimmed));
+    repaint(livery); painted ??= paintMat(parts, paint); trimmed ??= trimMat({ ...paint, uBrake: brake }); body.add(new THREE.Mesh(parts.body, painted), new THREE.Mesh(parts.trim, trimmed));
     wheels = SPOT.map(([x, z]) => { const h = new THREE.Group(), side = new THREE.Group(), m = new THREE.Mesh(parts.wheel, trimmed); if (x < 0) side.rotation.y = Math.PI; if (z > 0) side.scale.set(1.08, 1.04, 1.04); h.position.set(x, -.13, z); side.add(m); h.add(side); root.add(h); return { h, m, k: x < 0 ? -1 : 1 }; });
   }
   root.traverse(o => { o.frustumCulled = false; o.renderOrder = 1; }); return { root, wheels, body, brake };

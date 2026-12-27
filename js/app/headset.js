@@ -1,6 +1,7 @@
 // Going into the headset view, and back out when something goes wrong.
 import * as report from '../report.js';
 import { $, H, W, g, input, post, snd, tv } from './core.js';
+import { film, stop as stopFilm } from './film.js';
 import { frame, perf, startLoop, stopLoop } from './frame.js';
 import { pause } from './pages.js';
 import { atStart, failed, status } from './startpage.js';
@@ -12,7 +13,7 @@ export async function enter(mode) {
   const dog = setTimeout(() => { if (drawn) return; err ??= new Error('nothing was drawn'); report.log('STUCK while', stage); failed(`The headset view got stuck while ${stage}. Reload the page and try again.`); entering = false; s?.end().catch(() => {}); }, 12000);
   try {
     snd.start();
-    s = await tv.enter(mode, W, H, () => { clearTimeout(dog); entering = false; report.log('left the headset view after', drawn, 'pictures'); input.session = null; pause(); document.body.classList.remove('xr'); $('intro').hidden = false; if (err) failed(`The headset view stopped while ${stage}: ${err.message}.`); else say(''); atStart(); post.scale = 1; startLoop(); }, t => { stage = t; report.log('start:', t); say('Starting the headset view'); });
+    s = await tv.enter(mode, W, H, () => { clearTimeout(dog); entering = false; report.log('left the headset view after', drawn, 'pictures'); input.session = null; if (film.show) stopFilm(); pause(); document.body.classList.remove('xr'); $('intro').hidden = false; if (err) failed(`The headset view stopped while ${stage}: ${err.message}.`); else say(''); atStart(); post.scale = 1; startLoop(); }, t => { stage = t; report.log('start:', t); say('Starting the headset view'); });
     input.session = s; stopLoop(); perf.last = 0; if (g.state === 'title') g.menuSel = 0;
     const xl = (t, f) => {
       if (tv.session !== s) return; s.requestAnimationFrame(xl);

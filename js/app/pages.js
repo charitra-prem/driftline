@@ -1,6 +1,8 @@
 // Menus and what each row does, the track list, and which screen is drawn when. How they look is in ../screens.js.
+import { highlights, wipe } from '../broadcast.js';
 import { LIVERIES } from '../carmodel.js';
 import { PAL, clearMenu, hitAt, raceHud } from '../hud.js';
+import * as net from '../net.js';
 import { getMap, removeMap } from '../mymaps.js';
 import * as report from '../report.js';
 import * as screens from '../screens.js';
@@ -11,21 +13,25 @@ import { CAMS } from './camera.js';
 import { ghostV, makeCarViews } from './carview.js';
 import { $, H, W, allTracks, canvas, cfg, clamp, g, input, lerp, post, save, snd, store, tv } from './core.js';
 import { photo } from './frame.js';
+import * as film from './film.js';
 import * as friends from './friends.js';
 import { pacing, startPace } from './ghosts.js';
 import { isPhone, touchRows } from './phone.js';
-import { car, changeWeather, def, fx, load, path } from './load.js';
+import { car, changeWeather, def, frac, fx, load, path } from './load.js';
 import { place, startRun, syncPrev } from './race.js';
+import { showroom } from './showroom.js';
 import { startPage } from './startpage.js';
 
 export let hud; export const setHud = h => { hud = h; }, forgetCards = () => { cards = null; };
 const pct = v => v + '%'; const adj = (k, d, a, b, s = 1) => { cfg[k] = clamp(Math.round((cfg[k] + d * s) * 100) / 100, a, b); save(); };
 const inVR = () => !!tv.session;
-const go = (page, sel = 0) => { g.page = page; g.menuSel = sel; g.pt = 0; g.sure = null; }, back = () => go(g.pausedPage || 'main');
+const go = (page, sel = 0) => { g.page = page; g.menuSel = sel; g.pt = 0; g.sure = null; }, back = () => { go(g.pausedPage || 'main'); if (g.home) { g.home = false; if (!inVR()) startPage(); } }; // g.home: opened from the start page, so it goes back there
+export const openSettings = () => { g.home = true; go('settings'); };
 const openTracks = () => { cards = null; go('tracks', Math.max(0, allTracks().indexOf(cfg.track))); g.top = Math.max(0, Math.floor(g.menuSel / screens.COLS) - 1); };
 const openFriends = () => go('friends', friends.open());
 const TABS = {
   Driving: () => [
+    ...weatherRow(),
     { label: 'Camera', value: CAMS[cfg.cam].n, adj: d => { cfg.cam = (cfg.cam + d + CAMS.length) % CAMS.length; save(); } },
     { label: 'Ghost', value: ['Off', 'Your best run', 'Pace car'][cfg.ghost], adj: d => { cfg.ghost = (cfg.ghost + d + 3) % 3; save(); if (cfg.ghost && !g.pace && !pacing()) startPace(); } },
     { label: 'Steering', value: pct(cfg.sens), bar: (cfg.sens - 50) / 100, adj: d => { adj('sens', d, 50, 150, 10); input.sens = cfg.sens / 100; } },
@@ -42,7 +48,7 @@ const tabs = () => Object.keys(TABS).filter(t => t === 'Screen' ? inVR() : t !==
 const skies = () => ['track', ...(THEMES[def.theme].weathers || []), 'surprise'], skyName = () => { const w = WEATHER[g.weather].name; return cfg.weather === 'surprise' ? 'Surprise me' : skies().includes(cfg.weather) && cfg.weather !== 'track' ? w : `Auto: ${w}`; };
 const weatherRow = () => THEMES[def?.theme]?.weathers && g.weather ? [{ label: 'Weather', value: skyName(), adj: d => { const L = skies(), i = Math.max(0, L.indexOf(cfg.weather)); changeWeather(L[(i + d + L.length) % L.length]); } }] : [];
 const PAGES = {
-  main: () => [{ label: 'Race', go: () => startRun(true) }, { label: 'Tracks', go: openTracks }, ...(friends.online ? [{ label: 'Friends', value: friends.teaser(), go: openFriends }] : []), ...weatherRow(), { label: 'Settings', go: () => go('settings') }, { label: 'How to drive', go: () => go('controls') }, { label: inVR() ? 'Leave the headset view' : 'Start page', go: () => startPage() }],
+  main: () => [{ label: 'Race', go: () => startRun(true) }, { label: 'Tracks', go: openTracks }, ...(friends.online ? [{ label: 'Friends', value: friends.teaser(), go: openFriends }] : []), { label: 'Highlights', go: () => { waiting = !watchBest(); if (waiting && !g.pace && !pacing()) startPace(); } }, { label: 'Settings', go: () => go('settings') }, { label: 'Exit', go: () => startPage() }],
   settings: () => [{ adj: d => { g.tab = (g.tab + d + tabs().length) % tabs().length; }, go: () => { g.menuSel = 1; } }, ...TABS[tabs()[Math.min(g.tab, tabs().length - 1)]](), { label: 'Back', go: back }],
   controls: () => [{ label: 'Back', go: back }],
   pause: () => [{ label: 'Resume', go: resume }, { label: 'Restart', go: () => { g.pausedPage = null; startRun(false); } }, { label: 'Settings', go: () => go('settings') }, { label: 'How to drive', go: () => go('controls') }, { label: 'Quit to menu', go: toTitle }],
@@ -61,7 +67,7 @@ export async function openTrack(id) { await load(id, p => { g.loadP = p; }); toT
 async function race(id) { if (id !== cfg.track) await openTrack(id); startRun(true); }
 export async function dropMap(id) { try { localStorage.removeItem('driftline.best2.' + id); localStorage.removeItem('driftline.pic.' + id); removeMap(id); } catch { /* storage is off */ } hud.forget(id); cards = null; if (id === cfg.track) await openTrack(TRACKS[0]); }
 
-const uiTick = k => { snd.ui(k); input.tap('tick'); };
+let busyRun = false; const uiTick = k => { snd.ui(k); input.tap('tick'); };
 function trackMenu() {
   const L = cardList(), n = L.length + 1, C = screens.COLS, was = g.menuSel; let i = Math.min(was, n - 1);
   if (input.take('left')) i = Math.max(0, i - 1); if (input.take('right')) i = Math.min(n - 1, i + 1); if (input.take('up') && i >= C) i -= C; if (input.take('down') && Math.floor(i / C) < Math.floor((n - 1) / C)) i = Math.min(n - 1, i + C);
@@ -70,7 +76,15 @@ function trackMenu() {
   else if (input.take('cam') && c?.mine) { uiTick(1); if (g.sure === c.id) dropMap(c.id).then(() => { openTracks(); }); else g.sure = c.id; }
   else if (input.take('back') | input.take('menu')) { uiTick(0); back(); }
 }
+// highlights: of the lap just driven, of the best one, or of a friend's lap ({ run } from the board)
+const lastLap = () => ({ t: g.result.t, d: g.rec2 });
+export function watchBest(done) { return film.watch(g.state === 'finish' ? lastLap() : g.rec?.d?.length > 700 ? g.rec : g.pace, g.state === 'finish' ? g.rival : film.friend(), done); }
+export async function watchRun(id, r, done) { if (id !== cfg.track) { await openTrack(id); } const lap = await net.lapOf(r); return !!lap && film.watch(lap, r.me ? film.friend() : g.rec, done); }
+let waiting = false; // Highlights were chosen before the pace car had finished the first lap to show
 export function menus() {
+  if (waiting) { if (g.state !== 'title' || g.page !== 'main' || input.pressed.size) waiting = false; else if (watchBest()) { waiting = false; return; } }
+  if (film.film.show) { if (['ok', 'trig', 'back', 'menu', 'cam'].filter(k => input.take(k)).length) { uiTick(0); film.stop(); } input.flush(); return; }
+  if (input.pressed.has('cam')) { if ((g.state === 'title' && g.page === 'main') || g.state === 'finish') { input.take('cam'); if (watchBest()) uiTick(1); } else if (g.state === 'title' && g.page === 'friends') { const v = friends.view(ours), r = v.lines[g.menuSel]; input.take('cam'); if (v.ready && r?.run && !busyRun) { uiTick(1); busyRun = true; watchRun(v.id, r, () => go('friends', friends.open(v.id))).then(ok => { if (!ok) go('friends', friends.open(v.id)); }).finally(() => { busyRun = false; }); } } }
   if (g.state === 'title' && g.page === 'tracks') trackMenu(); else if (g.state === 'title' && g.page === 'friends') friends.control({ tick: uiTick, race, back, page: () => startPage('friends') }); else {
     const L = PAGES[g.state === 'finish' ? 'finish' : g.page](), n = L.length, move = d => { do g.menuSel = (g.menuSel + d + n) % n; while (L[g.menuSel].info); uiTick(0); }; g.menuSel = clamp(g.menuSel, 0, n - 1); if (input.take('up')) move(-1); if (input.take('down')) move(1);
     const it = L[g.menuSel], ok = input.take('ok') | input.take('trig'), lf = input.take('left'), rt = input.take('right');
@@ -88,21 +102,23 @@ const touchKeys = () => [[{ arrows: 'Left and right arrows', slide: 'Left thumb,
 const padKeys = () => { const s = input.names.ok === 'X', n = input.names; return [['Left stick', 'Steer'], [s ? 'R2' : 'Right trigger', 'Accelerate'], [s ? 'L2' : 'Left trigger', 'Brake'], ['Tap brake while turning', 'Drift. On tarmac this needs 190 km/h'], [n.ok, 'Back to checkpoint. Twice: from standstill'], [n.back, 'Restart the run'], [n.cam, 'Change camera'], [s ? 'Options' : 'Menu', 'Pause']]; };
 const TIPS = ['Steer first, then tap the brake: the car slides and keeps its speed.', 'Dirt, grass and ice slide by themselves. Just steer.', 'Go back to a checkpoint twice in a row to start from standstill.', 'The ghost is your own best run. Settings can switch it to a pace car.'];
 export function drawUi() {
-  const h = hud; h.begin(); clearMenu(); const D = post.u.dim; if (!tv.session && !$('intro').hidden) { D.value = 0; return; } D.value = lerp(D.value, g.state === 'pause' ? .5 : g.state === 'title' && g.page !== 'main' ? .45 : 0, .2);
+  const h = hud; h.begin(); clearMenu(); const D = post.u.dim; if (!tv.session && !$('intro').hidden) { const w = innerWidth / innerHeight, f = Math.min(1, w / (W / H)); D.value = 0; showroom.near = Math.min(1, .14 + f); showroom.shift = w > 1.2 ? .3 : 0; showroom.lift = w > 1.2 ? 0 : .3; return; }
+  showroom.near = 1; showroom.shift = .3; showroom.lift = 0; D.value = lerp(D.value, g.state === 'pause' ? .5 : g.state === 'title' && g.page !== 'main' ? .45 : 0, .2);
   if (g.state === 'load') { const d = info(g.loadId) || {}; screens.loading(h, { id: g.loadId, name: d.name || 'Driftline', blurb: d.blurb || '', p: g.loadP || 0, tip: TIPS[allTracks().indexOf(g.loadId) % TIPS.length] }); return; }
+  if (film.film.show) { D.value = 0; const s = film.film.show, c = film.film.now; if (c) { highlights(h, { clip: c, i: s.i, list: s.list, end: s.end, name: c.x.name, time: Math.max(0, c.t), total: c.x.lap.t, by: s.by, vs: s.beside?.name, speed: c.car?.speed || 0, frac: frac(c.car?.s ?? 0), marks: s.list.map(m => frac(c.x.rep.along(m.at))), def, hints: [[input.names.back, 'Close', 'ok']] }); wipe(h, film.film.wipe); } return; }
   const vr = inVR(), OK = input.names.ok, NO = input.names.back, both = [[OK, 'Select', 'ok'], [NO, 'Back', 'menu']], base = { def, best: g.best, sel: g.menuSel, pt: g.pt };
   if (g.state === 'count' && g.intro) screens.starting(h, { def, a: clamp(g.count * 2, 0, 1) });
   if (g.state === 'race' || g.state === 'count' || (g.state === 'pause' && g.page === 'pause')) raceHud(h, g, input.mode === 'touch' && !vr);
-  if (g.state === 'finish') screens.results(h, { ...base, result: g.result, friends: friends.finish(def.id, g.result.t), t: g.finT, items: PAGES.finish(), hints: [both[0]] });
+  if (g.state === 'finish') wipe(h, film.film.wipe); if (g.state === 'finish') screens.results(h, { ...base, result: g.result, friends: friends.finish(def.id, g.result.t), t: g.finT, items: PAGES.finish(), hints: [[input.names.cam, 'Highlights', 'cam'], both[0]] });
   else if (g.state === 'title' || g.state === 'pause') {
-    if (g.page === 'main') screens.title(h, { ...base, next: friends.target(def.id), items: PAGES.main(), hints: [both[0]] });
+    if (g.page === 'main') screens.title(h, { ...base, items: PAGES.main() });
     if (g.page === 'pause') screens.paused(h, { ...base, time: g.time, items: PAGES.pause() });
     if (g.page === 'settings') screens.settings(h, { ...base, items: PAGES.settings(), tabs: tabs(), tab: Math.min(g.tab, tabs().length - 1), hints: both });
     if (g.page === 'controls') screens.controls(h, { ...base, vr, keys: input.mode === 'touch' ? touchKeys() : input.mode === 'pad' ? padKeys() : KEYS, hints: [both[1]] });
-    if (g.page === 'friends') { const v = friends.view(ours); screens.friends(h, { ...base, ...v, hints: v.ready ? [...(input.mode === 'touch' && !vr ? [] : [[vr || input.mode === 'pad' ? 'Stick' : '< >', 'Track']]), [OK, v.lines[g.menuSel]?.run && !v.lines[g.menuSel].me ? 'Race this ghost' : 'Race', 'ok'], both[1]] : [[OK, 'Open the start page', 'ok'], both[1]] }); }
+    if (g.page === 'friends') { const v = friends.view(ours); screens.friends(h, { ...base, ...v, hints: v.ready ? [...(input.mode === 'touch' && !vr ? [] : [[vr || input.mode === 'pad' ? 'Stick' : '< >', 'Track']]), [OK, v.lines[g.menuSel]?.run && !v.lines[g.menuSel].me ? 'Race this ghost' : 'Race', 'ok'], ...(v.lines[g.menuSel]?.run ? [[input.names.cam, 'Watch', 'cam']] : []), both[1]] : [[OK, 'Open the start page', 'ok'], both[1]] }); }
     if (g.page === 'tracks') { const L = [...cardList(), { add: 1, name: 'Add a Trackmania map', blurb: 'Opens the start page' }], c = L[Math.min(g.menuSel, L.length - 1)]; screens.tracks(h, { ...base, cards: L, top: g.top || 0, addText: vr ? 'Leaves the headset view, so you can pick a map file on the start page' : 'Pick a map file on the start page', hints: [[OK, c.add ? 'Open' : 'Race', 'ok'], ...(c.mine ? [[input.names.cam, g.sure === c.id ? 'Press again to remove' : 'Remove', 'cam']] : []), [NO, 'Back', 'menu']] }); }
   }
-  if (vr && (tv.held || (g.state === 'title' && g.page === 'main') || (g.state === 'pause' && g.page === 'pause'))) {
+  if (vr && (tv.held || (g.state === 'title' && g.page === 'main' && g.t < 10) || (g.state === 'pause' && g.page === 'pause'))) {
     const t = tv.held ? 'Stick up or down: distance.  Left or right: size.' : 'Hold a grip button to move this screen', wd = h.width(t, 36) + 52; h.rect(960 - wd / 2, 992, wd, 58, tv.held ? PAL.hot : PAL.ink, .85, 12); h.text(t, 960, 1033, 36, { al: 'c', sh: 0 });
   }
 }

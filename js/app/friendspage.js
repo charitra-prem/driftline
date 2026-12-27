@@ -1,12 +1,12 @@
 // Friends on the start page: choosing a name, making and joining groups, the invite link, the boards, and the line that says who invited or beat you.
 // The styles are in index.html under "friends". Names come from other people: they are only ever set as text.
-import { fmt, gap } from '../hud.js';
+import { fmt } from '../hud.js';
 import * as net from '../net.js';
 import { TRACKS } from '../tracks/index.js';
 import { $, cfg } from './core.js';
 import { choose } from './friends.js';
 import { ours } from './pages.js';
-import { dialog, pickTrack, status } from './startpage.js';
+import { dialog, pickTrack, race, showRun, status } from './startpage.js';
 
 const { state } = net, { my } = state;
 const el = (tag, set = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(set)) if (k in e) e[k] = v; else e.setAttribute(k, v); e.append(...kids.filter(k => k != null)); return e; };
@@ -33,11 +33,11 @@ function drawBoard() {
   const L = net.everyone(track), top = L[0]?.ms, seen = new Set(net.news().map(n => n.track));
   board.replaceChildren(
     el('div', { className: 'chips', role: 'group', 'aria-label': 'Track' }, ...TRACKS.map(id => el('button', { textContent: name(id), className: 'chip' + (seen.has(id) ? ' new' : ''), 'aria-pressed': String(id === track), onclick: () => { track = id; drawBoard(); board.querySelector('[aria-pressed=true]').focus(); } }))),
-    L.length ? el('table', {}, el('tbody', {}, ...L.map((r, i) => el('tr', { className: r.me ? 'me' : '' }, el('td', { textContent: r.ms != null ? i + 1 : '' }), el('td', { textContent: r.name + (r.me ? ' (you)' : '') }), el('td', { textContent: r.ms == null ? 'No time yet' : fmt(r.ms / 1000) }), el('td', { textContent: i && r.ms != null ? fmt((r.ms - top) / 1000, 1) : '' }), el('td', {}, r.ms != null && !r.me ? el('button', { className: 'quiet small', textContent: 'Race', 'aria-label': `Race the ghost of ${r.name}`, onclick: () => raceThem(track, r) }) : null)))))
+    L.length ? el('table', {}, el('tbody', {}, ...L.map((r, i) => el('tr', { className: r.me ? 'me' : '' }, el('td', { textContent: r.ms != null ? i + 1 : '' }), el('td', { textContent: r.name + (r.me ? ' (you)' : '') }), el('td', { textContent: r.ms == null ? 'No time yet' : fmt(r.ms / 1000) }), el('td', { textContent: i && r.ms != null ? fmt((r.ms - top) / 1000, 1) : '' }), el('td', {}, r.ms != null && !r.me ? el('button', { className: 'quiet small', textContent: 'Race', 'aria-label': `Race the ghost of ${r.name}`, onclick: () => raceThem(track, r) }) : null, r.run ? el('button', { className: 'link', textContent: 'Watch', 'aria-label': `Watch the highlights of ${r.name}`, onclick: () => { $('friends').close(); showRun(track, r); } }) : null)))))
       : el('p', { className: 'say', textContent: state.error || 'Loading the times' }),
     ...(L.length && state.error ? [el('p', { className: 'say', textContent: 'These times may be old. ' + state.error })] : []));
 }
-async function raceThem(id, r) { choose(id, r); $('friends').close(); if (id !== cfg.track) await pickTrack(id); if (id === cfg.track) status(`You race the ghost of ${r.name}, ${fmt(r.ms / 1000)}. Press Play, then Race.`); }
+async function raceThem(id, r) { choose(id, r); $('friends').close(); if (id !== cfg.track) await pickTrack(id); if (id !== cfg.track) return; if ($('flat').hidden) status(`Next: the ghost of ${r.name}, ${fmt(r.ms / 1000)}`); else race(); }
 
 const modeNow = () => !my.name ? 'name' + (state.host?.code || '') : !my.group ? 'group' : 'board' + my.group + my.groups.length + my.name;
 export function drawFriends(fresh) {
@@ -57,9 +57,9 @@ export function drawFriends(fresh) {
 
 // the line on the start page: an invitation, or who beat you since you last looked
 function drawCall() {
-  const box = $('call'), n = net.news(), [a] = n; box.hidden = true; document.body.classList.remove('called'); $('fbtn').classList.toggle('new', !!(a || state.invite)); const show = (text, button, go) => { box.hidden = false; document.body.classList.add('called'); box.replaceChildren(el('p', { textContent: text }), el('button', { className: 'small', textContent: button, onclick: go })); };
-  if (state.invite && state.host) { const b = state.host.tracks?.[cfg.track]?.players?.[0]; show(`You are invited to ${state.host.name}.${b ? ` The time to beat here: ${fmt(b.ms / 1000)} by ${b.name}.` : ''}`, 'Join', () => my.name ? net.joinGroup(state.invite).catch(e => status(e.message)) : dialog('friends')); }
+  const box = $('call'), n = net.news(), [a] = n; box.hidden = true; $('fbtn').classList.toggle('new', !!(a || state.invite)); const show = (text, button, go) => { box.hidden = false; box.replaceChildren(el('p', { textContent: text }), el('button', { className: 'small', textContent: button, onclick: go })); };
+  if (state.invite && state.host) { const b = state.host.tracks?.[cfg.track]?.players?.[0]; show(b ? `${state.host.name}: ${b.name} drove ${fmt(b.ms / 1000)}` : `Join ${state.host.name}`, 'Join', () => my.name ? net.joinGroup(state.invite).catch(e => status(e.message)) : dialog('friends')); }
   else if (state.invite === null && state.error && !my.group) status(state.error);
-  else if (a) show(`${a.name} beat you by ${gap(a.by / 1000)}\u00a0s on ${name(a.track)}.${n.length > 1 ? ` And ${n.length - 1} more.` : ''}`, n.length > 1 ? 'See the boards' : `Race ${a.name}`, () => { if (n.length > 1) { dialog('friends'); return; } net.newsSeen(); drawCall(); raceThem(a.track, a); });
+  else if (a) show(n.length > 1 ? `${n.length} times beaten` : `${a.name} beat you on ${name(a.track)}`, n.length > 1 ? 'Show' : 'Race', () => { if (n.length > 1) { dialog('friends'); return; } net.newsSeen(); drawCall(); raceThem(a.track, a); });
 }
 export function startFriends() { if (!net.online) return; $('fbtn').hidden = false; net.onChange(() => { drawCall(); drawFriends(); }); drawCall(); $('friends').addEventListener('close', () => { net.newsSeen(); drawCall(); }); }

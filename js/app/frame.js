@@ -4,11 +4,13 @@ import { DT } from '../physics.js';
 import { CAMS, camS, camera, v1, v2 } from './camera.js';
 import { carV, ghostV, poseCar, shScene } from './carview.js';
 import { $, H, W, cam, canvas, cfg, clamp, g, gl, input, out, post, r, save, snd, tv } from './core.js';
+import { film, run as runFilm, shoot } from './film.js';
 import { showGhost, stepPace } from './ghosts.js';
 import { car, frac, fx, land, pilot, scene, shC, world } from './load.js';
 import { drawUi, hud, menus, pause } from './pages.js';
 import { isPhone, watch } from './phone.js';
 import { respawn, sim, startRun, step, syncPrev, watchLost } from './race.js';
+import { drawShowroom } from './showroom.js';
 
 export const perf = { last: 0, avg: 0, n: 0, good: 0 };
 export function frame(now, xf) {
@@ -16,18 +18,23 @@ export function frame(now, xf) {
   let dt = clamp((now - (perf.last || now)) / 1000, 0, .1); perf.last = now; if (g.fixedDt) dt = g.fixedDt; g.t += dt; g.pt += dt; const raw = input.read(); if (!tv.session) watch();
   if (g.state !== 'load') {
     sim.ctl = raw; if (g.state === 'title' || g.state === 'pause' || (g.state === 'finish' && g.finT > .9)) { if (tv.held) input.settle(); menus(); }
+    const shown = runFilm(dt); // a recorded lap is on, in the menus or as highlights
     if (g.state === 'race' || g.state === 'count') { if (input.take('menu')) pause(); if (input.take('cam')) { cfg.cam = (cfg.cam + 1) % CAMS.length; save(); camS.init = false; } if (input.take('restart')) startRun(false); if (g.state === 'race' && input.take('respawn')) respawn(g.time - (g.lastResp ?? -9) < 1.2); if (g.bot) sim.ctl = typeof g.bot === 'function' ? g.bot(car, pilot, g) : pilot.drive(car); }
     if (g.state !== 'race' && g.state !== 'count') input.flush(); else ['ok', 'back', 'trig', 'up', 'down', 'left', 'right', 'respawn'].forEach(k => input.take(k));
     if (g.state === 'finish') g.finT += dt; g.splitT -= dt; g.goT -= dt;
     if (g.state === 'count') { g.count -= dt; const n = Math.ceil(g.count); if (n < g.lastBeep && n > 0) { snd.beep(false); input.tap('count'); g.lastBeep = n; } if (g.count <= 0) { g.count = null; g.state = 'race'; g.goT = .8; snd.beep(true); input.tap('go'); } else { car.gas = sim.ctl.gas; car.rpm += (.2 + .75 * sim.ctl.gas - car.rpm) * Math.min(1, dt * 9); car.throttle = sim.ctl.gas; } }
-    const run = g.state === 'race' || g.state === 'title' || g.state === 'finish'; if (run) { sim.acc += dt; let n = 0; while (sim.acc >= DT && n++ < 24) { syncPrev(); step(); sim.acc -= DT; } if (n >= 24) sim.acc = 0; } if (g.state === 'race') { watchLost(dt); g.progress = frac(car.s); }
+    if (g.state === 'title' && !shown) { // the menus: no driving, just the car in its showroom
+      snd.car(car, false); snd.music(.2); stepPace(g.rec ? 3 : 8); r.info.reset(); drawShowroom(dt, g.def.id); post.end(out);
+    } else {
+    const run = shown || g.state === 'race' || g.state === 'finish'; if (run && !(shown && g.state === 'title')) { sim.acc += dt; let n = 0; while (sim.acc >= DT && n++ < 24) { syncPrev(); step(); sim.acc -= DT; } if (n >= 24) sim.acc = 0; } if (g.state === 'race') { watchLost(dt); g.progress = frac(car.s); }
     else if (g.state === 'count') g.progress = 0;
-    const al = run ? clamp(sim.acc / DT, 0, 1) : 1, P = poseCar(run ? dt : 0, al); if (g.state === 'race' || g.state === 'count') showGhost(g.time); else if (g.state !== 'pause') ghostV.root.visible = false;
-    if (g.state !== 'pause') camera(dt, P, carV.root.quaternion); carV.root.visible = cfg.cam !== 2 || g.state === 'title' || g.state === 'finish'; if (run) { fx.drive(car, dt); if (g.state === 'race' && car.drift && !g.wasDrift) input.tap('drift'); g.wasDrift = car.drift; } fx.update(run ? dt : 0, run ? car.boost : 0, car.boostK);
-    snd.car(car, g.state === 'race' || g.state === 'count' || g.state === 'finish'); snd.music(g.state === 'race' ? clamp(car.speed / 90, .15, 1) : .2); stepPace(g.state === 'title' ? 3 : g.state === 'count' ? 1.5 : .7);
+    const al = run ? clamp(sim.acc / DT, 0, 1) : 1, P = poseCar(shown ? film.now.step : run ? dt : 0, shown ? 1 : al, shown), C = shown || car; if (g.state === 'race' || g.state === 'count') showGhost(g.time); else if (g.state !== 'pause') ghostV.root.visible = false;
+    if (shown) shoot(); else if (g.state !== 'pause') camera(dt, P, carV.root.quaternion); carV.root.visible = cfg.cam !== 2 || !!shown || g.state === 'finish'; if (run) { const q = shown ? film.now.step : dt; fx.drive(C, q); if (g.state === 'race' && car.drift && !g.wasDrift) input.tap('drift'); g.wasDrift = car.drift; } fx.update(shown ? film.now.step : run ? dt : 0, run ? C.boost : 0, C.boostK);
+    snd.car(C, shown ? !!film.show : g.state === 'race' || g.state === 'count' || g.state === 'finish'); snd.music(g.state === 'race' ? clamp(car.speed / 90, .15, 1) : .2); stepPace(g.state === 'title' ? 3 : g.state === 'count' ? 1.5 : .7);
     U.uTime.value = g.t; cam.updateMatrixWorld(); world.update(cam.position, g.t, cam);
-    r.info.reset(); const keep = scene.children.indexOf(carV.root); void keep; shC.fit(P, 4.2, 14); shScene.add(carV.root); carV.root.updateMatrixWorld(true); fx.flames.forEach(f => { f.userData.v = f.visible; f.visible = false; }); shC.render(r, shScene); fx.flames.forEach(f => { f.visible = f.userData.v; }); scene.add(carV.root);
+    r.info.reset(); shC.fit(P, 4.2, 14); shScene.add(carV.root); carV.root.updateMatrixWorld(true); fx.flames.forEach(f => { f.userData.v = f.visible; f.visible = false; }); shC.render(r, shScene); fx.flames.forEach(f => { f.visible = f.userData.v; }); scene.add(carV.root);
     const sp = clamp((car.speed - 55) / 70, 0, 1); post.u.blur.value = g.state === 'race' ? sp * .07 + (car.boost > 0 ? .03 : 0) : 0; post.begin(); r.render(scene, cam); post.end(out);
+    }
   } else if (tv.session || $('intro').hidden) { r.setRenderTarget(out); r.clear(); } // the start page keeps the last picture while a track is built
   if (hud) { drawUi(); hud.draw(r, out); }
   if (xf && !tv.session) return; // a menu row just ended the headset view

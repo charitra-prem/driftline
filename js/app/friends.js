@@ -8,9 +8,9 @@ import { race as raceGhost } from './ghosts.js';
 export const online = net.online, named = () => !!net.state.my.name, ready = () => named() && !!net.state.my.group;
 let track = null; const at = () => track ?? (TRACKS.includes(cfg.track) ? cfg.track : TRACKS[0]); const lines = () => net.everyone(at());
 // the value next to "Friends" in the main menu
-export const teaser = () => { if (!ready()) return ''; const n = net.news(); return n.length > 1 ? `${n.length} beat you` : n.length ? `${n[0].name} beat you` : net.state.board?.name || ''; };
+export const teaser = () => { if (!ready()) return ''; const n = net.news(); return n.length > 1 ? `${n.length} beat you` : n.length ? `${n[0].name} beat you` : ''; };
 let shown = []; // the news on the open page: they stay while it is open, although they count as seen
-export function open() { const n = net.news(); track = n[0]?.track ?? null; if (!track && !TRACKS.includes(cfg.track)) track = TRACKS[0]; shown = n; net.newsSeen(); net.refresh(); const i = lines().findIndex(r => r.player === (n[0] || net.nextUp(at()))?.player); return Math.max(0, i); }
+export function open(id) { const n = net.news(); track = id ?? n[0]?.track ?? null; if (!track && !TRACKS.includes(cfg.track)) track = TRACKS[0]; shown = n; net.newsSeen(); net.refresh(); const i = lines().findIndex(r => r.player === (n[0] || net.nextUp(at()))?.player); return Math.max(0, i); }
 
 // up and down pick a friend, left and right the track. `does`: { tick, race, back, page }
 export function control(does) {

@@ -52,22 +52,22 @@ export function raceHud(h, g, touch) { // touch: the pedals sit in the corner, s
   const { car } = g, P = PAL, kmh = Math.round(car.speed * 3.6), a = g.hudA ?? 1;
   // speed block
   if (touch) h.ox = -726;
-  h.rect(1500, 888, 372, 128, P.ink, .62 * a, 14, .0); h.text(String(kmh), 1752, 988, 124, { f: 0, al: 'r', mono: 1, a }); h.text('km/h', 1772, 988, 38, { c: P.dim, a }); h.text(car.vf < -1 ? 'R' : String(car.gear), 1772, 946, 46, { f: 0, c: P.yel, a });
+  h.rect(1500, 888, 372, 128, P.ink, .62 * a, 4, .0); h.text(String(kmh), 1752, 988, 124, { f: 0, al: 'r', mono: 1, a }); h.text('km/h', 1772, 988, 38, { c: P.dim, a }); h.text(car.vf < -1 ? 'R' : String(car.gear), 1772, 946, 46, { f: 0, c: P.yel, a });
   const seg = 24, rp = Math.min(1, Math.max(0, (car.rpm - .15) / .85)); for (let i = 0; i < seg; i++) { const on = i / seg < rp, c = i > 20 ? P.bad : i > 16 ? P.yel : P.cool; h.rect(1516 + i * 14.4, 1000, 10.5, 9, on ? c : P.white, (on ? 1 : .16) * a, 2); }
   if (car.boost > 0) h.text(car.boostK > 1 ? 'SUPER TURBO' : 'TURBO', 1868, 872, 44, { f: 0, al: 'r', c: car.boostK > 1 ? P.hot : P.yel, a: Math.min(1, car.boost * 3) * a });
   h.ox = 0;
   // clock
-  h.rect(792, 34, 336, 84, P.ink, .62 * a, 14); h.text(fmt(Math.max(0, g.time)), 960, 99, 74, { f: 0, al: 'c', mono: 1, a });
-  if (g.split && g.splitT > 0) { const k = Math.min(1, g.splitT * 2) * a, d = g.split.d, has = d !== null; const c = !has ? P.cool : d <= 0 ? P.good : P.bad; h.rect(824, 128, 272, 58, c, .92 * k, 10); h.text(has ? fmt(d, 1) : fmt(g.split.t), 960, 172, 46, { f: 0, al: 'c', c: P.ink, sh: 0, a: k, mono: 1 }); h.text(g.split.n, 960, 216, 32, { al: 'c', a: k }); if (g.split.f) { const { n, d } = g.split.f, w1 = h.width(n + '  ', 34), w2 = h.width(fmt(d, 1), 34), x = 960 - (w1 + w2) / 2; h.text(n, x, 254, 34, { a: k }); h.text(fmt(d, 1), x + w1, 254, 34, { c: d <= 0 ? P.good : P.bad, a: k }); } }
+  h.rect(792, 34, 336, 84, P.ink, .62 * a, 4); h.text(fmt(Math.max(0, g.time)), 960, 99, 74, { f: 0, al: 'c', mono: 1, a });
+  if (g.split && g.splitT > 0) { const k = Math.min(1, g.splitT * 2) * a, d = g.split.d, has = d !== null; const c = !has ? P.cool : d <= 0 ? P.good : P.bad; h.rect(824, 128, 272, 58, c, .92 * k, 3); h.text(has ? fmt(d, 1) : fmt(g.split.t), 960, 172, 46, { f: 0, al: 'c', c: P.ink, sh: 0, a: k, mono: 1 }); h.text(g.split.n, 960, 216, 32, { al: 'c', a: k }); if (g.split.f) { const { n, d } = g.split.f, w1 = h.width(n + '  ', 34), w2 = h.width(fmt(d, 1), 34), x = 960 - (w1 + w2) / 2; h.text(n, x, 254, 34, { a: k }); h.text(fmt(d, 1), x + w1, 254, 34, { c: d <= 0 ? P.good : P.bad, a: k }); } }
   // best / target
-  h.rect(44, 34, 330, g.best ? 104 : 62, P.ink, .5 * a, 14); const nm = g.target; h.rect(62, 53, 24, 24, MEDAL[nm][1], a, 12); h.text(nm < 4 ? MEDAL[nm][0] : 'Track beaten', 98, 78, 36, { c: P.dim, a }); if (nm < 4) h.text(fmt(g.def.medals[nm]), 356, 78, 38, { al: 'r', mono: 1, a }); if (g.best) { h.text('Best', 98, 122, 36, { c: P.dim, a }); h.text(fmt(g.best), 356, 122, 38, { al: 'r', mono: 1, a }); }
+  h.rect(44, 34, 330, g.best ? 104 : 62, P.ink, .5 * a, 4); const nm = g.target; h.rect(62, 53, 24, 24, MEDAL[nm][1], a, 12); h.text(nm < 4 ? MEDAL[nm][0] : 'Track beaten', 98, 78, 36, { c: P.dim, a }); if (nm < 4) h.text(fmt(g.def.medals[nm]), 356, 78, 38, { al: 'r', mono: 1, a }); if (g.best) { h.text('Best', 98, 122, 36, { c: P.dim, a }); h.text(fmt(g.best), 356, 122, 38, { al: 'r', mono: 1, a }); }
   // progress
   const x0 = 560, w = 800, pr = g.progress; h.rect(x0, 1036, w, 8, P.white, .22 * a, 4); h.rect(x0, 1036, Math.max(8, w * pr), 8, P.hot, a, 4); g.cpFrac.forEach((f, i) => h.rect(x0 + w * f - 5, 1031, 10, 18, i < g.cpDone ? P.good : P.white, (i < g.cpDone ? 1 : .55) * a, 4)); if (g.ghostProg != null) h.rect(x0 + w * g.ghostProg - 5, 1030, 10, 20, P.cool, .9 * a, 5); h.rect(x0 + w * pr - 9, 1031, 18, 18, P.white, a, 9);
-  if (g.hint) { const t = g.hint, wd = h.width(t, 42) + 64; h.rect(960 - wd / 2, 262, wd, 66, P.ink, .72 * a, 12); h.text(t, 960, 309, 42, { al: 'c', a }); }
+  if (g.hint) { const t = g.hint, wd = h.width(t, 42) + 64; h.rect(960 - wd / 2, 262, wd, 66, P.ink, .72 * a, 4); h.text(t, 960, 309, 42, { al: 'c', a }); }
   if (g.count != null) { const n = Math.ceil(g.count), f = 1 - (g.count - Math.floor(g.count)), s = 300 * (1 + .25 * (1 - Math.min(1, f * 4))); if (n > 0) h.text(String(n), 960, 560, s, { f: 0, al: 'c', c: P.white, a: Math.min(1, 3 - f * 3) }); }
   if (g.goT > 0) h.text('GO!', 960, 560, 320, { f: 0, al: 'c', c: P.good, a: Math.min(1, g.goT * 2) });
 }
-export function panel(h, x, y, w, ht) { h.rect(x, y, w, ht, PAL.ink, .86, 22); }
+export function panel(h, x, y, w, ht) { h.rect(x, y, w, ht, PAL.ink, .86, 6); }
 
 // ---- things a pointer can press: the last one drawn at a spot wins ----
 let hits = [];
@@ -80,7 +80,7 @@ export function menu(h, items, sel, x, y, w, { step = 74, s = 44, first = 0 } = 
   const H = step - 10, base = y + H / 2 + s * .34;
   items.forEach((it, i) => {
     const on = i === sel, Y = i * step, X = x + (on ? 10 : 0), c = on ? PAL.white : it.info ? PAL.dim : PAL.white, r = X + w - 24; if (!it.info) addHit(x, y + Y, w + 10, H, { i: i + first });
-    h.rect(X, y + Y, w, H, on ? PAL.hot : it.info ? PAL.white : PAL.ink, on ? 1 : it.info ? .05 : .5, 10); h.text(it.label, X + 28, base + Y, s, { f: on ? 0 : 1, c, sh: on ? .3 : 0 });
+    h.rect(X, y + Y, w, H, on ? PAL.hot : it.info ? PAL.white : PAL.ink, on ? 1 : it.info ? .05 : .5, 3); h.text(it.label, X + 28, base + Y, s, { f: on ? 0 : 1, c, sh: on ? .3 : 0 });
     if (it.adj) {
       const wide = 390, L = r - wide; for (const [d, bx] of [[-1, L], [1, r - 40]]) { h.text(d < 0 ? '<' : '>', bx + 20, base + Y, s, { f: 0, al: 'c', a: on ? 1 : .45, sh: 0 }); addHit(bx - 14, y + Y, 68, H, { i: i + first, d }); }
       if (it.bar != null) { const bx = L + 62, bw = 150, my = y + Y + H / 2; h.rect(bx, my - 5, bw, 10, PAL.white, .28, 5); if (it.bar > .01) h.rect(bx, my - 5, Math.max(10, bw * it.bar), 10, on ? PAL.white : PAL.hot, 1, 5); h.text(it.value, r - 56, base + Y, s * .86, { al: 'r', sh: 0 }); }

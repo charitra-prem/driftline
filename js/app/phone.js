@@ -64,7 +64,7 @@ function menuUp(e) { if (tap?.id !== e.pointerId) return; const t = tap; tap = n
 let lock = null, shown = null, pads = 0;
 async function awake(on) { try { if (on && !lock) { lock = 'asking'; lock = await navigator.wakeLock?.request('screen') ?? null; lock?.addEventListener('release', () => { lock = null; }); } else if (!on && lock?.release) { const l = lock; lock = null; await l.release(); } } catch { lock = null; } }
 
-// after Play: fill the phone's screen and turn it sideways, where the browser allows that (iPhones don't)
+// when the game takes over: fill the phone's screen and turn it sideways, where the browser allows that (iPhones don't)
 export async function fill() { if (!isPhone) return; try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); await screen.orientation?.lock?.('landscape'); } catch { /* the player turns the phone */ } }
 
 const upright = () => isPhone && innerHeight > innerWidth;
@@ -72,12 +72,13 @@ export function watch() { // once per picture
   const inGame = $('intro').hidden, live = inGame && (g.state === 'race' || g.state === 'count');
   if (inGame && upright() && live) pause();
   const show = live && input.mode === 'touch' && !upright(); if (show !== shown) { shown = show; box.hidden = !show; box.dataset.steer = cfg.touch; box.dataset.gas = cfg.gas; letGo(); } if (show) { steer(); pedal(); } swipe(inGame); $('turn').hidden = !(inGame && upright());
-  if (!inGame) { // the page before the game: a gamepad's bottom button presses Play
+  if (!inGame) { // the page before the game: a gamepad's bottom button presses Race
     input.nav.k = '0,0'; if (input.mode === 'pad' && input.pressed.has('ok') && !document.querySelector('dialog[open]') && !$('go').hidden && !$('flat').disabled) $('flat').click(); if (input.mode === 'pad') input.flush();
   }
   const n = input.pads().length; if (n !== pads) { if (n < pads && input.mode === 'pad') { pause(); if (isPhone) input.mode = 'touch'; } pads = n; padNote(); }
 }
-export function padNote() { const p = input.pads()[0], el = $('padnote'); el.hidden = !p && !isPhone; $('padname').textContent = p ? 'Controller connected.' : 'Touch, or a Bluetooth controller paired to this phone.'; $('padset').textContent = p && p.mapping !== 'standard' && !input.layouts[p.id] ? 'Set up its buttons' : 'Controller setup'; if (p) report.log('controller', p.id, p.mapping || 'no standard layout', p.buttons.length + ' buttons', p.axes.length + ' axes'); }
+// the controller button on the start page: there on phones and with a controller, marked when its buttons have to be set up first
+export function padNote() { const p = input.pads()[0], b = $('padset'), todo = !!p && p.mapping !== 'standard' && !input.layouts[p.id], say = todo ? 'Set up the buttons of your controller' : 'Controller'; b.hidden = !p && !isPhone; b.classList.toggle('new', todo); b.setAttribute('aria-label', say); b.title = say; if (p) report.log('controller', p.id, p.mapping || 'no standard layout', p.buttons.length + ' buttons', p.axes.length + ' axes'); }
 
 export function setupPhone() {
   document.body.classList.toggle('phone', isPhone); if (isPhone) input.mode = 'touch'; input.buzz = isPhone && !!navigator.vibrate; padNote();
