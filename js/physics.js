@@ -34,7 +34,7 @@ const FULL = 14; // slide angle (deg) at which the tyres push their hardest
 const DRIFT_FROM = 191 / 3.6, NEO_FROM = 90 / 3.6, WIND = 0.3, FADE = 0.75, AUTO_FROM = 598 / 3.6;
 // Speedslide: hold a fast corner on hard road without braking and the tyres start to slide a few degrees along the curve, leaving marks.
 // The car keeps its line. Above 400 km/h the slide pulls a steady 10 m/s², more than the engine alone, unless the steering is too sharp.
-const GLIDE_FROM = 210 / 3.6, GLIDE_FULL = 290 / 3.6, GLIDE_GAIN = 400 / 3.6, GLIDE_AFTER = 0.25;
+const GLIDE_FROM = 185 / 3.6, GLIDE_FULL = 245 / 3.6, GLIDE_GAIN = 400 / 3.6, GLIDE_AFTER = 0.25;
 export const GEARS = [0, 28.3, 45, 65.3, 95, 150];
 
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -141,7 +141,7 @@ export class Car {
         if (sp < 12 || rev || (letgo && ab < 0.12 && this.driftT > 0.12)) this.drift = false;
       }
       const glideTo = road && !this.drift && !rev && hits >= 3 && !press && input.gas > 0.3 && as > 0.5 && this.steerT > GLIDE_AFTER ? clamp((sp - GLIDE_FROM) / (GLIDE_FULL - GLIDE_FROM), 0, 1) : 0;
-      this.glide += clamp(glideTo - this.glide, -5 * dt, 3 * dt); const glide = this.glide;
+      this.glide += clamp(glideTo - this.glide, -5 * dt, 3 * dt); const glide = this.glide * clamp((ny - 0.8) / 0.15, 0, 1); // on steep walls only the marks
       // how hard the path can bend
       const top = curve(TURN, sp), A = this.drift ? Math.min(T.slide, sp * 2.2) * grip : curve(LIMIT, sp) * T.grip * grip;
       let yaw; // desired yaw rate about the road normal, + = left
@@ -186,7 +186,7 @@ export class Car {
       // aero: presses on when fast (keeps crests and loops glued)
       const df = Math.min(9, sp * sp * 0.0016); ax -= nx * df; ay -= ny * df; az -= nz * df;
       this.slipPow = this.drift || ab > 0.15 ? Math.min(1, ab / 0.5) * Math.min(1, sp / 25) : input.brake > 0.3 && sp > 10 ? 0.5 * input.brake : 0;
-      this.slipPow = Math.max(this.slipPow, glide * (sp > GLIDE_GAIN ? 0.42 : 0.26)); this.speed = sp; this.vf = vf;
+      this.slipPow = Math.max(this.slipPow, this.glide * (sp > GLIDE_GAIN ? 0.42 : 0.26)); this.speed = sp; this.vf = vf;
     } else {
       this.slipPow = 0; this.glide = 0; this.speed = vmag; this.drift = false; this.slip = 0;
       const vx = v[0], vz = v[2];
