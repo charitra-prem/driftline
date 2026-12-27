@@ -105,4 +105,4 @@ export function loading(h, d) {
   h.text(d.name, 110, 860, 110, { f: 0 }); h.text(d.blurb, 114, 916, 42, { c: P.dim }); h.rect(114, 968, 1692, 12, P.white, .2, 6); h.rect(114, 968, Math.max(12, 1692 * d.p), 12, P.hot, 1, 6); h.text(d.tip, 114, 1030, 36, { c: P.dim, sh: 0 });
 }
 
-export function starting(h, d) { h.k = d.a; h.fade(0, 560, 1920, 520, P.ink, 0, .8, true); h.text(d.def.name, 90, 760, 110, { f: 0 }); h.text(d.def.blurb, 94, 816, 40, {}); medalRow(h, d.def, 0, 94, 838, 170); h.k = 1; }
+export function starting(h, d) { h.k = d.a; h.fade(0, 560, 1920, 520, P.ink, 0, .8, true); h.text(d.def.name, 90, 760, 110, { f: 0 }); h.text(d.def.blurb, 94, 816, 40, {}); if (!d.group) medalRow(h, d.def, 0, 94, 838, 170); h.k = 1; } // with friends to race, their times are on the left instead

@@ -17,7 +17,7 @@ import { photo } from './frame.js';
 import * as film from './film.js';
 import { choice } from './filmspage.js';
 import * as friends from './friends.js';
-import { pacing, recall, startPace } from './ghosts.js';
+import { pacing, startPace } from './ghosts.js';
 import { openInvite } from './invite.js';
 import { isPhone, touchRows } from './phone.js';
 import { car, changeWeather, def, frac, fx, load, path } from './load.js';
@@ -40,8 +40,7 @@ const TABS = {
   Driving: () => [
     ...weatherRow(),
     { label: 'Camera', value: CAMS[cfg.cam].n, adj: d => { cfg.cam = (cfg.cam + d + CAMS.length) % CAMS.length; save(); } },
-    { label: 'Ghost', value: ['Off', 'Your best run', 'Pace car'][cfg.ghost], adj: d => { cfg.ghost = (cfg.ghost + d + 3) % 3; save(); if (cfg.ghost && !g.pace && !pacing()) startPace(); } },
-    ...(friends.online ? [{ label: 'Friends\' cars', value: { all: 'Everyone', one: 'The next to beat', off: 'Off' }[cfg.crowd], adj: d => { const L = ['all', 'one', 'off']; cfg.crowd = L[(L.indexOf(cfg.crowd) + d + 3) % 3]; save(); recall(); } }] : []),
+    { label: 'Ghost cars', value: { friends: friends.ready() ? 'Friends' : 'My best run', best: 'My best run', off: 'Off' }[cfg.ghosts], adj: d => { const L = friends.ready() ? ['friends', 'best', 'off'] : ['friends', 'off']; cfg.ghosts = L[(Math.max(0, L.indexOf(cfg.ghosts)) + d + L.length) % L.length]; save(); if (cfg.ghosts !== 'off' && !g.pace && !pacing()) startPace(); } },
     { label: 'Steering', value: pct(cfg.sens), bar: (cfg.sens - 50) / 100, adj: d => { adj('sens', d, 50, 150, 10); input.sens = cfg.sens / 100; } },
     { label: 'Car colour', value: paintName(cfg.livery), adj: nextCar }],
   Touch: () => touchRows(),
@@ -110,7 +109,7 @@ export function hover(e) { const t = spot(e); canvas.style.cursor = t ? 'pointer
 const KEYS = [['Left and right arrows', 'Steer'], ['Up arrow', 'Accelerate'], ['Down arrow or Shift', 'Brake'], ['Tap brake while turning', 'Drift. On tarmac this needs 190 km/h'], ['R', 'Back to checkpoint. Twice: from standstill'], ['Backspace', 'Restart the run'], ['C', 'Change camera'], ['Escape', 'Pause']];
 const touchKeys = () => [[{ stick: 'Joystick', arrows: 'Left and right arrows', tilt: 'Tilt the phone' }[cfg.by], cfg.by === 'tilt' ? 'Steer. How you hold it at the start is straight ahead' : 'Steer'], ['Right pedal', 'Accelerate'], ['Left pedal', 'Brake'], ['Tap brake while turning', 'Drift. On tarmac this needs 190 km/h'], ['Thumb between both', 'Gas and brake together'], ['Flag', 'Back to checkpoint. Twice: from standstill'], ['Round arrow', 'Restart the run']];
 const padKeys = () => { const s = input.names.ok === 'X', n = input.names; return [['Left stick', 'Steer'], [s ? 'R2' : 'Right trigger', 'Accelerate'], [s ? 'L2' : 'Left trigger', 'Brake'], ['Tap brake while turning', 'Drift. On tarmac this needs 190 km/h'], [n.ok, 'Back to checkpoint. Twice: from standstill'], [n.back, 'Restart the run'], [n.cam, 'Change camera'], [s ? 'Options' : 'Menu', 'Pause']]; };
-const TIPS = ['Steer first, then tap the brake: the car slides and keeps its speed.', 'Dirt, grass and ice slide by themselves. Just steer.', 'Go back to a checkpoint twice in a row to start from standstill.', 'The ghost is your own best run. Settings can switch it to a pace car.'];
+const TIPS = ['Steer first, then tap the brake: the car slides and keeps its speed.', 'Dirt, grass and ice slide by themselves. Just steer.', 'Go back to a checkpoint twice in a row to start from standstill.', 'The see-through cars are ghosts: the best laps of your friends, or your own. Drive right through them.'];
 const onFilm = (s, c) => ({ clip: c, i: s.i, list: s.list, end: s.end, name: c.x.name, time: Math.max(0, c.t), total: c.x.lap.t, by: s.by, vs: s.beside?.name, speed: c.car?.speed || 0, frac: frac(c.car?.s ?? 0), marks: s.list.map(m => frac(c.x.rep.along(m.at))), def });
 // phones show these pages as a sheet (sheet.js) instead of drawing them on the picture
 const sheetPage = () => !isPhone || inVR() || !$('intro').hidden || film.film.show ? null : g.state === 'finish' ? g.finT > .9 ? 'finish' : null : (g.state === 'pause' || g.state === 'title') && ['pause', 'settings', 'controls'].includes(g.page) ? g.page : null;
@@ -125,7 +124,7 @@ export function drawUi() {
   if (g.state === 'load') { const d = info(g.loadId) || {}; screens.loading(h, { id: g.loadId, name: d.name || 'Driftline', blurb: d.blurb || '', p: g.loadP || 0, tip: TIPS[allTracks().indexOf(g.loadId) % TIPS.length] }); return; }
   if (film.film.show) { D.value = 0; const s = film.film.show, c = film.film.now; if (c) { highlights(h, { ...onFilm(s, c), bare: onSheet, hints: [[input.names.back, 'Close', 'ok']] }); wipe(h, film.film.wipe); } return; }
   const vr = inVR(), OK = input.names.ok, NO = input.names.back, both = [[OK, 'Select', 'ok'], [NO, 'Back', 'menu']], base = { def, best: g.best, sel: g.menuSel, pt: g.pt };
-  if (g.state === 'count' && g.intro) screens.starting(h, { def, a: clamp(g.count * 2, 0, 1) });
+  if (g.state === 'count' && g.intro) screens.starting(h, { def, group: !!g.standing, a: clamp(g.count * 2, 0, 1) });
   if (g.state === 'race' || g.state === 'count' || (g.state === 'pause' && g.page === 'pause')) raceHud(h, g, input.mode === 'touch' && !vr);
   if (g.state === 'finish') wipe(h, film.film.wipe); if (g.state === 'finish' && !isPhone) screens.results(h, { ...base, result: g.result, friends: friends.finish(def.id, g.result.t), t: g.finT, items: PAGES.finish(), hints: [[input.names.cam, 'Highlights', 'cam'], both[0]] });
   else if (!onSheet && (g.state === 'title' || g.state === 'pause')) {

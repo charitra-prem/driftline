@@ -60,9 +60,9 @@ export function raceHud(h, g, touch) { // touch: the pedals sit in the corner, s
   // clock
   h.rect(792, 34, 336, 84, P.ink, .62 * a, 4); h.text(fmt(Math.max(0, g.time)), 960, 99, 74, { f: 0, al: 'c', mono: 1, a });
   if (g.split && g.splitT > 0) { const k = Math.min(1, g.splitT * 2) * a, d = g.split.d, has = d !== null; const c = !has ? P.cool : d <= 0 ? P.good : P.bad; h.rect(824, 128, 272, 58, c, .92 * k, 3); h.text(has ? fmt(d, 1) : fmt(g.split.t), 960, 172, 46, { f: 0, al: 'c', c: P.ink, sh: 0, a: k, mono: 1 }); h.text(g.split.n, 960, 216, 32, { al: 'c', a: k }); if (g.split.f) { const { n, d } = g.split.f, w1 = h.width(n + '  ', 34), w2 = h.width(fmt(d, 1), 34), x = 960 - (w1 + w2) / 2; h.text(n, x, 254, 34, { a: k }); h.text(fmt(d, 1), x + w1, 254, 34, { c: d <= 0 ? P.good : P.bad, a: k }); } }
-  // best / target
-  h.rect(44, 34, 330, g.best ? 104 : 62, P.ink, .5 * a, 4); const nm = g.target; h.rect(62, 53, 24, 24, MEDAL[nm][1], a, 12); h.text(nm < 4 ? MEDAL[nm][0] : 'Track beaten', 98, 78, 36, { c: P.dim, a }); if (nm < 4) h.text(fmt(g.def.medals[nm]), 356, 78, 38, { al: 'r', mono: 1, a }); if (g.best) { h.text('Best', 98, 122, 36, { c: P.dim, a }); h.text(fmt(g.best), 356, 122, 38, { al: 'r', mono: 1, a }); }
-  if (g.standing) standing(h, g.standing, 44, g.best ? 152 : 110, touch ? 6 : 8, a, touch ? 1.32 : 1); // larger on a phone
+  // best and target when racing alone, else the list of friends takes its place
+  if (!g.standing) { h.rect(44, 34, 330, g.best ? 104 : 62, P.ink, .5 * a, 4); const nm = g.target; h.rect(62, 53, 24, 24, MEDAL[nm][1], a, 12); h.text(nm < 4 ? MEDAL[nm][0] : 'Track beaten', 98, 78, 36, { c: P.dim, a }); if (nm < 4) h.text(fmt(g.def.medals[nm]), 356, 78, 38, { al: 'r', mono: 1, a }); if (g.best) { h.text('Best', 98, 122, 36, { c: P.dim, a }); h.text(fmt(g.best), 356, 122, 38, { al: 'r', mono: 1, a }); } }
+  if (g.standing) standing(h, g.standing, 44, 34, touch ? 6 : 8, a, touch ? 1.32 : 1); // larger on a phone
   // progress
   const x0 = 560, w = 800, pr = g.progress; h.rect(x0, 1036, w, 8, P.white, .22 * a, 4); h.rect(x0, 1036, Math.max(8, w * pr), 8, P.hot, a, 4); g.cpFrac.forEach((f, i) => h.rect(x0 + w * f - 5, 1031, 10, 18, i < g.cpDone ? P.good : P.white, (i < g.cpDone ? 1 : .55) * a, 4)); if (g.ghostProg != null) h.rect(x0 + w * g.ghostProg - 5, 1030, 10, 20, P.cool, .9 * a, 5); for (const m of g.marks || []) h.rect(x0 + w * m.at - 6, 1028, 12, 24, paintOf(m.car), a, 4); h.rect(x0 + w * pr - 9, 1031, 18, 18, P.white, a, 9);
   if (g.hint) { const t = g.hint, wd = h.width(t, 42) + 64; h.rect(960 - wd / 2, 262, wd, 66, P.ink, .72 * a, 4); h.text(t, 960, 309, 42, { al: 'c', a }); }
@@ -77,8 +77,8 @@ function standing(h, L, x, y, most, a, k) {
   const P = PAL, W = 440 * k, H = 50 * k, s = 36 * k, sv = 32 * k, me = L.findIndex(r => r.me), first = Math.max(0, Math.min(L.length - most, me - (most >> 1)));
   L.slice(first, first + most).forEach((r, i) => {
     const Y = y + i * H, b = Y + 35 * k; h.rect(x, Y, W, H - 4, r.me ? P.hot : P.ink, (r.me ? .85 : .5) * a, 3); if (r.n) h.text(String(r.n), x + 28 * k, b, s, { f: 0, al: 'c', a, sh: 0 }); h.rect(x + 51 * k, Y + 6, 20 * k, H - 16, P.ink, .7 * a, 4); h.rect(x + 54 * k, Y + 9, 14 * k, H - 22, paintOf(r.car), a, 3);
-    const g = r.gap, v = r.me ? '' : g != null ? `${gap(g).slice(0, -2)} ${g >= 0 ? 'ahead' : 'behind'}` : r.t != null ? fmt(r.t) : 'No time yet', w = v ? h.width(v, sv) : 0; h.text(cut(h, r.name, s, W - 82 * k - w - 28), x + 80 * k, b, s, { a, sh: 0 });
-    if (v) h.text(v, x + W - 14, b - 1, sv, { al: 'r', mono: r.t != null ? 1 : 0, c: g == null ? P.dim : g >= 0 ? AHEAD : P.good, a, sh: 0 });
+    const g = r.gap, v = r.me ? r.t != null ? 'Best ' + fmt(r.t) : '' : g != null ? `${gap(g).slice(0, -2)} ${g >= 0 ? 'ahead' : 'behind'}` : r.t != null ? fmt(r.t) : 'No time yet', w = v ? h.width(v, sv) : 0; h.text(cut(h, r.name, s, W - 82 * k - w - 28), x + 80 * k, b, s, { a, sh: 0 });
+    if (v) h.text(v, x + W - 14, b - 1, sv, { al: 'r', mono: r.t != null ? 1 : 0, c: r.me ? P.white : g == null ? P.dim : g >= 0 ? AHEAD : P.good, a, sh: 0 });
   });
 }
 export function panel(h, x, y, w, ht) { h.rect(x, y, w, ht, PAL.ink, .86, 6); }

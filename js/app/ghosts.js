@@ -35,17 +35,16 @@ function pose(V, G, t, thin = .12) {
   V.root.visible = true; va.fromArray(d, a).lerp(vb.fromArray(d, b), k); qa.fromArray(d, a + 3); qb.fromArray(d, b + 3); V.root.position.copy(va); V.root.quaternion.copy(qa.slerp(qb, k)); V.far = va.distanceTo(carV.root.position); V.mat.uniforms.uFade.value = clamp((V.far - 2) / 8, thin, 1);
   return wayAt(d, t);
 }
-export function showGhost(t) { const G = cfg.ghost === 0 ? null : cfg.ghost === 1 && g.rec?.d ? g.rec : cfg.ghost === 1 && field.length ? null : g.pace; g.ghostProg = G ? pose(ghostV, G, t) : null; if (!G) ghostV.root.visible = false; if (net.online) showField(t); }
+export function showGhost(t) { const G = cfg.ghosts === 'off' || (cfg.ghosts === 'friends' && field.length) ? null : g.rec?.d ? g.rec : g.pace; g.ghostProg = G ? pose(ghostV, G, t) : null; if (!G) ghostV.root.visible = false; if (net.online) showField(t); }
 
 // The field: friends' recorded laps, each a ghost in the colour of its driver with the name above it, and where everyone stands.
 // field: [{ player, name, car, run, lap }], lap once it has arrived. g.rival is the lap of the one to beat: the next friend up on this track's board, or the one picked with `race`. g.standing are the lines for hud.js.
 const MOST = 11, DRAWN = LITE ? 5 : 8; // friends raced at once, and how many of them are drawn: those closest to you
 let field = [], asked = '', round = 0, pick = null, stale = true, looked = -9; net.onChange(() => { stale = true; });
 export function race(track, line) { pick = line ? { track, line } : null; stale = true; } // line: a row of net.times(track). Without one: the next friend up again
-export const recall = () => { stale = true; asked = ''; };
 function choose() { // who to race. Looked up while the countdown runs, so that the field never changes during a lap; only laps that are still on their way come in later
   const track = g.def.id, T = net.times(track), L = T.filter(r => !r.me && r.run), up = pick?.track === track ? L.find(r => r.player === pick.line.player) || pick.line : net.nextUp(track); stale = false;
-  let list = cfg.crowd === 'off' ? [] : cfg.crowd === 'one' ? [up] : L; if (list.length > MOST) { const me = T.findIndex(r => r.me), at = clamp((me < 0 ? L.length : me) - 6, 0, L.length - MOST); list = L.slice(at, at + MOST); if (up && !list.some(r => r.player === up.player)) list[0] = up; }
+  let list = L; if (list.length > MOST) { const me = T.findIndex(r => r.me), at = clamp((me < 0 ? L.length : me) - 6, 0, L.length - MOST); list = L.slice(at, at + MOST); if (up && !list.some(r => r.player === up.player)) list[0] = up; }
   list = list.filter(Boolean); const key = [track, up?.run, ...list.map(r => r.run)].join(); if (key === asked) { for (const f of field) f.car = net.carOf(f.player); return; } asked = key; g.rival = null; const old = field, now = ++round;
   field = list.map(r => ({ player: r.player, name: r.name, car: net.carOf(r.player), run: r.run, t: r.ms / 1000, lap: old.find(o => o.run === r.run)?.lap || null }));
   for (const [i, f] of field.entries()) { const got = l => { if (round !== now) return; f.lap = l; if (f.run === up?.run) g.rival = l; if (!l) asked = key + '!'; /* the next look asks again */ }; if (f.lap) got(f.lap); else net.lapOf(list[i]).then(got); }
@@ -80,15 +79,15 @@ export const hideField = () => hide(0);
 function showField(t) {
   if (stale && (g.state === 'count' || !field.length) || !asked.startsWith(g.def.id + ',')) choose();
   const me = g.progress || 0, on = field.filter(f => f.lap?.d?.length > 14); for (const f of on) f.at = wayAt(f.lap.d, t);
-  const L = on.length > DRAWN ? [...on].sort((a, b) => Math.abs(a.at - me) - Math.abs(b.at - me)).slice(0, DRAWN) : on, thin = .16 / Math.max(1, L.length); hide(L.length);
+  const L = cfg.ghosts !== 'friends' ? [] : on.length > DRAWN ? [...on].sort((a, b) => Math.abs(a.at - me) - Math.abs(b.at - me)).slice(0, DRAWN) : on, thin = .16 / Math.max(1, L.length); hide(L.length);
   L.forEach((f, i) => { const V = view(i); dress(V, f.name, f.car); pose(V, f.lap, t, thin); V.fade = clamp(1.5 - (t - f.lap.t), 0, 1); V.mat.uniforms.uFade.value *= V.fade; if (!V.fade) V.root.visible = false; }); names(L.length); // whoever has finished fades away
   g.marks = on.map(f => ({ at: f.at, car: f.car })); if (Math.abs(t - looked) > .25 || !t) { looked = t; g.standing = standing(t, me, on); }
 }
 // One line per friend and one for you, in the order in which everyone came past the place where you are now. gap: seconds they are ahead of you, below zero behind. At the start: by best time
 function standing(t, me, on) {
-  const board = net.everyone(g.def.id); if (cfg.crowd === 'off' || !board.some(r => !r.me)) return null; const going = g.state === 'race' && me > .004;
+  const board = net.everyone(g.def.id); if (!board.some(r => !r.me)) return null; const going = g.state === 'race' && me > .004;
   const L = on.map(f => ({ name: f.name, car: f.car, t: f.t, gap: going ? t - reached(f.lap, me) : null })), you = { me: true, name: net.state.my.name || 'You', car: cfg.livery, t: g.best, gap: going ? 0 : null };
-  L.push(you); L.sort(going ? (a, b) => b.gap - a.gap : (a, b) => (a.t ?? 1e9) - (b.t ?? 1e9)); const rest = (cfg.crowd === 'all' ? board : field.map(f => board.find(r => r.player === f.player)).filter(Boolean)).filter(r => !r.me && !on.some(f => f.player === r.player)).map(r => ({ name: r.name, car: r.car, n: 0, t: r.ms != null ? r.ms / 1000 : null, gap: null })); // their lap is not here: only the time
+  L.push(you); L.sort(going ? (a, b) => b.gap - a.gap : (a, b) => (a.t ?? 1e9) - (b.t ?? 1e9)); const rest = board.filter(r => !r.me && !on.some(f => f.player === r.player)).map(r => ({ name: r.name, car: r.car, n: 0, t: r.ms != null ? r.ms / 1000 : null, gap: null })); // their lap is not here: only the time
   if (!going) { L.push(...rest); L.sort((a, b) => (a.t ?? 1e9) - (b.t ?? 1e9)); } L.forEach((r, i) => { r.n = going || r.t != null ? i + 1 : 0; }); return going ? [...L, ...rest] : L;
 }
 // race.js calls this at every finish. It must never throw or hold up the finish screen
