@@ -2,6 +2,8 @@
 import { Geo, THREE, lin, mat, rng, solidFS, solidVS } from '../gfx.js';
 import { Scatter } from './scatter.js';
 import { Boards, skin } from './skin.js';
+import { ULTRA } from '../quality.js';
+import { stadium, wire } from './arena.js';
 import { TONE, flags, stand as terrace } from './venue.js';
 
 export function props(path, land, th, def, group, place) {
@@ -11,9 +13,9 @@ export function props(path, land, th, def, group, place) {
   const stand = (i, sd, len = 40, rows = 7) => {
     const o = S[i], F = [o.f[0], 0, o.f[2]], l = Math.hypot(F[0], F[2]); F[0] /= l; F[2] /= l; const R = [-F[2] * sd, 0, F[0] * sd], y0 = o.y + 1.6, base = o.w / 2 + 15, deep = rows * 1.5; const P = (a, b, h) => [o.x + F[0] * a + R[0] * b, y0 + h, o.z + F[2] * a + R[2] * b];
     let gy = 1e9; for (const a of [-len / 2, len / 2]) for (const b of [base, base + deep]) { const q = P(a, b, 0); gy = Math.min(gy, land.h(q[0], q[2])); } const hh = Math.max(2, y0 - gy + 2), seat = acc.map(v => v * 0.8), step = conc.map(v => v * 0.8), face = Math.atan2(-R[0], -R[2]), mid = P(0, base + deep / 2, 0);
-    if (!place.tryBox(place.box('grandstand', mid[0], mid[2], F[0], F[2], len / 2 + 1, deep / 2 + 2.4, y0 - hh - 1, y0 + 12.6), { keep: 2 })) return false;
+    if (!place.tryBox(place.box('grandstand', mid[0], mid[2], F[0], F[2], len / 2 + 1, deep / 2 + 2.4, y0 - hh - 1, y0 + 12.6 + Math.max(0, rows - 7) * .75), { keep: 2 })) return false;
     { const h0 = y0 - hh - 1, h1 = y0 + 11.6; place.solids.box([mid[0], (h0 + h1) / 2, mid[2]], F, [0, 1, 0], R, [len / 2 + .6, (h1 - h0) / 2, deep / 2 + 1.7], 'grandstand'); }
-    if (L) return void terrace(g, boards, P, F, R, sd, len, rows, base, hh, r, (q, r) => people.push([...q, r(), face + (r() - .5) * .7]));
+    if (L) return void (ULTRA ? stadium : terrace)(g, boards, P, F, R, sd, len, rows, base, hh, r, (q, r) => people.push([...q, r(), face + (r() - .5) * .7]));
     for (let k = 0; k < rows; k++) {
       const d = base + k * 1.5, h = k * 0.75; g.box(P(0, d, h - 0.6), len / 2, 0.6, 0.75, step, PL, F, R);
       for (let b = 0; b < 4; b++) { const a = (b - 1.5) * len / 4, w = len / 8 - 0.55; g.box(P(a, d + 0.42, h + 0.42), w, 0.05, 0.24, seat, PL, F, R); g.box(P(a, d + 0.66, h + 0.66), w, 0.24, 0.04, seat, PL, F, R); // blocks of seats with stairs between them
@@ -25,7 +27,8 @@ export function props(path, land, th, def, group, place) {
     // canopy
     for (let a = 0; a < 10; a++) { const u0 = -len / 2 - 1 + (len + 2) * a / 10, u1 = u0 + (len + 2) / 10, c = a & 1 ? wht : acc; let pr; for (let b = 0; b <= 8; b++) { const t = b / 8, q = [base + deep + 1.5 - t * (deep + 1), 9.4 + 2.8 * Math.sin(t * 2.1)]; if (pr) { g.quad(P(u0, pr[0], pr[1]), P(u1, pr[0], pr[1]), P(u1, q[0], q[1]), P(u0, q[0], q[1]), c, [0.4, 0.04, 0]); g.quad(P(u0, q[0], q[1] - 0.12), P(u1, q[0], q[1] - 0.12), P(u1, pr[0], pr[1] - 0.12), P(u0, pr[0], pr[1] - 0.12), c, [0.2, 0.04, 0]); } pr = q; } }
   };
-  const st = def.stands || [[path.startI + 10, -1], [path.startI + 36, 1], [path.finishI + 6, 1], [path.finishI - 22, -1], [path.finishI + 30, -1]]; for (const [i, sd, l] of st) for (const [d, k] of [[0, 1], [8, 1], [-8, 1], [16, 1], [0, -1], [8, -1], [16, -1]]) if (stand(Math.max(2, Math.min(N - 3, i + d)), sd * k, l) !== false) break; // blocked: a little further on, or on the other side
+  const st = ULTRA && def.id === 'tidebreaker' ? [[path.startI + 40, 1, 72, 13], [path.startI + 66, -1, 60, 12], [path.finishI + 6, 1], [path.finishI - 22, -1]] : def.stands || [[path.startI + 10, -1], [path.startI + 36, 1], [path.finishI + 6, 1], [path.finishI - 22, -1], [path.finishI + 30, -1]]; for (const [i, sd, l] of st) for (const [d, k] of [[0, 1], [8, 1], [-8, 1], [16, 1], [0, -1], [8, -1], [16, -1]]) if (stand(Math.max(2, Math.min(N - 3, i + d)), sd * k, l) !== false) break; // blocked: a little further on, or on the other side
+  if (ULTRA) wire(group);
   // flags along start and finish
   const fl = []; for (const c of [path.startI, path.finishI]) for (let i = c - 20; i < c + 60; i += 7) { const o = S[Math.max(0, Math.min(N - 1, i))]; for (const sd of [-1, 1]) { const d = o.w / 2 + 8, x = o.x + o.r[0] * sd * d, z = o.z + o.r[2] * sd * d; if ((L && (i - c + 20) % 14) || !place.try('flag', x, z, .15, o.y - 3, o.y + 9)) continue; place.solids.post(x, z, .12, land.h(x, z) - 1, o.y + 9, 'flag'); if (L) { fl.push([x, Math.max(land.h(x, z) - 1, -6), z, o.y + 8, fl.length >> 1]); continue; } g.tube([[x, Math.max(land.h(x, z) - 1, -6), z], [x, o.y + 9, z]], 0.09, lin('#d8dde2'), [0.7, 0.3, 0], 6); fl.push([x, o.y + 9, z, (i / 7) & 1]); } }
   if (L) { flags(group, g, fl, { christmas: [TONE.red, lin('#1d4a34')], mela: [lin('#c65a12'), lin('#8c1f45'), lin('#c99512')] }[th.decor] || [TONE.red, TONE.black, TONE.blue]); boards.build(group, 'grandstand or flag'); }

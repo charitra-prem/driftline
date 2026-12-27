@@ -1,6 +1,7 @@
 // The car: its shape and paint come from tools/blender/car.py (see ASSETS.md), its materials, colours and lamps are here.
 import { carParts } from './assets.js';
 import { THREE, U, mat } from './gfx.js';
+import { ULTRA } from './quality.js';
 import { PAINTS } from './paints.js';
 
 export { PAINTS as LIVERIES };
@@ -21,6 +22,12 @@ vec3 coat(vec3 alb,vec3 n,vec3 p,float gl,float f0,float ao,float sh,float metal
    vec3 t=an.y>.6?vec3(d.x,0.,d.y):an.x>an.z?vec3(0.,d.y,d.x):vec3(d.xy,0.);n=normalize(n+t*.55*k);}
   alb*=1.-.22*uWet*(1.-metal);gl=mix(gl,max(gl,.93),uWet*.85);f0=max(f0,.035);}
  float nl=sat(dot(n,uSun)),nv=sat(dot(n,v));vec3 r=reflect(-v,n),h=normalize(uSun+v);
+#ifdef ULTRA
+ // colour under a clear coat: the coat mirrors like glass, more the flatter it is looked at
+ {float ct;vec4 g=around(vW,ct);sh*=ct;float o=min(ao,g.a),co=smoothstep(.75,.95,gl);vec3 c=alb*(1.-.7*metal)*(uSunCol*nl*sh+skyLight(n)*o+g.rgb+lampLight(vW,n));float fr=f0+(1.-f0)*pow(1.-nv,5.)*mix(gl*gl,1.,co);vec3 e=textureLod(uEnv,r,(1.-gl)*7.).rgb;vec4 m=screenMirror(vW+n*.05,r,1.-gl);e=mix(e,m.rgb,m.a*.9);
+  vec3 tn=mix(vec3(1.),alb*1.6,metal);c=c*(1.-fr)+e*fr*tn*mix(1.,o,.7);float nh=sat(dot(n,h)),a=max(1.-gl,.05);a*=a;float d=nh*nh*(a*a-1.)+1.;c+=uSunCol*nl*sh*tn*min(a*a/(d*d)*.25*(f0+.02),30.);float b2=.16;d=nh*nh*(b2-1.)+1.;c+=alb*uSunCol*nl*sh*(b2/(d*d))*.10*co;return c;}
+#endif
+
  vec3 c=alb*(1.-.6*metal)*(uSunCol*nl*sh+ambient(n)*ao*1.3+lampLight(vW,n));float fr=f0+(max(gl*gl,f0)-f0)*.62*pow(1.-nv,5.);vec3 e=textureLod(uEnv,r,(1.-gl)*6.5).rgb;float gnd=smoothstep(.05,-.08,r.y);e=mix(e,uBounce*.35+(uAmb+uBounce)*.012,gnd);e*=mix(.35,1.,ao);
  vec3 tint=mix(vec3(1.),alb*1.6,metal);c+=e*fr*tint*mix(1.25,1.,metal);float nh=sat(dot(n,h));c+=uSunCol*sh*nl*tint*(pow(nh,40.+1400.*gl*gl*gl)*(.2+9.*gl*gl*gl)*max(fr,.03)*4.+.05*pow(nh,24.)*gl);return c;}`;
 const paintMat = (c, paint) => { const k = c.map, M = (a, b) => (a / k.size[b]).toFixed(6); return mat({ uniforms: { ...paint, uLiv: { value: c.livery } }, vs: 'attribute float aAo,aBare;varying vec3 vW,vN,vL,vO;varying float vA,vB;void main(){vB=aBare;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=mat3(modelMatrix)*normal;vO=normal;vL=position;vA=aAo;gl_Position=projectionMatrix*viewMatrix*w;}', fs: /* glsl */`
@@ -28,6 +35,7 @@ uniform sampler2D uLiv;uniform float uFlake;varying vec3 vW,vN,vL,vO;varying flo
 void main(){float x=(vL.z-(${k.z0.toFixed(4)}))*${M(k.px, 0)};vec2 a=vec2(x,1.-(vL.x*${M(k.px, 1)}+${M(k.top / 2, 1)})),b=vec2(x,1.-((${k.y1.toFixed(3)}-vL.y)*${M(k.px, 1)}+${M(k.top, 1)}+(vL.x<0.?${M(k.side, 1)}:0.)));
  // the picture is looked up from above, or from the side where the panel faces outwards
  vec2 dx=vec2(length(vec2(dFdx(x),dFdy(x))),0.),dy=vec2(0.,dx.x);vec4 t=textureGrad(uLiv,normalize(vO).x*sign(vL.x)>.60&&(abs(vL.x)>.5||vL.z<.7)?b:a,dx,dy);vec3 c=t.rgb*t.rgb*(.3*t.rgb+.7);c=respray(c);
+${ULTRA ? 'c*=mix(vec3(1.),vec3(.66,.42,.5),step(.2,c.r-c.g));' : ''}
  float w1=distance(vL.yz,vec2(-.13,-1.42))-.441,w2=distance(vL.yz,vec2(-.13,1.30))-.451,wl=min(w1,w2);float bare=max(smoothstep(.45,.55,vB),smoothstep(.0015,-.0015,wl)*step(.57,abs(vL.x)));vec2 wv=weave(vL);c=mix(c,vec3(.013,.014,.016)*wv.x,bare);t.a=mix(t.a,.2+wv.y,bare);
  vec3 n=normalize(vN);float sh=shadowS(vW,n)*shadowC(vW+n*.03);c*=1.+uFlake*pow(sat(dot(n,normalize(cameraPosition-vW))),3.)*t.a;
 #ifndef LITE

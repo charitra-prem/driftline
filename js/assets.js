@@ -33,6 +33,16 @@ export async function tree(name) {
   return { name, height: d.height, wide: 1.12 * Math.max(Math.abs(d.crown[0]) + E[0], Math.abs(d.crown[2]) + E[2]), low: Math.max(0, d.crown[1] - E[1]), sides: d.far[0], strip: d.far[1], cards, bark, trunk, leaves: geo(p, n, uv, ix, ao), far };
 }
 
+// The same tree with every twig in place, made by tools/blender/tree_near.py for the camera-like picture (?ultra=1)
+export async function treeNear(name) {
+  const b = await fetch(url(`ultra/${name}.bin`)).then(q => q.arrayBuffer()), u = new Uint8Array(b), cut = u.indexOf(10), head = JSON.parse(new TextDecoder().decode(u.subarray(0, cut))); let at = cut + 1, w = 0;
+  const take = (T, n) => { const a = new T(b, at, n); at += n * T.BYTES_PER_ELEMENT; return a; };
+  return Promise.all(head.parts.map(async p => {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(take(Float32Array, p.v * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(take(Int8Array, p.v * 4), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(take(Float32Array, p.v * 2), 2)); g.setAttribute('aAo', new THREE.BufferAttribute(take(Uint8Array, p.v * 4), 4, true)); g.setIndex(new THREE.BufferAttribute(take(Uint32Array, p.i), 1));
+    const leaves = p.tag === 'leaves', pic = await texture(`ultra/${name}-${leaves ? 'leaves' : 'wood' + w++}.webp`, { aniso: 8, repeat: !leaves }); return { geo: g, leaves, pic };
+  }));
+}
+
 // The car from tools/blender/car.py: only its right half is stored, and mirrored here.
 export async function carParts() {
   const [buf, livery] = await Promise.all([fetch(url('car/car.bin')).then(q => q.arrayBuffer()), texture('car/car.webp', { aniso: 8 })]), b = new Uint8Array(buf), cut = b.indexOf(10), head = JSON.parse(new TextDecoder().decode(b.subarray(0, cut))), at = cut + 1;

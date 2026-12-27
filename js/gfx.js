@@ -1,5 +1,6 @@
 // Shared look: one light model, one tone curve, textures and sky generated on the GPU at load.
 import * as THREE from '../vendor/three.module.min.js';
+import { ULTRA_LIGHT, ULTRA_SHADOW, ULTRA_U } from './ultralight.js';
 import { lite } from './quality.js';
 export { THREE };
 const C = h => new THREE.Color(h); // three converts sRGB hex to linear
@@ -16,6 +17,7 @@ export const U = {
   uGate: { value: new THREE.Vector4() }, uGateF: { value: new THREE.Vector4(0, 1, 9, 0) }, uCarP: { value: new THREE.Vector3(.32, .022, .004) }, // the gate ahead and the paint, for wet roads: middle of its sign and half its width; its direction x z, its height, white or blue
   uCarF: { value: new THREE.Vector4(0, 0, -1, 0) }, // where the car points, and its brake lights
   uLampT: { value: null }, uLampB: { value: new THREE.Vector4(0, 0, 1, 1) }, uLampCol: { value: new THREE.Vector3(1, .93, .8) }, // floodlight map, see world/lamps.js
+  ...ULTRA_U,
 };
 
 export const COMMON = /* glsl */`
@@ -23,6 +25,9 @@ precision highp float; precision highp sampler2DShadow; precision highp sampler2
 uniform vec3 uSun,uSunCol,uAmb,uBounce,uHaze,uHazeSun,uCar,uCarGlow; uniform float uFog,uTime; uniform samplerCube uEnv; uniform vec4 uCarF,uLampB; uniform float uWet,uRain,uSnow,uLamps,uFlood; uniform vec2 uMist; uniform vec3 uLampCol; uniform sampler2D uLampT; uniform sampler2DShadow uShS,uShC; uniform mat4 uMS,uMC;
 float sat(float x){return clamp(x,0.,1.);}
 float hash1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+#ifdef ULTRA
+${ULTRA_SHADOW}
+#else
 float shadowS(vec3 wp,vec3 n){
   vec3 s=(uMS*vec4(wp+n*(.2+.3*(1.-sat(dot(n,uSun)))),1.)).xyz; if(s.x<0.||s.y<0.||s.x>1.||s.y>1.) return 1.; s.z-=.00035;
 #ifdef LITE
@@ -32,14 +37,20 @@ float shadowS(vec3 wp,vec3 n){
   return .25*(texture(uShS,s+vec3(-t,-.4*t,0))+texture(uShS,s+vec3(.4*t,-t,0))+texture(uShS,s+vec3(t,.4*t,0))+texture(uShS,s+vec3(-.4*t,t,0)));
 #endif
 }
+#endif
 float shadowC(vec3 wp){
   vec3 s=(uMC*vec4(wp,1.)).xyz; if(s.x<.01||s.y<.01||s.x>.99||s.y>.99||s.z>1.) return 1.; const float t=1.3/1024.; s.z-=.004;
   return .25*(texture(uShC,s+vec3(-t,-.4*t,0))+texture(uShC,s+vec3(.4*t,-t,0))+texture(uShC,s+vec3(t,.4*t,0))+texture(uShC,s+vec3(-.4*t,t,0)));
 }
 // Neutral curve that keeps colours saturated (after Khronos PBR Neutral)
 vec3 tone(vec3 c){float x=min(c.r,min(c.g,c.b)),o=x<.08?x-6.25*x*x:.04;c-=o;float p=max(c.r,max(c.g,c.b));if(p<.76)return c;float d=.24,np=1.-d*d/(p+d-.76);c*=np/p;float g=1.-1./(.05*(p-np)+1.);return mix(c,vec3(np),g);}
+#ifdef ULTRA
+vec3 enc(vec3 c){return min(max(c,0.),vec3(24.));} // the picture stays light until the very end, see ultra.js
+vec3 ambient(vec3 n){return skyLight(n);}
+#else
 vec3 enc(vec3 c){c*=.84;float l=dot(c,vec3(.2126,.7152,.0722));c=max(mix(vec3(l),c,1.1),0.);return pow(max(tone(c),0.),vec3(1./2.2));}
 vec3 ambient(vec3 n){return mix(uBounce,uAmb,.5+.5*n.y);}
+#endif
 vec3 haze(vec3 c,vec3 wp){vec3 v=wp-cameraPosition;float d=length(v);v/=d;float t=pow(d*uFog,1.35)*(1.-.35*sat(v.y*3.));
   if(uMist.x>0.){float y=v.y*d,k=y/uMist.y;t+=uMist.x*exp(-max(cameraPosition.y,0.)/uMist.y)*d*(abs(k)<.01?1.:(1.-exp(-clamp(k,-4.,30.)))/k);}float f=1.-exp(-t);vec3 h=mix(uHaze,uHazeSun,pow(sat(dot(v,uSun)*.5+.5),6.)*.85);return mix(c,h,f*.94);}
 // Light of the floodlights along the road. The map holds two layers, because roads cross above each other: brightness and height, twice.
@@ -48,6 +59,9 @@ vec3 lampLight(vec3 wp,vec3 n){return uFlood>0.?uLampCol*(uFlood*lampAt(wp)*(.45
 // The car's own headlights: two beams close together, seen as one from a few metres on
 vec3 headLight(vec3 wp,vec3 n){if(uLamps<=0.)return vec3(0.);vec3 d=wp-uCar-uCarF.xyz*2.;float l=length(d)+.01;d/=l;float c=dot(d,uCarF.xyz);if(c<.6)return vec3(0.);
   float b=smoothstep(.80,.985,c)+.25*smoothstep(.6,.9,c);return vec3(1.,.96,.88)*(uLamps*b*(.30+.70*sat(dot(n,-d)))*10./(1.+l*l*.002)*smoothstep(1.,14.,l));}
+#ifdef ULTRA
+${ULTRA_LIGHT}
+#else
 // alb linear, gl gloss 0..1, f0 reflectance, ao, sh sun visibility. lit() adds the weather first; use lit0() where a material does its own.
 vec3 lit0(vec3 alb,vec3 n,vec3 wp,float gl,float f0,float ao,float sh){
   vec3 v=normalize(cameraPosition-wp);float nl=sat(dot(n,uSun)),nv=sat(dot(n,v));
@@ -59,6 +73,7 @@ vec3 lit0(vec3 alb,vec3 n,vec3 wp,float gl,float f0,float ao,float sh){
   vec3 cd=wp-uCar;c+=alb*uCarGlow*(6./(4.+dot(cd,cd)));
   return c;
 }
+#endif
 float snowOn(vec3 n,vec3 wp){return uSnow*smoothstep(.30,.72,n.y+.16*sin(wp.x*1.7+wp.y*2.3)*sin(wp.z*1.9));}
 vec3 lit(vec3 alb,vec3 n,vec3 wp,float gl,float f0,float ao,float sh){
   if(uWet>0.){float w=uWet*(.45+.55*sat(n.y));alb*=1.-.36*w;gl=mix(gl,max(gl,mix(.34,.76,smoothstep(.14,.32,gl))),w*.8);f0=max(f0,.025);}

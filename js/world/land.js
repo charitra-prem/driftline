@@ -2,6 +2,7 @@
 import { NOISE, THREE, U, cv, mat } from '../gfx.js';
 import { groundMat } from '../look.js';
 import { SURF, bowl } from '../track.js';
+import { ULTRA } from '../quality.js';
 import { mix, noise2, sst } from './util.js';
 
 const STEP_DOWN = 0.6;
@@ -24,14 +25,14 @@ export function buildLand(path, def, th) {
     let h = L.base + L.amp * (nz.fbm(x * L.scale, z * L.scale) * 1.1 + 0.12); const rd = nz.fbm(x * L.scale * 2.3 + 40, z * L.scale * 2.3, 4); h += Math.max(0, h - L.base) * rd * 1.6;
     let shore = 0; const wob = nz.fbm(x * 0.006 + 9, z * 0.006, 4) * 70; for (const [sx, sz, d] of sea) { const l = Math.hypot(sx, sz), q = ((x - cx) * sx + (z - cz) * sz) / l - d + wob; h = mix(h, -9, sst(-70, 30, q)); shore = Math.max(shore, sst(-420, 60, q)); if (q > -70) h = Math.min(h, 9 - (q + 70) * 0.12 + rd * 3); }
     // the far rim falls away into the sea so the world has an edge you believe
-    const rr = Math.hypot(x - cx, z - cz) + wob; if (th.look) { const far = hills * sst(half + 40, half + 620, rr), out = hills * sst(half + 500, half + 2600, rr); if (far > 0) h += (1 - shore) * (far * (16 + 74 * Math.max(0, nz.fbm(x * 0.0031 + 5, z * 0.0031, 4) + 0.3)) + out * (L.peaks ?? 1) * peaks(x, z)); } else h = mix(h, -10, sst(ext * 0.86, ext * 1.02, rr));
+    const rr = Math.hypot(x - cx, z - cz) + wob; if (th.look) { const far = hills * sst(half + 40, half + 620, rr), out = hills * sst(half + 500, half + 2600, rr); if (far > 0) h += (1 - (ULTRA ? shore * .5 : shore)) * (far * (ULTRA ? 3 : 1) * (16 + 74 * Math.max(0, nz.fbm(x * 0.0031 + 5, z * 0.0031, 4) + 0.3)) + out * (L.peaks ?? 1) * peaks(x, z)); } else h = mix(h, -10, sst(ext * 0.86, ext * 1.02, rr));
     for (const w of water) { let d = 1e9; for (let k = 0; k < w.pts.length - 1; k++) { const [ax, az] = w.pts[k], [qx, qz] = w.pts[k + 1], ex = qx - ax, ez = qz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez))); d = Math.min(d, Math.hypot(x - ax - ex * t, z - az - ez * t)); } d += wob * 0.12; h = mix(-7, h, sst(w.r * 0.55, w.r * 1.7, d)); }
     return h;
   };
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
     const x = bx(i), z = Z0 + j * step; const gx = Math.floor((x - X0) / B), gz = Math.floor((z - Z0) / B);
     let by = 200; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of buckets.get(key(gx + a, gz + b)) || []) by = Math.min(by, Math.hypot(x - o.x, z - o.z) - o.w / 2);
-    let h = wild(x, z, sst(26, 40, by)); // the far hills keep away from the road: the ground a car can reach is the same in every look
+    let h = wild(x, z, sst(26, 40, by)); if (ULTRA && def.id === 'tidebreaker') for (const [a, b, w, d, up] of [[150, 420, 230, 120, 92], [430, 400, 160, 110, 70], [-330, 95, 120, 70, 26], [-60, 520, 260, 90, 60]]) h += sst(34, 120, by) * up * Math.exp(-(((x - a) / w) ** 2) - ((z - b) / d) ** 2) * (1 + .5 * nz.fbm(x * .012, z * .012, 3)); // the far hills keep away from the road: the ground a car can reach is the same in every look
     // road: never above it, hugging it on dirt and grass
     let cap = 1e9, hugW = 0, hugY = 0, nd = 200;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = buckets.get(key(gx + a, gz + b)); if (!l) continue; for (const o of l) {

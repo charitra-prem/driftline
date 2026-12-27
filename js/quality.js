@@ -4,4 +4,6 @@ const Q = typeof location === 'undefined' ? null : new URLSearchParams(location.
 // Phones that can show things in the room also say they support a headset view, so the browser's name has to decide.
 export const isPhone = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches && !/OculusBrowser|Quest|\bVR\b|Pico|Wolvic/i.test(navigator.userAgent);
 export const LITE = Q === null ? isPhone : Q !== '0';
-export const lite = d => LITE ? { ...d, LITE: 1 } : d || {}; // adds the switch to a shader's defines
+// A third picture, still an experiment and only on with ?ultra=1: light, shadows and lens worked out as a camera would see them (js/ultra.js).
+export const ULTRA = !LITE && typeof location !== 'undefined' && new URLSearchParams(location.search).get('ultra') === '1';
+export const lite = d => LITE ? { ...d, LITE: 1 } : ULTRA ? { ...d, ULTRA: 1 } : d || {}; // adds the switch to a shader's defines

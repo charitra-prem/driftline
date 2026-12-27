@@ -4,6 +4,7 @@
 import { sky } from './assets.js';
 import { U, cv } from './gfx.js';
 import { FRESH, PANO_U, skyEnv } from './look.js';
+import { ULTRA } from './quality.js';
 import { setGrade, setShafts } from './post.js';
 
 export const WEATHER = {
@@ -16,6 +17,8 @@ export const WEATHER = {
   snownight: { name: 'Snowy night', sky: 'night', at: .60071, h: 30, pow: .09, sun: ['#9fb9ff', .6], amb: ['#5672b8', .44], bounce: ['#3a4a74', .3], haze: '#24365a', hazeSun: ['#3a5180', 1], fog: .0013, snow: .7, flakes: 1, lamps: 1, flood: 1.25, wind: .6, grade: { dark: [.86, .97, 1.16], light: [1.06, 1.01, .92], sat: 1.10, con: .20, vig: .28 } },
   snowfall: { name: 'Snowfall', sky: 'snow', at: .25696, h: 40, pow: 1.7, sun: ['#eef1f5', 1.3], amb: ['#c3d0e0', 1.15], bounce: ['#a9b4c2', .5], haze: '#d0d8e0', hazeSun: ['#e2e6ea', 1.05], fog: .0020, snow: 1, flakes: 1, lamps: .4, wind: 1.2, grade: { dark: [.93, 1, 1.09], light: [1, 1.005, 1.02], sat: 1.06, con: .24, vig: .22 } },
 };
+// The light of the camera-like picture (ultra.js): colours as they are, the sky as bright as the photograph says
+const FILM = { afternoon: { sky: 'ultra', at: .60083, h: 41, turn: -2.05, pow: 1, sun: ['#fff0dc', 4.9], haze: '#b9c6cc', hazeSun: ['#e9e6dc', 1.05], fog: .0009, grade: { dark: [.97, 1, 1.04], light: [1.02, 1, .97], sat: 1, con: .24, vig: .30 } } };
 export const RAIN = { value: 0 }, FLAKES = { value: 0 }; // what falls, read by world/air.js
 
 // Which weather a track gets: what the player picked, if this place has it, otherwise the track's own
@@ -25,8 +28,8 @@ export function weatherFor(th, def, want) {
 }
 const skies = new Map();
 export async function applyWeather(r, id, th, still = () => true) {
-  const w = { ...WEATHER[id], ...(th.light?.[id] || {}) }; let p = skies.get(w.sky);
-  if (!p) { p = await sky(`sky/${w.sky}.webp`, w.at); skies.set(w.sky, p); if (skies.size > 2) { const [k, old] = skies.entries().next().value; old.uPano.value.dispose(); skies.delete(k); } } if (!still()) return;
+  const w = { ...WEATHER[id], ...(th.light?.[id] || {}), ...(ULTRA && FILM[id]) }; let p = skies.get(w.sky);
+  if (!p) { p = await sky(w.sky === 'ultra' ? 'ultra/sky.webp' : `sky/${w.sky}.webp`, w.at); skies.set(w.sky, p); if (skies.size > 2) { const [k, old] = skies.entries().next().value; old.uPano.value.dispose(); skies.delete(k); } } if (!still()) return;
   const az = Math.atan2(th.sun[2], th.sun[0]) + (w.turn || 0), e = w.h * Math.PI / 180; U.uSun.value.set(Math.cos(az) * Math.cos(e), Math.sin(e), Math.sin(az) * Math.cos(e));
   U.uSunCol.value.copy(cv(...w.sun)); U.uAmb.value.copy(cv(...w.amb)); U.uBounce.value.copy(cv(...w.bounce)); U.uHaze.value.copy(cv(w.haze)); U.uHazeSun.value.copy(cv(...w.hazeSun)); U.uFog.value = w.fog; U.uMist.value.set(...(w.mist || [0, 10]));
   U.uWet.value = th.snow ? 0 : w.wet || 0; if (th.snow) U.uBounce.value.multiplyScalar(1.35); FRESH.value = w.snow || 0; U.uRain.value = RAIN.value = w.rain || 0; U.uSnow.value = Math.max(w.snow || 0, th.snow || 0); FLAKES.value = w.flakes || 0; U.uLamps.value = w.lamps || 0; U.uFlood.value = w.flood || 0; U.uWind.value = w.wind ?? 1; U.uLampCol.value.set(...(th.decor ? [1, .74, .44] : [1, .93, .82])).multiplyScalar(th.decor ? 1.7 : 2.6);

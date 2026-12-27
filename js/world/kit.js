@@ -1,7 +1,8 @@
 // Loads the scanned trees and rocks a place needs, before its world is built. Returns null for places still in the old look.
-import { texture, tree } from '../assets.js';
+import { texture, tree, treeNear } from '../assets.js';
 import { mat, THREE } from '../gfx.js';
-import { barkMat, farMat, leafMat, leafShadow } from '../look.js';
+import { barkMat, farMat, leafMat, leafShadow, twigMat, twigShadow } from '../look.js';
+import { ULTRA } from '../quality.js';
 
 // What grows where: share of all trees, size range, colour range (multiplies the green), how thick the wood is. `under` are bushes between and beside the trees. `grass` is how thick the grass beside the road is, 1 is lush; `flowers` how many tufts bear one where they grow; `straw` a colour for dry stalks in snow.
 const WOODS = {
@@ -10,9 +11,10 @@ const WOODS = {
   cold: { n: 1500, grass: .12, straw: [.20, .17, .10], trees: { spruce: [.62, .75, 1.45], fir: [.38, .8, 1.2] }, under: {}, tint: [[.42, .66, .62], [.62, .84, .74]] },
   fair: { n: 620, grass: .6, flowers: .3, trees: { ash: [.55, .8, 1.3], oak: [.45, .8, 1.3] }, under: { bush: [500, .5, 1] }, tint: [[.80, .84, .55], [1.1, 1, .66]] },
 };
-const PLACES = { coast: 'green', redisland: 'dry', whiteshore: 'cold', snowday: 'cold', christmas: 'cold', mela: 'fair' };
+if (ULTRA) Object.assign(WOODS.green, { rock: [.62, .62, .60], n: 5200, hills: 26000, flowers: .05, trees: { tall: [.16, .75, 1.0], ash: [.30, .8, 1.35], oak: [.24, .85, 1.45], spruce: [.18, .8, 1.5], fir: [.12, .9, 1.3] }, tint: [[.62, .70, .56], [.86, .88, .68]] });
+const TWIGS = ['ash', 'oak', 'tall'], PLACES = { coast: 'green', redisland: 'dry', whiteshore: 'cold', snowday: 'cold', christmas: 'cold', mela: 'fair' };
 const kept = new Map(), T = { TINT: 1 }; let rocks;
-async function kind(name) { const t = await tree(name), lf = leafMat(t, T), shadow = leafShadow(t); return { ...t, near: [...(t.trunk ? [{ geo: t.trunk, mat: barkMat(t, T) }] : []), { geo: t.leaves, mat: lf, shadow }], farther: [{ geo: t.far, mat: farMat(t, T) }] }; }
+async function kind(name) { const t = await tree(name), lf = leafMat(t, T), shadow = leafShadow(t); if (ULTRA && TWIGS.includes(name)) t.real = (await treeNear(name)).map(p => p.leaves ? { geo: p.geo, mat: twigMat(p.pic, T), shadow: twigShadow(p.pic) } : { geo: p.geo, mat: barkMat({ bark: p.pic }, T, true) }); return { ...t, near: [...(t.trunk ? [{ geo: t.trunk, mat: barkMat(t, T) }] : []), { geo: t.leaves, mat: lf, shadow }], farther: [{ geo: t.far, mat: farMat(t, T) }] }; }
 async function stones() {
   const [list, pic] = await Promise.all([fetch(new URL('../../assets/rocks/rocks.json', import.meta.url)).then(q => q.json()), texture('rocks/rocks.webp', { aniso: 4 })]);
   const m = mat({ uniforms: { uPic: { value: pic } }, vs: 'attribute vec4 aTint;varying vec3 vW,vN,vC;varying vec2 vU;varying float vF,vY;void main(){vec4 p=instanceMatrix*vec4(position,1.);vW=p.xyz;vN=mat3(instanceMatrix)*normal;vC=aTint.rgb;vF=aTint.a;vY=position.y;vU=uv;gl_Position=projectionMatrix*viewMatrix*p;}', fs: `uniform sampler2D uPic;varying vec3 vW,vN,vC;varying vec2 vU;varying float vF,vY;

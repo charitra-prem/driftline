@@ -1,6 +1,6 @@
 // Trees, rocks and grass.
 import { Geo, THREE, lin, mat, rng, solidFS, solidVS } from '../gfx.js';
-import { LITE } from '../quality.js';
+import { LITE, ULTRA } from '../quality.js';
 import { Grove } from './grove.js';
 import { bankTop } from './land.js';
 import { Lawn } from './lawn.js';
@@ -29,7 +29,7 @@ function grass(path, land, group, place, w) {
     for (const sd of [-1, 1]) for (let e = .5; e < reach; e += C * .7) {
       const d = o.w / 2 + e, i0 = Math.round((o.x + o.r[0] * sd * d) / C), j0 = Math.round((o.z + o.r[2] * sd * d) / C), k = i0 * 65536 + j0; if (seen.has(k)) continue; seen.add(k);
       const x = i0 * C, z = j0 * C, h = land.h(x, z), out = Math.max(e - .4, .1); if (h < 2.4 || o.y - h > 14 || steep(x, z, h) > 1.7 || !place.offRoad(x, z, .3, h, h + .5) || place.hits(place.make('', x, z, .3, h, h + .5)).some(q => !/tree|bush/.test(q.name)) || !place.air(x, h + .9, z)) continue;
-      const many = w.grass * (LITE ? 1 : .8) * C * C * (.55 + .9 * Math.max(0, Math.min(1, .5 + 1.4 * land.nz.fbm(x * .06, z * .06, 2)))) * Math.min(1, .35 + out * .5) * Math.min(1, (reach + 2 - out) / 8);
+      const many = w.grass * (LITE ? 1 : ULTRA ? 1.9 : .8) * C * C * (.55 + .9 * Math.max(0, Math.min(1, .5 + 1.4 * land.nz.fbm(x * .06, z * .06, 2)))) * Math.min(1, .35 + out * .5) * Math.min(1, (reach + 2 - out) / 8);
       for (const [q, k] of out < near ? [[0, .9], [1, 1.1], [2, 1.7], [3, 2.6]] : [[0, .9], [1, 1.1]]) for (let n = many * k + r(); n >= 1; n--) { const u = x + (r() - .5) * C, v = z + (r() - .5) * C, side = ((u - o.x) * o.r[0] + (v - o.z) * o.r[2]) * sd - o.w / 2; if (side > .5) lawn.add(u, Math.max(land.h(u, v), bankTop(land, o, sd, side)), v, q); }
     }
   }
@@ -38,21 +38,26 @@ function grass(path, land, group, place, w) {
 // The new look: scanned trees, bushes, boulders and thin grass
 function scanned(path, land, def, group, place, kit, firs = []) {
   const r = rng((def.seed || 7) * 31), { S, N } = path, E = land.ext * 0.9, w = kit.woods, out = [], [t0, t1] = w.tint, steep = (x, z, h) => Math.abs(land.h(x + 3, z) - h) + Math.abs(land.h(x, z + 3) - h);
-  const tint = () => { const t = r(), b = .82 + r() * .36; return t0.map((v, i) => mix(v, t1[i], t) * b); }, groves = {}; for (const [k, t] of Object.entries(kit.trees)) groves[k] = new Grove(k === 'bush' ? 'bush' : 'tree', t.near, t.farther, k === 'bush' ? 45 : 66, k === 'bush' ? 420 : 1700, t.height);
+  const tint = () => { const t = r(), b = .82 + r() * .36; return t0.map((v, i) => mix(v, t1[i], t) * b); }, groves = {}; for (const [k, t] of Object.entries(kit.trees)) groves[k] = new Grove(k === 'bush' ? 'bush' : 'tree', t.real ? [t.real, t.near, t.farther] : [t.near, t.farther], t.real ? [78, 170] : [k === 'bush' ? 45 : ULTRA ? 130 : 66], k === 'bush' ? 420 : 1700, t.height);
   // solid for the car: the trunk, and the whole crown where its branches start low
   const stems = {}, stem = k => stems[k] ??= (() => { const a = kit.trees[k].trunk?.attributes.position; let R = .22; if (a) for (let i = 0; i < a.count; i++) if (a.getY(i) > .3 && a.getY(i) < 5) R = Math.max(R, Math.hypot(a.getX(i), a.getZ(i))); return R; })(); // how far the lowest 5 m of a trunk reach, leaning or forked
   const trunk = (k, x, z, h, s, sy) => { const t = kit.trees[k], top = h + t.height * sy; if (k === 'bush') return place.solids.post(x, z, t.wide * s * .75, h - 3, h + t.height * sy * .85, 'bush'); place.solids.post(x, z, stem(k) * s, h - 3, h + 5 * sy, 'tree'); place.solids.post(x, z, Math.max(.22, t.height * .045) * s, h + 5 * sy, top, 'tree'); const low = t.low * sy; place.solids.post(x, z, t.wide * s * (low < 1.8 ? .6 : .57), low < 1.8 ? h - 3 : h + low, top - t.height * sy * .2, 'tree'); };
   const plant = (k, x, z, h, s) => { const t = kit.trees[k], R = t.wide * s, sy = s * (.9 + r() * .22); if (!place.try(k === 'bush' ? 'bush' : 'tree', x, z, R, h - .5, h + t.height * sy, { soft: R * (k === 'bush' ? .55 : .62), keep: k === 'bush' ? 1.5 : 2.5 })) return false; trunk(k, x, z, h, s, sy); groves[k].add(x, h - .12 * s, z, r() * 6.283, s, sy, tint()); return true; };
   const pick = x => { let a = x; for (const [k, v] of Object.entries(w.trees)) if ((a -= v[0]) < 0) return k; return Object.keys(w.trees)[0]; };
   for (const [x, y, z, turn, s] of firs) { trunk('fir', x, z, y, s, s); groves.fir.add(x, y, z, turn, s, s, [.44, .68, .60]); } // the decorated ones; js/decor.js found their places and hangs the lights
-  for (let n = 0, tries = 0; n < w.n && tries < 40000; tries++) {
-    const by = r() < .45, o = S[(r() * N) | 0], q = (o.w / 2 + 10 + r() ** 1.3 * 110) * (r() < .5 ? -1 : 1), x = by ? o.x + o.r[0] * q : land.cx + (r() * 2 - 1) * E, z = by ? o.z + o.r[2] * q : land.cz + (r() * 2 - 1) * E, d = land.nearRoad(x, z), h = land.h(x, z); if (d < 9 || h < 2.6 || steep(x, z, h) > 2.6) continue;
-    if (land.nz.fbm(x * 0.012, z * 0.012, 3) < -0.02 + r() * 0.12 - (d < 40 ? 0.10 : 0)) continue; const k = pick((r() + Math.max(0, Math.min(1, .5 + land.nz.n(x * .009 + 50, z * .009) * 1.6))) / 2), [, a, b] = w.trees[k]; if (plant(k, x, z, h, a + r() ** 1.4 * (b - a))) n++; // woods of one kind that run into each other
+  for (let n = 0, tries = 0; n < w.n && tries < (ULTRA ? 90000 : 40000); tries++) {
+    const by = r() < .45, o = S[(r() * N) | 0], q = (o.w / 2 + 10 + r() ** 1.3 * 110) * (r() < .5 ? -1 : 1), x = by ? o.x + o.r[0] * q : land.cx + (r() * 2 - 1) * E, z = by ? o.z + o.r[2] * q : land.cz + (r() * 2 - 1) * E, d = land.nearRoad(x, z), h = land.h(x, z); if (d < 9 || h < 2.6 || steep(x, z, h) > (ULTRA ? 5 : 2.6)) continue;
+    if (land.nz.fbm(x * 0.012, z * 0.012, 3) < -(ULTRA ? .20 : .02) + r() * 0.12 - (d < 40 ? 0.10 : 0)) continue; const k = pick((r() + Math.max(0, Math.min(1, .5 + land.nz.n(x * .009 + 50, z * .009) * 1.6))) / 2), [, a, b] = w.trees[k]; if (plant(k, x, z, h, a + r() ** 1.4 * (b - a))) n++; // woods of one kind that run into each other
   }
   for (const [k, [want, a, b]] of Object.entries(w.under)) for (let n = 0, tries = 0; n < want && tries < 30000; tries++) {
     const near = r() < .55, o = S[(r() * N) | 0], q = (o.w / 2 + 9 + r() * 38) * (r() < .5 ? -1 : 1), x = near ? o.x + o.r[0] * q : land.cx + (r() * 2 - 1) * E, z = near ? o.z + o.r[2] * q : land.cz + (r() * 2 - 1) * E, h = land.h(x, z); if (h < 2.4 || land.nearRoad(x, z) < 8 || steep(x, z, h) > 3.4 || land.nz.fbm(x * .03 + 9, z * .03, 2) < -.05 + r() * .2) continue; if (plant(k, x, z, h, a + r() * (b - a))) n++;
   }
-  const stones = kit.rocks.map(t => new Grove('rock', t.near, t.farther, 55, 700, t.height));
+  // the woods on the hills behind, far enough from the road that nobody drives there
+  if (w.hills) for (let n = 0, tries = 0; n < w.hills && tries < w.hills * 6; tries++) {
+    const a = r() * 6.283, R = land.half * .4 + r() ** 1.35 * 1400, x = land.cx + Math.cos(a) * R, z = land.cz + Math.sin(a) * R, d = land.nearRoad(x, z); if (d < 34) continue; const h = land.h(x, z); if (h < 5 || steep(x, z, h) > 6) continue; if (land.nz.fbm(x * .0052 + 7, z * .0052, 4) < -.24 + r() * .14) continue;
+    const con = land.nz.fbm(x * .004 + 30, z * .004, 3) + (r() - .5) * .5 > -.08, k = con ? (r() < .7 ? 'spruce' : 'fir') : r() < .5 ? 'oak' : 'ash', s = con ? .8 + r() * .8 : .6 + r() * .55; groves[k].add(x, h - .3, z, r() * 6.283, s, s * (.85 + r() * .3), tint()); n++;
+  }
+  const stones = kit.rocks.map(t => new Grove('rock', [t.near, t.farther], [55], 700, t.height));
   for (let n = 0, tries = 0; n < 520 && tries < 24000; tries++) {
     const x = land.cx + (r() * 2 - 1) * E, z = land.cz + (r() * 2 - 1) * E, h = land.h(x, z); if (h < -2 || land.nearRoad(x, z) < 10) continue; const sl = steep(x, z, h); if (sl < 1.8 && r() > .10 && !(h < 2.6 && r() < .4)) continue;
     const k = (r() * 3) | 0, t = kit.rocks[k], s = .5 + r() ** 3 * 2.6, sy = s * (.7 + r() * .5); if (!place.try('rock', x, z, t.wide * s, h - s, h + t.height * sy, { soft: t.wide * s * .7, keep: 1.5 })) continue; place.solids.post(x, z, t.wide * s, h - 3, h + t.height * sy * .95 - .22 * s, 'rock'); stones[k].add(x, h - .22 * s - sl * .12 * s, z, r() * 6.283, s, sy, (w.rock || [1, 1, 1]).map(v => v * (.85 + r() * .25))); n++;

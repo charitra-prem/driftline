@@ -1,6 +1,8 @@
 // What holds the road up and stands on it: deck sides, tall walls, supports, loop frame, gates, corner boards.
 import { Geo, THREE, cv, lin, mat, solidFS, solidVS } from '../gfx.js';
 import { SURF } from '../track.js';
+import { ULTRA } from '../quality.js';
+import { girders } from './arena.js';
 import { Boards, skin } from './skin.js';
 import { mix } from './util.js';
 import { TONE, chevrons, gate as truss } from './venue.js';
@@ -61,6 +63,9 @@ export function structures(path, road, land, th, group, place) {
     }
     if (g.count) { const me = new THREE.Mesh(g.build(), sm); me.renderOrder = 6; me.userData.hard = 'raised road'; group.add(me); }
   }
+  // steel beams where the road is a bridge
+  if (ULTRA) { const bg = new Geo(); for (let i = 0, run = []; i < N; i++) { const o = S[i], on = !o.gap && !o.loop && !o.lip && o.surf !== SURF.wood && o.y - land.h(o.x, o.z) > 4.2; if (on) run.push(o); if ((!on || i === N - 1) && run.length) { if (run.length > 4) { const q = run; girders(bg, (k, a, y) => [0, 1, 2].map(c => [q[k].x, q[k].y, q[k].z][c] + q[k].r[c] * a + q[k].u[c] * (y - 1.2 - (q[k].edge || 0) * .9)), q.length, q[0].w); } run = []; } }
+    if (bg.count) { const me = new THREE.Mesh(bg.build(), sm); me.renderOrder = 8; me.frustumCulled = false; group.add(me); } }
   // supports
   const clear = (x, z, y) => { for (let i = 0; i < N; i += 2) { const o = S[i]; if (o.y < y - 3 && !o.gap && Math.hypot(o.x - x, o.z - z) < o.w / 2 + 6) return false; } return true; };
   const sg = place.solids.from(new Geo(), 'support');

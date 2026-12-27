@@ -7,7 +7,7 @@ export const TONE = { concrete: lin('#aaa79e'), slab: lin('#8b8982'), steel: lin
 const ROUGH = [.22, .035, 0], METAL = [.52, .12, 0], PAINT = [.45, .05, 0], add = (a, ...m) => a.map((v, k) => v + m.reduce((s, [d, w]) => s + d[k] * w, 0));
 
 // a square lattice mast or beam from a to b: four chords and one diagonal per side and bay. X and Y are the directions across it, hx and hy half its width
-function truss(g, a, b, X, Y, hx, hy, col, bay = 1.5, r = .075) {
+export function truss(g, a, b, X, Y, hx, hy, col, bay = 1.5, r = .075) {
   const L = Math.hypot(...b.map((v, k) => v - a[k])), n = Math.max(1, Math.round(L / bay)), at = (t, sx, sy) => add(a.map((v, k) => v + (b[k] - v) * t), [X, sx * hx], [Y, sy * hy]), Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
   for (const q of Q) g.tube([at(0, ...q), at(1, ...q)], r, col, METAL, 5);
   for (let s = 0; s < 4; s++) for (let i = 0; i < n; i++) { const p = Q[s], q = Q[(s + 1) % 4], e = i & 1 ? [q, p] : [p, q]; g.tube([at(i / n, ...e[0]), at((i + 1) / n, ...e[1])], r * .55, col, METAL, 3); }
