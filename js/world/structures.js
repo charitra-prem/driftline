@@ -1,15 +1,17 @@
 // What holds the road up and stands on it: deck sides, tall walls, supports, loop frame, gates, corner boards.
 import { Geo, THREE, cv, lin, mat, solidFS, solidVS } from '../gfx.js';
 import { SURF } from '../track.js';
+import { Boards, skin } from './skin.js';
 import { mix } from './util.js';
+import { TONE, chevrons, gate as truss } from './venue.js';
 
 export function structures(path, road, land, th, group, place) {
-  const { S, N } = path, { pos, nor, C } = road, LAT = C - 1, wht = lin(th.structure), acc = lin(th.accent), red = lin(th.accent2), dark = lin('#2a2f3a'), steel = lin('#7d8794'), conc = lin('#b9bcc0');
+  const { S, N } = path, { pos, nor, C } = road, LAT = C - 1, L = th.look, wht = L ? TONE.concrete : lin(th.structure), acc = L ? TONE.slab : lin(th.accent), red = L ? TONE.red : lin(th.accent2), dark = L ? TONE.dark : lin('#2a2f3a'), steel = lin('#7d8794'), conc = L ? TONE.slab : lin('#b9bcc0'), boards = new Boards();
   // gates stand where the track says, so they claim their feet first; each stands outside a tall wall and above it
   const gateSize = i => { const o = S[i], tall = Math.max(0, ...[-1, 1].map(q => { const l = o.lip?.[q]; return l ? l.R * (1 - Math.cos(l.len / l.R)) : 0; })), side = Math.max(0, ...[-1, 1].map(q => { const l = o.lip?.[q]; return l ? l.R * Math.sin(Math.min(1.57, l.len / l.R)) : 0; })), hw = o.w / 2 + 1.5 + side, H = 8.6 + tall; return { o, hw, H }; };
   for (const i of [path.startI + 5, ...path.cps, path.finishI]) { const { o, hw, H } = gateSize(i); for (const sd of [-1, 1]) { const u = sd * (hw + .5), y = o.y + o.r[1] * u; place.take('gate', o.x + o.r[0] * u, o.z + o.r[2] * u, 1.2, y - 2, y + H); } }
   const wood = lin('#a5703f'), wood2 = lin('#7b4e2a'), ice = lin('#bfe6f7'), snow = lin('#f4f9ff'), dirtA = lin('#d8d3c8'), nd = lin('#1a1d2b');
-  const sm = mat({ vs: solidVS, fs: solidFS, vertexColors: true, defines: { CARSH: 1 } }); const CH = 120, PL = [0.3, 0.04, 0];
+  const sm = L ? skin({ car: 1 }) : mat({ vs: solidVS, fs: solidFS, vertexColors: true, defines: { CARSH: 1 } }); const CH = 120, PL = [0.3, 0.04, 0];
   const E = (i, side, out, up) => { const o = S[i], k = (i * C + (side < 0 ? 0 : LAT)) * 3; if (o.lip?.[side]) { const m = k - side * 3, t = [0, 1, 2].map(a => pos[k + a] - pos[m + a]), l = Math.hypot(...t); return [0, 1, 2].map(a => pos[k + a] + t[a] / l * out + nor[k + a] * up); } return [0, 1, 2].map(a => pos[k + a] + o.r[a] * side * out + o.u[a] * up); };
   for (let a = 0; a < N - 1; a += CH) {
     const g = new Geo();
@@ -44,7 +46,7 @@ export function structures(path, road, land, th, group, place) {
       }
       // underside
       const A = E(i, -1, -0.5, -th2), B = E(i, 1, -0.5, -th2), D = E(j, -1, -0.5, -th2), F = E(j, 1, -0.5, -th2); const f = o.edge; for (const [v, w] of [[A, i], [B, i], [D, j], [F, j]]) for (let k = 0; k < 3; k++) v[k] -= S[w].u[k] * f * 0.9;
-      g.quad(A, D, F, B, sf === SURF.wood ? wood2 : dark.map(x => x * 1.6), PL);
+      g.quad(A, D, F, B, sf === SURF.wood ? wood2 : L ? TONE.slab : dark.map(x => x * 1.6), PL);
       // ends at gaps
       if (S[i + 1].gap || (i > 0 && S[i - 1].gap)) { const e = S[i + 1].gap ? j : i, a0 = E(e, -1, 0.35, 0.02), b0 = E(e, 1, 0.35, 0.02), a1 = E(e, -1, -0.5, -th2), b1 = E(e, 1, -0.5, -th2); S[i + 1].gap ? g.quad(a1, b1, b0, a0, red, [0.3, 0.04, 0.25]) : g.quad(b1, a1, a0, b0, red, [0.3, 0.04, 0.25]); }
     }
@@ -74,22 +76,23 @@ export function structures(path, road, land, th, group, place) {
   const scr = mat({ uniforms: { uT: { value: lt } }, side: THREE.DoubleSide, vs: 'attribute vec2 aUv;varying vec2 vT;varying vec3 vW;void main(){vT=aUv;vW=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fs: 'varying vec2 vT;varying vec3 vW;uniform sampler2D uT;void main(){vec3 c=texture2D(uT,vT).rgb;c=pow(c,vec3(2.2))*1.5+vec3(.004);float g=max(c.r,max(c.g,c.b));gl_FragColor=vec4(enc(haze(c,vW)),sat(g*.35));}' });
   const sp = [], suv = [], six = []; const gg = new Geo();
   const gate = (i, row) => {
-    const { o, hw, H } = gateSize(i),
+    const { o, hw, H } = gateSize(i); if (L) return truss(gg, boards, o, hw, H, row); const
       base = (u, h, d = 0) => [0, 1, 2].map(k => [o.x, o.y, o.z][k] + o.r[k] * u + o.u[k] * h + o.f[k] * d), col = row === 1 ? lin('#39cfff') : lin('#ffffff'), body = row === 1 ? lin('#e9eef2') : wht, R = o.r, F = o.f, Up = o.u;
     for (const sd of [-1, 1]) { gg.box(base(sd * (hw + 0.5), H / 2 - 1), 0.7, H / 2 + 1, 1.0, body, [0.55, 0.05, 0], R, F, 1, Up); gg.box(base(sd * (hw - 0.24), H / 2 - 0.2), 0.06, H / 2 - 0.6, 0.28, row === 1 ? lin('#22b8ff') : row === 2 ? red : acc, [0.3, 0.04, 1], R, F, 1, Up); }
     gg.box(base(0, H + 0.95), hw + 1.6, 1.25, 1.05, dark, [0.55, 0.05, 0], R, F, 1, Up); gg.box(base(0, H + 2.35), hw + 1.6, 0.16, 1.12, col, [0.3, 0.04, row === 1 ? 1 : 0.3], R, F, 1, Up); gg.box(base(0, H - 0.4), hw + 1.2, 0.1, 0.3, col, [0.3, 0.04, 0.9], R, F, 1, Up);
     const w = Math.min(hw, 8.4); for (const d of [-1.09, 1.09]) { const k = sp.length / 3, s = d < 0 ? 1 : -1; sp.push(...base(-w * s, H - 0.1, d), ...base(w * s, H - 0.1, d), ...base(w * s, H + 2.0, d), ...base(-w * s, H + 2.0, d)); const v1 = 1 - row * 0.25, v0 = v1 - 0.25; suv.push(0, v0, 1, v0, 1, v1, 0, v1); six.push(k, k + 1, k + 2, k, k + 2, k + 3); }
   };
   gate(path.startI + 5, 0); for (const c of path.cps) gate(c, 1); gate(path.finishI, 2);
-  const sge = new THREE.BufferGeometry(); sge.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sge.setAttribute('aUv', new THREE.Float32BufferAttribute(suv, 2)); sge.setIndex(six); const sme = new THREE.Mesh(sge, scr); sme.renderOrder = 7; group.add(sme);
+  if (six.length) { const sge = new THREE.BufferGeometry(); sge.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sge.setAttribute('aUv', new THREE.Float32BufferAttribute(suv, 2)); sge.setIndex(six); const sme = new THREE.Mesh(sge, scr); sme.renderOrder = 7; group.add(sme); }
   // corner boards: arrows on the outside of tight bends
   const bp = [], bu = [], bix = []; let last = -99;
   for (let i = 8; i < N - 8; i++) {
     const o = S[i]; if (o.gap || o.loop || Math.abs(o.k) < 1 / 78 || i - last < 13 || o.lip?.[-Math.sign(o.k)]) continue; const sd = -Math.sign(o.k), d = o.w / 2 + 2.6, c = [o.x + o.r[0] * sd * d, o.y + o.r[1] * sd * d, o.z + o.r[2] * sd * d]; let f = [-(o.r[0] * sd * 0.75 + o.f[0] * 0.66), 0, -(o.r[2] * sd * 0.75 + o.f[2] * 0.66)]; const l = Math.hypot(f[0], f[2]); f = f.map(v => v / l); const r = [f[2], 0, -f[0]], W = 2.6, y0 = 0.9, y1 = 3.3; // face normal f
     if (!place.tryBox(place.box('corner board', c[0], c[2], r[0], r[2], W + .2, .3, c[1] - 1, c[1] + y1 + .2))) continue; last = i; // the next sample is tried instead
-    const P = (a, y, e = 0) => [c[0] + r[0] * a + f[0] * e, c[1] + y, c[2] + r[2] * a + f[2] * e]; const k = bp.length / 3; bp.push(...P(-W, y0, 0.14), ...P(W, y0, 0.14), ...P(W, y1, 0.14), ...P(-W, y1, 0.14)); const s = Math.sign(o.k); bu.push(0, 0, s, 1, 0, s, 1, 1, s, 0, 1, s); bix.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    const P = (a, y, e = 0) => [c[0] + r[0] * a + f[0] * e, c[1] + y, c[2] + r[2] * a + f[2] * e]; if (L) { chevrons(gg, boards, P, W, y0, y1, Math.sign(o.k), r, f); continue; } const k = bp.length / 3; bp.push(...P(-W, y0, 0.14), ...P(W, y0, 0.14), ...P(W, y1, 0.14), ...P(-W, y1, 0.14)); const s = Math.sign(o.k); bu.push(0, 0, s, 1, 0, s, 1, 1, s, 0, 1, s); bix.push(k, k + 1, k + 2, k, k + 2, k + 3);
     gg.box(P(0, (y0 + y1) / 2), W + 0.18, (y1 - y0) / 2 + 0.18, 0.12, dark, PL, r, f); for (const a of [-1.7, 1.7]) gg.box(P(a, y0 - 1.4, -0.05), 0.12, 1.5, 0.12, steel, PL, r, f);
   }
   if (bix.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); g.setAttribute('aB', new THREE.Float32BufferAttribute(bu, 3)); g.setIndex(bix); const me = new THREE.Mesh(g, mat({ uniforms: { uA: { value: cv('#ffb400') } }, vs: 'attribute vec3 aB;varying vec3 vB,vW;void main(){vB=aB;vW=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fs: 'varying vec3 vB,vW;uniform vec3 uA;void main(){float x=vB.x*3.*vB.z,y=abs(vB.y-.5);float t=fract(x-uTime*1.4+y*1.1*vB.z*vB.z);float w=fwidth(x+y)*1.2;float a=smoothstep(0.,w,t)*smoothstep(.5+w,.5,t)*step(y,.43)*step(.03,vB.x)*step(vB.x,.97);vec3 c=mix(vec3(.012,.012,.02),uA*1.15,a);gl_FragColor=vec4(enc(haze(c,vW)),a*.45);}' })); me.renderOrder = 7; group.add(me); }
   for (const g of [sg, gg]) if (g.count) { const me = new THREE.Mesh(g.build(), sm); me.userData.solid = g === sg ? 'support' : 'gate or board'; me.renderOrder = 8; me.frustumCulled = false; group.add(me); }
+  boards.build(group, 'gate or board');
 }
