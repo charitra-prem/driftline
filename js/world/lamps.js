@@ -1,0 +1,33 @@
+// Floodlights along the road. They stand there in every weather and shine when U.uFlood is up. Their light is a picture of the course from above, read by lampAt() in gfx.js.
+import { Geo, THREE, U, lin, mat, solidVS } from '../gfx.js';
+
+const GAP = 22; // samples of 2 m between two masts
+// Feet of the masts: x, z, y is the ground there, o the piece of road they light, sd the side they stand on
+export function lampSpots(path, land) {
+  const { S, N } = path, out = []; let side = 1;
+  for (let i = 4; i < N - 4; i += GAP) {
+    const o = S[i]; if (o.loop || o.gap) continue; side = -side; let done = false;
+    for (const sd of [side, -side]) { if (done || o.lip?.[sd]) continue;
+      for (const d of [5.5, 7.5, 4.2, 10]) { const x = o.x + o.r[0] * sd * (o.w / 2 + d), z = o.z + o.r[2] * sd * (o.w / 2 + d); if (land.nearRoad(x, z) < 3.4) continue; const y = land.h(x, z); if (o.y - y > 16 || y > o.y + 7) continue; out.push({ x, y, z, o, sd, d: o.w / 2 + d }); done = true; break; } }
+  }
+  return out;
+}
+export function lamps(path, land, th, group) {
+  const g = new Geo(), steel = lin('#7f868e'), dark = lin('#23272e'), glow = [1, .95, .86], spots = lampSpots(path, land);
+  for (const { x, y, z, o, sd } of spots) {
+    const top = Math.max(o.y + 11, y + 9), R = [-o.r[0] * sd, 0, -o.r[2] * sd], l = Math.hypot(R[0], R[2]) || 1; R[0] /= l; R[2] /= l; const F = [-R[2], 0, R[0]], at = (a, h) => [x + R[0] * a, h, z + R[2] * a];
+    g.tube([at(0, y - 1), at(0, y + 1.2), at(0, top)], [.19, .16, .09], steel, [.5, .25, 0], 7); g.box([x, y + .2, z], .42, .5, .42, lin('#8d8f90'), [.15, .03, 0], R, F); g.tube([at(-.1, top - .1), at(1.5, top + .25)], .06, steel, [.5, .25, 0], 5);
+    const up = [R[0] * -.34, .94, R[2] * -.34], ax = [R[0] * .94, .34, R[2] * .94]; // the head looks down at the road
+    g.box(at(1.9, top + .2), .42, .09, 1.05, dark, [.4, .05, 0], ax, F, 1, up); for (const q of [-.7, 0, .7]) g.box(at(1.9, top + .2).map((v, k) => v - up[k] * .1 + F[k] * q), .30, .03, .27, glow, [.6, .05, 1], ax, F, 1, up);
+  }
+  if (!g.count) return; const m = mat({ vs: solidVS, vertexColors: true, fs: 'varying vec3 vW,vN,vC,vM,vL;void main(){vec3 n=normalize(vN);float on=vM.z*uFlood;vec3 c=lit(vC*mix(1.,.55,vM.z),n,vW,vM.x,vM.y,1.,shadowS(vW,n))+vC*on*4.;gl_FragColor=vec4(enc(haze(c,vW)),on);}' }), me = new THREE.Mesh(g.build(), m); me.renderOrder = 9; me.frustumCulled = false; group.add(me); bake(spots, land);
+}
+// brightness (as its root) and height, for the upper and the lower road where two cross
+function bake(spots, land) {
+  const W = 512, half = land.half + 70, x0 = land.cx - half, z0 = land.cz - half, step = half * 2 / W, RNG = 46, H = 100, px = new Uint8Array(W * W * 4), hi = new Float32Array(W * W).fill(-1e9), lo = new Float32Array(W * W).fill(1e9);
+  const each = f => { for (const p of spots) { const { o } = p, i0 = Math.max(0, Math.floor((o.x - RNG - x0) / step)), i1 = Math.min(W - 1, Math.ceil((o.x + RNG - x0) / step)), j0 = Math.max(0, Math.floor((o.z - RNG - z0) / step)), j1 = Math.min(W - 1, Math.ceil((o.z + RNG - z0) / step)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d2 = ((x0 + (i + .5) * step) - o.x) ** 2 + ((z0 + (j + .5) * step) - o.z) ** 2; if (d2 < RNG * RNG) f(j * W + i, Math.exp(-d2 / 300) * Math.min(1, (RNG - Math.sqrt(d2)) / 10), o.y); } } };
+  each((k, a, y) => { hi[k] = Math.max(hi[k], y); lo[k] = Math.min(lo[k], y); });
+  const sum = new Float32Array(W * W * 4); each((k, a, y) => { const two = hi[k] - lo[k] > 8, up = !two || hi[k] - y <= y - lo[k], dn = !two || !up; if (up) { sum[k * 4] += a; sum[k * 4 + 1] += a * y; } if (dn) { sum[k * 4 + 2] += a; sum[k * 4 + 3] += a * y; } });
+  for (let k = 0; k < W * W * 4; k += 2) if (sum[k] > 0) { px[k] = Math.min(255, Math.sqrt(Math.min(1, sum[k])) * 255); px[k + 1] = Math.max(0, Math.min(255, sum[k + 1] / sum[k] / H * 255)); }
+  U.uLampT.value?.dispose(); const t = new THREE.DataTexture(px, W, W); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.uLampT.value = t; U.uLampB.value.set(x0, z0, 1 / (half * 2), H);
+}

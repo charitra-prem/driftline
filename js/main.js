@@ -2,7 +2,7 @@
 import { $, cam, canvas, cfg, g, input, out, post, r, snd, store, tv } from './app/core.js';
 import { frame, photo, size, startLoop } from './app/frame.js';
 import { enter } from './app/headset.js';
-import { car, load, path } from './app/load.js';
+import { car, changeWeather, load, path } from './app/load.js';
 import { cardPic, hover, hud, ours, pause, point, setHud, toTitle } from './app/pages.js';
 import { startRun } from './app/race.js';
 import { dialog, drawCards, failed, readMap, status } from './app/startpage.js';
@@ -25,5 +25,5 @@ async function boot() {
   addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); if (!$('intro').hidden) readMap(e.dataTransfer.files[0]); });
   startLoop(); g.ready = true; report.log('ready');
 }
-Object.assign(g, { frame, input, cfg, store, api: { cam, photo, startRun, enter, pause, get car() { return car; }, post, tv, r, out, get path() { return path; } } });
+Object.assign(g, { frame, input, cfg, store, api: { cam, photo, changeWeather, startRun, enter, pause, get car() { return car; }, post, tv, r, out, get path() { return path; } } });
 boot().catch(e => { console.error(e); report.log('ERROR while loading', e); $('load').hidden = true; failed('Something failed while loading: ' + e.message + '.'); });

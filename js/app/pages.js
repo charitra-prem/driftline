@@ -4,13 +4,15 @@ import { PAL, clearMenu, hitAt, raceHud } from '../hud.js';
 import { getMap, removeMap } from '../mymaps.js';
 import * as report from '../report.js';
 import * as screens from '../screens.js';
+import { THEMES } from '../themes.js';
 import { TRACKS } from '../tracks/index.js';
+import { WEATHER } from '../weather.js';
 import { CAMS } from './camera.js';
 import { ghostV, makeCarViews } from './carview.js';
 import { $, H, W, allTracks, canvas, cfg, clamp, g, input, lerp, post, save, snd, store, tv } from './core.js';
 import { photo } from './frame.js';
 import { pacing, startPace } from './ghosts.js';
-import { car, def, fx, load, path } from './load.js';
+import { car, changeWeather, def, fx, load, path } from './load.js';
 import { place, startRun, syncPrev } from './race.js';
 import { startPage } from './startpage.js';
 
@@ -32,8 +34,11 @@ const TABS = {
   Help: () => [{ label: 'How to drive', go: () => go('controls') }, { label: 'Report a problem', value: 'On the start page', go: () => startPage('help') }, { label: 'Version', value: String(report.VERSION), info: 1 }],
 };
 const tabs = () => Object.keys(TABS).filter(t => t !== 'Screen' || inVR());
+// Weather: the track's own, one that the player picks for every track, or a new one each time a track loads
+const skies = () => ['track', ...(THEMES[def.theme].weathers || []), 'surprise'], skyName = () => { const w = WEATHER[g.weather].name; return cfg.weather === 'surprise' ? 'Surprise me' : skies().includes(cfg.weather) && cfg.weather !== 'track' ? w : `Auto: ${w}`; };
+const weatherRow = () => THEMES[def?.theme]?.weathers && g.weather ? [{ label: 'Weather', value: skyName(), adj: d => { const L = skies(), i = Math.max(0, L.indexOf(cfg.weather)); changeWeather(L[(i + d + L.length) % L.length]); } }] : [];
 const PAGES = {
-  main: () => [{ label: 'Race', go: () => startRun(true) }, { label: 'Tracks', go: openTracks }, { label: 'Settings', go: () => go('settings') }, { label: 'How to drive', go: () => go('controls') }, { label: inVR() ? 'Leave the headset view' : 'Start page', go: () => startPage() }],
+  main: () => [{ label: 'Race', go: () => startRun(true) }, { label: 'Tracks', go: openTracks }, ...weatherRow(), { label: 'Settings', go: () => go('settings') }, { label: 'How to drive', go: () => go('controls') }, { label: inVR() ? 'Leave the headset view' : 'Start page', go: () => startPage() }],
   settings: () => [{ adj: d => { g.tab = (g.tab + d + tabs().length) % tabs().length; }, go: () => { g.menuSel = 1; } }, ...TABS[tabs()[Math.min(g.tab, tabs().length - 1)]](), { label: 'Back', go: back }],
   controls: () => [{ label: 'Back', go: back }],
   pause: () => [{ label: 'Resume', go: resume }, { label: 'Restart', go: () => { g.pausedPage = null; startRun(false); } }, { label: 'Settings', go: () => go('settings') }, { label: 'How to drive', go: () => go('controls') }, { label: 'Quit to menu', go: toTitle }],

@@ -40,7 +40,7 @@ float lampAt(vec3 wp){vec2 q=(wp.xz-uLampB.xy)*uLampB.z;if(q.x<0.||q.y<0.||q.x>1
 vec3 lampLight(vec3 wp,vec3 n){return uFlood>0.?uLampCol*(uFlood*lampAt(wp)*(.45+.55*sat(n.y))):vec3(0.);}
 // The car's own headlights: two beams close together, seen as one from a few metres on
 vec3 headLight(vec3 wp,vec3 n){if(uLamps<=0.)return vec3(0.);vec3 d=wp-uCar-uCarF.xyz*2.;float l=length(d)+.01;d/=l;float c=dot(d,uCarF.xyz);if(c<.6)return vec3(0.);
-  float b=smoothstep(.80,.985,c)+.25*smoothstep(.6,.9,c);return vec3(1.,.96,.88)*(uLamps*b*(.30+.70*sat(dot(n,-d)))*2.6/(1.+l*l*.0011)*smoothstep(0.,3.,l));}
+  float b=smoothstep(.80,.985,c)+.25*smoothstep(.6,.9,c);return vec3(1.,.96,.88)*(uLamps*b*(.30+.70*sat(dot(n,-d)))*10./(1.+l*l*.002)*smoothstep(1.,14.,l));}
 // alb linear, gl gloss 0..1, f0 reflectance, ao, sh sun visibility. lit() adds the weather first; use lit0() where a material does its own.
 vec3 lit0(vec3 alb,vec3 n,vec3 wp,float gl,float f0,float ao,float sh){
   vec3 v=normalize(cameraPosition-wp);float nl=sat(dot(n,uSun)),nv=sat(dot(n,v));
@@ -54,7 +54,7 @@ vec3 lit0(vec3 alb,vec3 n,vec3 wp,float gl,float f0,float ao,float sh){
 }
 float snowOn(vec3 n,vec3 wp){return uSnow*smoothstep(.30,.72,n.y+.16*sin(wp.x*1.7+wp.y*2.3)*sin(wp.z*1.9));}
 vec3 lit(vec3 alb,vec3 n,vec3 wp,float gl,float f0,float ao,float sh){
-  if(uWet>0.){float w=uWet*(.45+.55*sat(n.y));alb*=1.-.36*w;gl=mix(gl,max(gl,.74),w*.75);f0=max(f0,.025);}
+  if(uWet>0.){float w=uWet*(.45+.55*sat(n.y));alb*=1.-.36*w;gl=mix(gl,max(gl,mix(.34,.76,smoothstep(.14,.32,gl))),w*.8);f0=max(f0,.025);}
   if(uSnow>0.){float s=snowOn(n,wp);alb=mix(alb,vec3(.80,.84,.90),s);gl=mix(gl,.25,s);}
   return lit0(alb,n,wp,gl,f0,ao,sh);
 }
@@ -213,10 +213,12 @@ export class ShadowMap {
     this.rt = new THREE.WebGLRenderTarget(size, size, { depthTexture: d, generateMipmaps: false, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.size = size;
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 100); this.uTex = uTex; this.uMat = uMat;
   }
-  fit(center, half, depth) { const c = this.cam; c.left = c.bottom = -half; c.right = c.top = half; c.near = 0.1; c.far = depth * 2; c.position.copy(center).addScaledVector(U.uSun.value, depth); c.up.set(0, 1, 0); c.lookAt(center); c.updateMatrixWorld(); c.updateProjectionMatrix(); }
-  render(r, scene) {
+  // `tall`: how far things rise above the middle. With it the picture is as flat as a low sun sees the land, which makes the shadows sharper.
+  fit(center, half, depth, tall = 0) { const c = this.cam, e = U.uSun.value.y, up = tall ? Math.min(half, half * e + tall * Math.sqrt(1 - e * e)) : half; c.left = -half; c.right = half; c.bottom = -up; c.top = up; c.near = 0.1; c.far = depth * 2; c.position.copy(center).addScaledVector(U.uSun.value, depth); c.up.set(0, 1, 0); c.lookAt(center); c.updateMatrixWorld(); c.updateProjectionMatrix(); }
+  // `own`: let things draw their shadow with userData.shadow, so leaves keep their holes
+  render(r, scene, own = false) {
     const bias = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
-    const old = scene.overrideMaterial; scene.overrideMaterial = depthMat; this.uTex.value = null; r.setRenderTarget(this.rt); r.clear(); r.render(scene, this.cam); scene.overrideMaterial = old; r.setRenderTarget(null);
+    const old = scene.overrideMaterial, swap = []; if (own) scene.traverse(o => { if (o.isMesh) { swap.push([o, o.material]); o.material = o.userData.shadow || depthMat; } }); else scene.overrideMaterial = depthMat; this.uTex.value = null; r.setRenderTarget(this.rt); r.clear(); r.render(scene, this.cam); scene.overrideMaterial = old; for (const [o, m] of swap) o.material = m; r.setRenderTarget(null);
     this.uMat.value.copy(bias).multiply(this.cam.projectionMatrix).multiply(this.cam.matrixWorldInverse); this.uTex.value = this.rt.depthTexture;
   }
 }

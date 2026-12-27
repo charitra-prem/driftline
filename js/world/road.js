@@ -1,12 +1,13 @@
 // The road surface and the boost pads.
 import { lampRows } from '../decor.js';
 import { THREE, U, cv, mat } from '../gfx.js';
+import { courseMat } from '../look.js';
 import { reach } from '../track.js';
 import { mix } from './util.js';
 
-export function roadMeshes(path, road, th, group) {
+export function roadMeshes(path, road, th, group, surf) {
   const { S, N } = path, { pos, nor, C } = road, LAT = C - 1, lamp = lampRows(path, th).glow;
-  const m = mat({ uniforms: { uDetail: U.uDetail, uAcc: { value: cv(th.accent) }, uAcc2: { value: cv(th.accent2) }, uG0: { value: cv('#3f9a30') }, uG1: { value: cv('#6cb83c') } }, vs: 'attribute vec4 aS;attribute float aK;attribute vec2 aL;varying vec2 vL;varying vec3 vW,vN;varying vec4 vS;varying float vK;flat varying int vF;void main(){vW=position;vN=normal;vS=aS;vK=aK;vL=aL;vF=int(aS.w+.5);gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}'.replace('flat varying int', 'flat out int'), fs: /* glsl */`
+  const m = surf ? courseMat(surf, th) : mat({ uniforms: { uDetail: U.uDetail, uAcc: { value: cv(th.accent) }, uAcc2: { value: cv(th.accent2) }, uG0: { value: cv('#3f9a30') }, uG1: { value: cv('#6cb83c') } }, vs: 'attribute vec4 aS;attribute float aK;attribute vec2 aL;varying vec2 vL;varying vec3 vW,vN;varying vec4 vS;varying float vK;flat varying int vF;void main(){vW=position;vN=normal;vS=aS;vK=aK;vL=aL;vF=int(aS.w+.5);gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}'.replace('flat varying int', 'flat out int'), fs: /* glsl */`
     varying vec2 vL;varying vec3 vW,vN;varying vec4 vS;varying float vK;flat in int vF;uniform highp sampler2DArray uDetail;uniform vec3 uAcc,uAcc2,uG0,uG1;
     float line(float x,float c,float w){float f=fwidth(x);return smoothstep(w+f,w-f,abs(x-c));}
     float aas(float x){float f=max(fwidth(x)*1.2,1e-4);float t=abs(fract(x)-.5);return smoothstep(.25-f,.25+f,t);}

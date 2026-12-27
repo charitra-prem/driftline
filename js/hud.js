@@ -79,7 +79,7 @@ export function menu(h, items, sel, x, y, w, { step = 74, s = 44, first = 0 } = 
     if (it.adj) {
       const wide = 390, L = r - wide; for (const [d, bx] of [[-1, L], [1, r - 40]]) { h.text(d < 0 ? '<' : '>', bx + 20, base + Y, s, { f: 0, al: 'c', a: on ? 1 : .45, sh: 0 }); addHit(bx - 14, y + Y, 68, H, { i: i + first, d }); }
       if (it.bar != null) { const bx = L + 62, bw = 150, my = y + Y + H / 2; h.rect(bx, my - 5, bw, 10, PAL.white, .28, 5); if (it.bar > .01) h.rect(bx, my - 5, Math.max(10, bw * it.bar), 10, on ? PAL.white : PAL.hot, 1, 5); h.text(it.value, r - 56, base + Y, s * .86, { al: 'r', sh: 0 }); }
-      else h.text(it.value, L + wide / 2, base + Y, s * .9, { al: 'c', sh: 0 });
+      else h.text(it.value, L + wide / 2, base + Y, Math.min(s * .9, s * .9 * (wide - 96) / h.width(it.value, s * .9)), { al: 'c', sh: 0 });
     } else if (it.value != null) h.text(it.value, r, base + Y, s * .9, { al: 'r', a: on ? 1 : .8, sh: 0 });
   });
 }

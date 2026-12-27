@@ -16,7 +16,7 @@ const medalRow = (h, def, best, x, y, gap, D = 34, s = 34) => { [3, 2, 1, 0].for
 
 export function title(h, d) {
   const k = ease(d.pt / .35); h.k = k; h.fade(0, 0, 1180, 1080, P.ink, .88, 0); h.fade(0, 780, 1920, 300, P.ink, 0, .75, true); h.ox = -50 * (1 - k);
-  logo(h, 104, 262, 184); menu(h, d.items, d.sel, 110, 372, 600, { step: 88, s: 50 });
+  logo(h, 104, 262, 184); menu(h, d.items, d.sel, 110, 372, 640, { step: Math.min(88, 510 / d.items.length), s: 50 });
   h.ox = 50 * (1 - k); const x = 1140, y = 690; h.rect(x, y, 670, 258, P.ink, .8, 20); h.text(d.def.name, x + 34, y + 70, 60, { f: 0 }); h.text(d.def.blurb, x + 34, y + 118, Math.min(34, 34 * 600 / h.width(d.def.blurb, 34)), { c: P.dim, sh: 0 }); medalRow(h, d.def, d.best, x + 34, y + 142, 156, 26, 32);
   h.rect(x + 34, y + 186, 602, 2, P.white, .16); if (d.best != null) { h.text('Your best', x + 34, y + 232, 36, { c: P.dim, sh: 0 }); h.text(fmt(d.best), x + 636, y + 235, 46, { f: 0, al: 'r', mono: 1, c: P.yel }); } else h.text('No time set yet', x + 34, y + 232, 36, { c: P.dim, sh: 0 });
   hints(h, d.hints); h.ox = 0; h.k = 1;

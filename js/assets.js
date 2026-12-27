@@ -6,7 +6,7 @@ const finish = (t, o) => { t.generateMipmaps = o.mip !== false; t.minFilter = o.
 export async function texture(f, o = {}) { return finish(new THREE.Texture(await picture(f)), o); }
 
 // The ground surfaces, one layer each, so one draw can mix them: colour in one stack, normal and roughness in the other.
-export const SURFACES = ['asphalt', 'grass', 'dirt', 'rock', 'sand'];
+export const SURFACES = ['asphalt', 'grass', 'dirt', 'rock', 'sand', 'wood', 'snow', 'ice'];
 export async function surfaces(size = 1024) {
   const stack = async end => {
     const im = await Promise.all(SURFACES.map(n => picture(`ground/${n}${end}.webp`))), c = new OffscreenCanvas(size, size), x = c.getContext('2d', { willReadFrequently: true }), all = new Uint8Array(size * size * 4 * im.length);
@@ -43,4 +43,4 @@ export async function carParts() {
 }
 
 // A photographed sky. The picture holds the upper half; `at` is the column the sun stands in.
-export async function sky(f, at) { const t = await texture(f, { mip: false, repeat: 'x' }); return { uPano: { value: t }, uPanoSun: { value: at }, uSunAz: { value: Math.atan2(U.uSun.value.z, U.uSun.value.x) } }; }
+export async function sky(f, at) { const t = await texture(f, { mip: false, repeat: 'x' }); return { uPanoPow: { value: 1 }, uPano: { value: t }, uPanoSun: { value: at }, uSunAz: { value: Math.atan2(U.uSun.value.z, U.uSun.value.x) } }; }

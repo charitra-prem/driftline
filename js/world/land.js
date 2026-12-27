@@ -1,5 +1,6 @@
 // Ground and water: the height field shaped to fit the road, and how it is drawn.
 import { NOISE, THREE, U, cv, mat } from '../gfx.js';
+import { groundMat } from '../look.js';
 import { SURF, bowl } from '../track.js';
 import { mix, noise2, sst } from './util.js';
 
@@ -13,12 +14,17 @@ export function buildLand(path, def, th) {
   // how far below the road the ground lies: just a step, so a car that runs wide can drive back on, but deep under tall walls to leave room for their scaffolding
   { const want = S.map(o => o.loop ? 2.4 : o.lip ? L.hug || 2.4 : STEP_DOWN), R = 14; S.forEach((o, i) => { let a = 0; for (let d = -R; d <= R; d++) a += want[Math.max(0, Math.min(N - 1, i + d))]; o.dep = Math.max(want[i] === STEP_DOWN ? STEP_DOWN : 0, a / (2 * R + 1)); }); }
   const water = (def.water || []), sea = L.sea || [];
-  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
-    const x = bx(i), z = Z0 + j * step; let h = L.base + L.amp * (nz.fbm(x * L.scale, z * L.scale) * 1.1 + 0.12); const rd = nz.fbm(x * L.scale * 2.3 + 40, z * L.scale * 2.3, 4); h += Math.max(0, h - L.base) * rd * 1.6;
-    const wob = nz.fbm(x * 0.006 + 9, z * 0.006, 4) * 70; for (const [sx, sz, d] of sea) { const l = Math.hypot(sx, sz), q = ((x - cx) * sx + (z - cz) * sz) / l - d + wob; h = mix(h, -9, sst(-70, 30, q)); if (q > -70) h = Math.min(h, 9 - (q + 70) * 0.12 + rd * 3); }
+  // the land before the road is laid into it; it goes on for ever, so the far hills use it too
+  const wild = (x, z) => {
+    let h = L.base + L.amp * (nz.fbm(x * L.scale, z * L.scale) * 1.1 + 0.12); const rd = nz.fbm(x * L.scale * 2.3 + 40, z * L.scale * 2.3, 4); h += Math.max(0, h - L.base) * rd * 1.6;
+    let shore = 0; const wob = nz.fbm(x * 0.006 + 9, z * 0.006, 4) * 70; for (const [sx, sz, d] of sea) { const l = Math.hypot(sx, sz), q = ((x - cx) * sx + (z - cz) * sz) / l - d + wob; h = mix(h, -9, sst(-70, 30, q)); shore = Math.max(shore, sst(-420, 60, q)); if (q > -70) h = Math.min(h, 9 - (q + 70) * 0.12 + rd * 3); }
     // the far rim falls away into the sea so the world has an edge you believe
-    const rr = Math.hypot(x - cx, z - cz) + wob; h = mix(h, -10, sst(ext * 0.86, ext * 1.02, rr));
+    const rr = Math.hypot(x - cx, z - cz) + wob; if (th.look) { const far = sst(half + 40, half + 620, rr), out = sst(half + 500, half + 2600, rr); if (far > 0) h += (1 - shore) * (far * (16 + 74 * Math.max(0, nz.fbm(x * 0.0031 + 5, z * 0.0031, 4) + 0.3)) + out * (L.peaks ?? 1) * (110 + 620 * Math.abs(nz.fbm(x * 0.00095 + 2, z * 0.00095 + 7, 5)) ** 1.15)); } else h = mix(h, -10, sst(ext * 0.86, ext * 1.02, rr));
     for (const w of water) { let d = 1e9; for (let k = 0; k < w.pts.length - 1; k++) { const [ax, az] = w.pts[k], [qx, qz] = w.pts[k + 1], ex = qx - ax, ez = qz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez))); d = Math.min(d, Math.hypot(x - ax - ex * t, z - az - ez * t)); } d += wob * 0.12; h = mix(-7, h, sst(w.r * 0.55, w.r * 1.7, d)); }
+    return h;
+  };
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+    const x = bx(i), z = Z0 + j * step; let h = wild(x, z);
     // road: never above it, hugging it on dirt and grass
     const gx = Math.floor((x - X0) / B), gz = Math.floor((z - Z0) / B); let cap = 1e9, hugW = 0, hugY = 0, nd = 200;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = buckets.get(key(gx + a, gz + b)); if (!l) continue; for (const o of l) {
@@ -32,11 +38,16 @@ export function buildLand(path, def, th) {
     H[j * W + i] = h; near[j * W + i] = nd;
   }
   const sample = (A, x, z) => { const u = Math.max(0, Math.min(W - 1.001, (x - X0) / step)), v = Math.max(0, Math.min(W - 1.001, (z - Z0) / step)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * W + i; return a + b <= 1 ? A[k] + (A[k + 1] - A[k]) * a + (A[k + W] - A[k]) * b : A[k + W + 1] + (A[k + W] - A[k + W + 1]) * (1 - a) + (A[k + 1] - A[k + W + 1]) * (1 - b); };
-  return { H, near, W, step, X0, Z0, ext, cx, cz, half, h: (x, z) => sample(H, x, z), nearRoad: (x, z) => sample(near, x, z), nz };
+  return { H, near, W, step, X0, Z0, ext, cx, cz, half, h: (x, z) => sample(H, x, z), nearRoad: (x, z) => sample(near, x, z), nz, wild };
 }
 
-export function landMeshes(land, th, group) {
-  const { W, H, step, X0, Z0, near } = land, CH = 30, vs = /* glsl */`attribute float aN;varying vec3 vW,vN;varying float vR;void main(){vW=position;vN=normal;vR=aN;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`;
+export function landMeshes(land, th, group, surf, path) {
+  const CH = 30, vs = /* glsl */`attribute float aN;varying vec3 vW,vN;varying float vR;void main(){vW=position;vN=normal;vR=aN;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`;
+  if (surf) newLand(land, th, group, groundMat(surf, th), path); else oldLand(land, th, group, vs, CH);
+  sea(land, th, group);
+}
+function oldLand(land, th, group, vs, CH) {
+  const { W, H, step, X0, Z0, near } = land;
   const m = mat({ vs, uniforms: { uG0: { value: cv(th.grass[0]) }, uG1: { value: cv(th.grass[1]) }, uG2: { value: cv(th.grass[2]) }, uC0: { value: cv(th.cliff[0]) }, uC1: { value: cv(th.cliff[1]) }, uSand: { value: cv(th.sand) }, uWhite: { value: th.snow } }, fs: NOISE + /* glsl */`
     varying vec3 vW,vN;varying float vR;uniform highp sampler2DArray uDetail;uniform vec3 uG0,uG1,uG2,uC0,uC1,uSand;uniform float uWhite;
     void main(){vec3 n=normalize(vN);vec4 a=texture(uDetail,vec3(vW.xz*.11,3.)),b=texture(uDetail,vec3(vW.xz*.013,6.)),d=texture(uDetail,vec3(vW.xz*.0021,6.));
@@ -59,7 +70,9 @@ export function landMeshes(land, th, group) {
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * (nx + 1) + i; ix.push(k, k + nx + 1, k + 1, k + 1, k + nx + 1, k + nx + 2); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('aN', new THREE.Float32BufferAttribute(r, 1)); g.setIndex(ix); const me = new THREE.Mesh(g, m); me.renderOrder = 20; group.add(me);
   }
-  // sea
+}
+function sea(land, th, group) {
+  const { W, H, step, X0, Z0 } = land;
   const tex = new THREE.DataTexture(new Float32Array(H), W, W, THREE.RedFormat, THREE.FloatType); tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.needsUpdate = true;
   const wg = new THREE.CircleGeometry(6000, 48); wg.rotateX(-Math.PI / 2); wg.translate(land.cx, 0, land.cz);
   const wm = mat({ vs: 'varying vec3 vW;void main(){vW=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', uniforms: { uDetail: U.uDetail, uHt: { value: tex }, uOrg: { value: new THREE.Vector4(X0, Z0, step, W) }, uDeep: { value: cv(th.water[0]) }, uShal: { value: cv(th.water[1]) } }, fs: /* glsl */`
@@ -74,4 +87,30 @@ export function landMeshes(land, th, group) {
      float foam=texture(uDetail,vec3(vW.xz*.07+t,2.)).r;float w=sin(dp*3.2+uTime*1.1+foam*5.);float f=smoothstep(1.5,.0,dp+foam*1.1-.5)*(.55+.45*w)+smoothstep(.32,.0,dp);c=mix(c,vec3(.95)*(uSunCol*.24+uAmb*.4),sat(f)*.85);
      gl_FragColor=vec4(enc(haze(c,vW)),0.);}` });
   const w = new THREE.Mesh(wg, wm); w.renderOrder = 30; w.frustumCulled = false; w.userData.noShadow = true; group.add(w);
+}
+
+// The new land: fine squares near the road, coarse ones farther off, and far hills all around it.
+function newLand(land, th, group, m, path) {
+  const { W, H, step, X0, Z0, near, wild, cx, cz, ext } = land, CH = 30, h = (i, j) => H[Math.max(0, Math.min(W - 1, j)) * W + Math.max(0, Math.min(W - 1, i))];
+  const mesh = (p, n, r, ix, far) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('aN', new THREE.Float32BufferAttribute(r, 1)); g.setIndex(ix); const o = new THREE.Mesh(g, m); o.renderOrder = far ? 21 : 20; if (far) o.userData.noShadow = true; group.add(o); };
+  for (let cj = 0; cj < W - 1; cj += CH) for (let ci = 0; ci < W - 1; ci += CH) {
+    const nx = Math.min(CH, W - 1 - ci), nz = Math.min(CH, W - 1 - cj); let hi = -99, nr = 999; for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const k = (cj + j) * W + ci + i; hi = Math.max(hi, H[k]); nr = Math.min(nr, near[k]); } if (hi < -4) continue;
+    const q = nr > 70 && nx % 2 === 0 && nz % 2 === 0 ? 2 : 1, A = nx / q, B = nz / q, p = [], n = [], r = [], ix = [], put = (i, j, dy = 0) => { const a = ci + i * q, b = cj + j * q, x = (h(a - q, b) - h(a + q, b)) / (2 * q * step), z = (h(a, b - q) - h(a, b + q)) / (2 * q * step), l = Math.hypot(x, 1, z); p.push(X0 + a * step, h(a, b) + dy, Z0 + b * step); n.push(x / l, 1 / l, z / l); r.push(near[b * W + a]); return p.length / 3 - 1; };
+    for (let j = 0; j <= B; j++) for (let i = 0; i <= A; i++) put(i, j); for (let j = 0; j < B; j++) for (let i = 0; i < A; i++) { const k = j * (A + 1) + i; ix.push(k, k + A + 1, k + 1, k + 1, k + A + 1, k + A + 2); }
+    if (q > 1) { const rim = []; for (let i = 0; i < A; i++) rim.push([i, 0]); for (let j = 0; j < B; j++) rim.push([A, j]); for (let i = A; i > 0; i--) rim.push([i, B]); for (let j = B; j > 0; j--) rim.push([0, j]); const low = rim.map(([i, j]) => put(i, j, -2.5)); rim.forEach(([i, j], k) => { const [i2, j2] = rim[(k + 1) % rim.length], a = j * (A + 1) + i, b = j2 * (A + 1) + i2, c = low[k], d = low[(k + 1) % rim.length]; ix.push(a, b, c, b, d, c); }); } // a skirt closes the seam towards finer squares
+    mesh(p, n, r, ix);
+  }
+  // far hills: rings that start just inside the square and reach the horizon
+  const SEG = 256, RI = 34, R0 = ext - 22, R1 = 5200, P = [], ring = (t, j) => { const k = 1 / Math.max(Math.abs(Math.cos(t)), Math.abs(Math.sin(t))), f = j / RI, R = R0 * (R1 / R0) ** f * (k + (1 - k) * sst(0, .35, f)); return [cx + Math.cos(t) * R, cz + Math.sin(t) * R, R]; };
+  for (let j = 0; j <= RI; j++) for (let i = 0; i <= SEG; i++) { const [x, z, R] = ring((i % SEG) / SEG * 6.2831853, j), e = 3 + R * .010, y = wild(x, z), a = wild(x - e, z) - wild(x + e, z), b = wild(x, z - e) - wild(x, z + e), l = Math.hypot(a, 2 * e, b); P.push([x, y - (j === 0 ? 3 : 0), z, a / l, 2 * e / l, b / l]); }
+  for (let s = 0; s < 8; s++) { const p = [], n = [], r = [], ix = [], C = SEG / 8; let hi = -99; for (let j = 0; j <= RI; j++) for (let i = 0; i <= C; i++) { const v = P[j * (SEG + 1) + s * C + i]; p.push(v[0], v[1], v[2]); n.push(v[3], v[4], v[5]); r.push(200); hi = Math.max(hi, v[1]); if (i && j) { const k = j * (C + 1) + i; ix.push(k, k - 1, k - C - 1, k - 1, k - C - 2, k - C - 1); } } if (hi > -3) mesh(p, n, r, ix, true); }
+  shoulders(land, path, m, mesh);
+}
+// a bank of earth from the edge of the road down to the land, so no side of the road deck shows where the two nearly meet
+function shoulders(land, path, m, mesh) {
+  const { S, N } = path; let p = [], n = [], r = [], ix = []; const flush = () => { if (ix.length) mesh(p, n, r, ix); p = []; n = []; r = []; ix = []; };
+  for (const sd of [-1, 1]) { let was = false; for (let i = 0; i < N; i++) {
+    const o = S[i], lift = path.flat ? 0 : Math.min(o.edge || 0, 9), hw = o.w / 2, E = [0, 1, 2].map(k => [o.x, o.y, o.z][k] + o.r[k] * sd * hw + o.u[k] * lift), R = [o.r[0] * sd, 0, o.r[2] * sd], l = Math.hypot(R[0], R[2]) || 1; R[0] /= l; R[2] /= l; const at = d => land.h(E[0] + R[0] * d, E[2] + R[2] * d), drop = E[1] - at(2.2), ok = !o.gap && !o.loop && !o.lip?.[sd] && o.surf !== SURF.neon && drop > -.6 && drop < 2.4;
+    if (!ok) { was = false; continue; } if (!was && p.length > 9000) flush(); const k0 = p.length / 3; [[-.02, .004, .35, 0], [.45, -.03, .8, .3], [1.5, null, 1, 1.4], [2.6, null, 1, 2.6]].forEach(([d, dy, ny, a], q) => { const g = at(d), y = dy === null ? (q === 2 ? Math.max(g + .04, mix(E[1] - .05, at(2.6), .55)) : at(2.6) - .12) : Math.max(E[1] + dy, q ? g + .02 : -1e9); p.push(E[0] + R[0] * d, y, E[2] + R[2] * d); const s = Math.min(.6, Math.max(0, drop * .35)), L = Math.hypot(s, 1); n.push(R[0] * s / L, 1 / L, R[2] * s / L); r.push(a); });
+    if (was) for (let q = 0; q < 3; q++) { const a = k0 - 4 + q, b = k0 + q; if (sd > 0) ix.push(a, a + 1, b, a + 1, b + 1, b); else ix.push(a, b, a + 1, a + 1, b, b + 1); } was = true; } flush(); }
 }
