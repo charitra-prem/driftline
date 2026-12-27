@@ -45,4 +45,7 @@ export function raceHud(h, g) {
   if (g.goT > 0) h.text('GO!', 960, 560, 320, { f: 0, al: 'c', c: P.good, a: Math.min(1, g.goT * 2) });
 }
 export function panel(h, x, y, w, ht) { h.rect(x, y, w, ht, PAL.ink, .82, 22); h.rect(x, y, 10, ht, PAL.hot, 1, 5); }
-export function menu(h, items, sel, x, y, w, t) { items.forEach((it, i) => { const on = i === sel, Y = y + i * 74; h.rect(x + (on ? 10 : 0), Y, w, 64, on ? PAL.hot : PAL.white, on ? 1 : .09, 10); h.text(it.label, x + 28 + (on ? 10 : 0), Y + 46, 44, { f: on ? 0 : 1, a: on ? 1 : .88, sh: on ? .3 : 0 }); if (it.value != null) h.text((on && it.adj ? '< ' : '') + it.value + (on && it.adj ? ' >' : ''), x + w - 24 + (on ? 10 : 0), Y + 46, 42, { al: 'r', a: on ? 1 : .8, sh: 0 }); }); void t; }
+let hit = null; // where the menu on screen is, for pointers
+export const clearMenu = () => { hit = null; };
+export const menuAt = (x, y) => { if (!hit || x < hit.x || x > hit.x + hit.w) return -1; const i = Math.floor((y - hit.y) / 74); return i >= 0 && i < hit.n && y - hit.y - i * 74 < 64 ? i : -1; };
+export function menu(h, items, sel, x, y, w, t) { hit = { x, y, w, n: items.length }; items.forEach((it, i) => { const on = i === sel, Y = y + i * 74; h.rect(x + (on ? 10 : 0), Y, w, 64, on ? PAL.hot : PAL.white, on ? 1 : .09, 10); h.text(it.label, x + 28 + (on ? 10 : 0), Y + 46, 44, { f: on ? 0 : 1, a: on ? 1 : .88, sh: on ? .3 : 0 }); if (it.value != null) h.text((on && it.adj ? '< ' : '') + it.value + (on && it.adj ? ' >' : ''), x + w - 24 + (on ? 10 : 0), Y + 46, 42, { al: 'r', a: on ? 1 : .8, sh: 0 }); }); void t; }

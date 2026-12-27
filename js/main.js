@@ -9,7 +9,8 @@ import { Post } from './post.js';
 import { Fx } from './fx.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
-import { Hud, raceHud, menu, panel, fmt, PAL, MEDAL } from './hud.js';
+import * as report from './report.js';
+import { Hud, raceHud, menu, menuAt, clearMenu, panel, fmt, PAL, MEDAL } from './hud.js';
 import { TV } from './xr.js';
 import { TRACKS, loadTrack } from './tracks/index.js';
 
@@ -139,9 +140,14 @@ function menus() {
   if (it.adj && (lf || rt || ok)) { it.adj(lf ? -1 : 1); snd.ui(1); } else if (ok && it.go) { snd.ui(1); it.go(); } else if (input.take('back') | input.take('menu')) { if (g.state === 'pause' && g.page === 'pause') resume(); else if (g.page !== 'main' && g.state !== 'finish') { g.page = g.pausedPage || 'main'; g.menuSel = 0; } } input.take('restart'); input.take('respawn'); input.take('cam');
   return L;
 }
+// a mouse, a finger or a controller's pointer can press menu rows in the window
+function point(e) {
+  if (tv.session || !$('intro').hidden) return; const b = canvas.getBoundingClientRect(), k = Math.min(b.width / W, b.height / H), x = (e.clientX - b.left - (b.width - W * k) / 2) / k, y = (e.clientY - b.top - (b.height - H * k) / 2) / k;
+  const i = menuAt(x, y); if (i >= 0) { g.menuSel = i; input.pressed.add('ok'); }
+}
 const HELP = () => inVR() ? [['Left stick', 'Steer'], ['Right stick up, or right trigger', 'Accelerate'], ['Right stick down, or left trigger', 'Brake'], ['Tap brake while turning', 'Drift, then keep steering to hold it'], ['A', 'Back to checkpoint. Press twice to start from standstill'], ['B', 'Restart the run'], ['X', 'Change camera'], ['Y', 'Pause']] : [['Left and right arrows', 'Steer'], ['Up arrow', 'Accelerate'], ['Down arrow or Shift', 'Brake'], ['Tap brake while turning', 'Drift, then keep steering to hold it'], ['R', 'Back to checkpoint. Press twice to start from standstill'], ['Backspace', 'Restart the run'], ['C', 'Change camera'], ['Escape', 'Pause']];
 function drawUi() {
-  const h = hud, P = PAL; h.begin(); if (g.state === 'title' && !$('intro').hidden) return; post.u.dim.value = lerp(post.u.dim.value, g.state === 'pause' || (g.state === 'title' && g.page !== 'main') ? .5 : 0, .2);
+  const h = hud, P = PAL; h.begin(); clearMenu(); if (!tv.session && !$('intro').hidden) return; post.u.dim.value = lerp(post.u.dim.value, g.state === 'pause' || (g.state === 'title' && g.page !== 'main') ? .5 : 0, .2);
   if (g.state === 'load') { h.text('Building track', 960, 520, 72, { f: 0, al: 'c' }); h.rect(660, 560, 600, 12, P.white, .2, 6); h.rect(660, 560, Math.max(12, 600 * (g.loadP || 0)), 12, P.hot, 1, 6); return; }
   if (g.state === 'race' || g.state === 'count' || g.state === 'pause') raceHud(h, g);
   if (g.state === 'title') {
@@ -181,14 +187,30 @@ function tune(dt) { perf.avg += dt; if (++perf.n < 45) return; const ms = perf.a
 function size() { const d = Math.min(2, devicePixelRatio || 1); canvas.width = Math.round(innerWidth * d); canvas.height = Math.round(innerHeight * d); }
 let raf = 0; const loop = t => { if (tv.session) return; raf = requestAnimationFrame(loop); if (!g.manual) frame(t); };
 
+const showReport = () => { $('report').hidden = false; $('log').textContent = report.text(); $('send').href = report.link(); };
+let entering = false;
 async function enter(mode) {
-  try { snd.start(); const s = await tv.enter(mode, W, H, () => { input.session = null; pause(); document.body.classList.remove('xr'); perf.last = 0; post.scale = 1; raf = requestAnimationFrame(loop); }); input.session = s; cancelAnimationFrame(raf); perf.last = 0; document.body.classList.add('xr'); $('intro').hidden = true; if (g.state === 'title') g.menuSel = 0; let first = 0; const xl = (t, f) => { s.requestAnimationFrame(xl); if (++first === 3) tv.recenter(f); frame(t, f); }; s.requestAnimationFrame(xl); s.addEventListener('visibilitychange', () => { if (s.visibilityState !== 'visible') pause(); }); }
-  catch (e) { console.warn(e); $('status').textContent = 'The headset view could not start: ' + e.message; }
+  if (entering || tv.session) return; entering = true; const say = t => { $('status').textContent = t; }; let stage = '', drawn = 0, bad = 0, lastX = 0, err = null, s = null;
+  // if no picture shows up, leave the headset view and say where it stopped
+  const dog = setTimeout(() => { if (drawn) return; err ??= new Error('nothing was drawn'); report.log('STUCK while', stage); say(`The headset view got stuck while ${stage}. Try the other button, or reload the page.`); entering = false; s?.end().catch(() => {}); }, 12000);
+  try {
+    snd.start();
+    s = await tv.enter(mode, W, H, () => { clearTimeout(dog); entering = false; report.log('left the headset view after', drawn, 'pictures'); showReport(); input.session = null; pause(); document.body.classList.remove('xr'); $('intro').hidden = false; if (err) say(`The headset view stopped while ${stage}: ${err.message}`); else say(''); perf.last = 0; post.scale = 1; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); }, t => { stage = t; report.log('start:', t); say('Starting: ' + t); });
+    input.session = s; cancelAnimationFrame(raf); perf.last = 0; if (g.state === 'title') g.menuSel = 0;
+    const xl = (t, f) => {
+      if (tv.session !== s) return; s.requestAnimationFrame(xl);
+      const c0 = performance.now(), d = lastX ? (t - lastX) / 1000 : 0; lastX = t;
+      try { frame(t, f); report.tick(d, performance.now() - c0, () => `${g.state}, screen ${tv.layer ? 'layer' : 'drawn'}, ${tv.hz} Hz, detail ${post.scale.toFixed(2)}`); if (++drawn === 1) { report.log('first picture', { mode, visible: s.visibilityState, inputs: s.inputSources.length }); stage = 'playing'; clearTimeout(dog); document.body.classList.add('xr'); $('intro').hidden = true; } if (drawn === 3) g.recenter = true; if (drawn === 30) tv.setRate(); bad = 0; }
+      catch (e) { console.error(e); if (bad < 3) report.log('ERROR in picture', e); err = e; if (tv.layer) { try { tv.useBase(s); } catch (e2) { err = e2; } } else if (++bad > 10) s.end().catch(() => {}); }
+    };
+    s.requestAnimationFrame(xl); s.addEventListener('visibilitychange', () => { if (s.visibilityState !== 'visible') pause(); });
+  } catch (e) { clearTimeout(dog); entering = false; console.warn(e); report.log('ERROR while', stage, e); showReport(); say(`The headset view could not start while ${stage}: ${e.message}`); if (!tv.session) { cancelAnimationFrame(raf); perf.last = 0; raf = requestAnimationFrame(loop); } }
 }
 async function boot() {
-  size(); addEventListener('resize', size); await Promise.all(['italic 800 40px "Barlow Condensed"', '600 40px "Barlow Condensed"'].map(f => document.fonts.load(f).catch(() => {}))); hud = new Hud(); const bar = $('bar'); await load(cfg.track, p => { g.loadP = p; bar.style.width = p * 100 + '%'; }); toTitle(); $('load').hidden = true; $('go').hidden = false;
-  const s = await TV.support(); $('room').hidden = !s.ar; $('dark').hidden = !s.vr; $('flat').className = s.ar || s.vr ? 'quiet' : ''; $('status').textContent = s.ar || s.vr ? '' : 'Open this page in the Meta Quest browser to play on the big screen with your controllers.';
-  $('room').onclick = () => enter('immersive-ar'); $('dark').onclick = () => enter('immersive-vr'); $('flat').onclick = () => { snd.start(); $('intro').hidden = true; canvas.focus(); input.flush(); }; raf = requestAnimationFrame(loop); g.ready = true;
+  size(); addEventListener('resize', size); canvas.addEventListener('pointerdown', point); await Promise.all(['italic 800 40px "Barlow Condensed"', '600 40px "Barlow Condensed"'].map(f => document.fonts.load(f).catch(() => {}))); hud = new Hud(); const bar = $('bar'); await load(cfg.track, p => { g.loadP = p; bar.style.width = p * 100 + '%'; }); toTitle(); $('load').hidden = true; $('go').hidden = false;
+  const s = await TV.support(); report.log('headset support', s, 'layers', typeof XRWebGLBinding !== 'undefined'); if (s.ar || s.vr) showReport(); $('room').hidden = !s.ar; $('dark').hidden = !s.vr; $('flat').hidden = s.ar || s.vr; // in a headset the joysticks only reach the game in the headset view
+  $('status').textContent = s.ar || s.vr ? '' : 'Open this page in the Meta Quest browser to play on the big screen with your controllers.';
+  $('room').onclick = () => enter('immersive-ar'); $('dark').onclick = () => enter('immersive-vr'); $('flat').onclick = () => { snd.start(); $('intro').hidden = true; canvas.focus(); input.flush(); }; raf = requestAnimationFrame(loop); g.ready = true; report.log('ready');
 }
 Object.assign(g, { frame, input, cfg, store, api: { startRun, enter, pause, get car() { return car; }, post, tv, r, out, get path() { return path; } } });
-boot().catch(e => { console.error(e); $('status').textContent = 'Something failed while loading: ' + e.message; });
+boot().catch(e => { console.error(e); report.log('ERROR while loading', e); showReport(); $('status').textContent = 'Something failed while loading: ' + e.message; });
