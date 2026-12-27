@@ -1,10 +1,12 @@
 // Everything drawn on top of the picture: one glyph atlas, one draw call, a 1920x1080 page.
 import { THREE } from './gfx.js';
+const seg = globalThis.Intl?.Segmenter && new Intl.Segmenter(), split = new Map(), parts = t => { if (/^[\x20-\x7e]*$/.test(t)) return t; let p = split.get(t); if (!p) { if (split.size > 200) split.clear(); split.set(t, p = seg ? [...seg.segment(t)].map(s => s.segment) : [...t]); } return p; }; // whole letters, also where one is made of several characters
 const CW = 1920, CH = 1080, SZ = 104;
 export class Hud {
   constructor(w = 1920) {
     const c = document.createElement('canvas'); c.width = c.height = 2048; const x = c.getContext('2d', { willReadFrequently: false }); x.fillStyle = '#fff'; x.textBaseline = 'alphabetic'; this.gl = [{}, {}]; let px = 8, py = 8; const chars = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i));
-    [`italic 800 ${SZ}px "Barlow Condensed", "Arial Narrow", sans-serif`, `600 ${SZ}px "Barlow Condensed", "Arial Narrow", sans-serif`].forEach((f, k) => { x.font = f; for (const ch of chars) { const adv = x.measureText(ch).width, pad = 14, wd = Math.ceil(adv + pad * 2), ht = 132; if (px + wd > 2040) { px = 8; py += ht + 6; } x.fillText(ch, px + pad, py + 100); this.gl[k][ch] = { u0: px / 2048, v0: 1 - (py + ht) / 2048, u1: (px + wd) / 2048, v1: 1 - py / 2048, w: wd, h: ht, pad, adv }; px += wd + 6; } });
+    const draw = this.glyph = (k, ch) => { x.font = fonts[k]; const adv = x.measureText(ch).width, pad = 14, wd = Math.ceil(adv + pad * 2), ht = 132; if (px + wd > 2040) { px = 8; py += ht + 6; } if (py + ht > 2040) return this.gl[k][ch] = this.gl[k]['?']; x.fillText(ch, px + pad, py + 100); const g = this.gl[k][ch] = { u0: px / 2048, v0: 1 - (py + ht) / 2048, u1: (px + wd) / 2048, v1: 1 - py / 2048, w: wd, h: ht, pad, adv }; px += wd + 6; if (this.tex) this.tex.needsUpdate = true; return g; };
+    const fonts = [`italic 800 ${SZ}px "Barlow Condensed", "Arial Narrow", sans-serif`, `600 ${SZ}px "Barlow Condensed", "Arial Narrow", sans-serif`]; fonts.forEach((_, k) => { for (const ch of chars) draw(k, ch); }); // letters outside ASCII, in players' names, are added when they are first drawn
     const t = this.tex = new THREE.CanvasTexture(c); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; const M = 2200; this.M = M;
     this.p = new Float32Array(M * 8); this.uv = new Float32Array(M * 16); this.col = new Float32Array(M * 16); const g = this.geo = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 2).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aU', new THREE.BufferAttribute(this.uv, 4).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aC', new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage)); const ix = new Uint16Array(M * 6); for (let i = 0; i < M; i++) ix.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6); g.setIndex(new THREE.BufferAttribute(ix, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
     // pictures (track cards and the controller sheet) live in a second sheet: 16 places of 480x270 and one of 1600x900
@@ -33,14 +35,15 @@ export class Hud {
     }; im.onerror = () => { p.gone = true; }; im.src = src;
   }
   forget(key) { this.pics.delete(key); }
-  width(t, s, f = 1, track = 0) { let w = 0; for (const ch of t) w += (this.gl[f][ch] || this.gl[f]['?']).adv * s / SZ + track; return w; }
+  width(t, s, f = 1, track = 0) { let w = 0; for (const ch of parts(t)) w += (this.gl[f][ch] || this.glyph(f, ch)).adv * s / SZ + track; return w; }
   text(t, x, y, s, { f = 1, c = [1, 1, 1], a = 1, al = 'l', mono = 0, track = 0, sh = .45 } = {}) { // y = baseline
-    const k = s / SZ, G = this.gl[f], cell = mono ? G['0'].adv * k : 0, wd = ch => mono && ch >= '0' && ch <= '9' ? cell : (G[ch] || G['?']).adv * k + track; let W = 0; for (const ch of t) W += wd(ch); if (al === 'r') x -= W; else if (al === 'c') x -= W / 2;
-    for (const pass of sh ? [1, 0] : [0]) { let cx = x + pass * Math.max(1.5, s * .035), cy = y + pass * Math.max(1.5, s * .035); for (const ch of t) { const g = G[ch] || G['?'], w = wd(ch), o = mono && ch >= '0' && ch <= '9' ? (cell - g.adv * k) / 2 : 0; if (ch !== ' ') { const x0 = cx + o - g.pad * k, y0 = cy - 100 * k, x1 = x0 + g.w * k, y1 = y0 + g.h * k; this.q([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], [[g.u0, g.v1, -1, 0], [g.u1, g.v1, -1, 0], [g.u1, g.v0, -1, 0], [g.u0, g.v0, -1, 0]], pass ? [0, .01, .03] : c, pass ? a * sh : a); } cx += w; } } return W;
+    const k = s / SZ, G = this.gl[f], cell = mono ? G['0'].adv * k : 0, wd = ch => mono && ch >= '0' && ch <= '9' ? cell : (G[ch] || this.glyph(f, ch)).adv * k + track; let W = 0; t = parts(t); for (const ch of t) W += wd(ch); if (al === 'r') x -= W; else if (al === 'c') x -= W / 2;
+    for (const pass of sh ? [1, 0] : [0]) { let cx = x + pass * Math.max(1.5, s * .035), cy = y + pass * Math.max(1.5, s * .035); for (const ch of t) { const g = G[ch], w = wd(ch), o = mono && ch >= '0' && ch <= '9' ? (cell - g.adv * k) / 2 : 0; if (ch !== ' ') { const x0 = cx + o - g.pad * k, y0 = cy - 100 * k, x1 = x0 + g.w * k, y1 = y0 + g.h * k; this.q([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], [[g.u0, g.v1, -1, 0], [g.u1, g.v1, -1, 0], [g.u1, g.v0, -1, 0], [g.u0, g.v0, -1, 0]], pass ? [0, .01, .03] : c, pass ? a * sh : a); } cx += w; } } return W;
   }
   draw(r, target) { this.mesh.material.uniforms.wide.value = this.wide; if (this.dirty) { this.dirty = false; this.pt.needsUpdate = true; } const g = this.geo, n = this.n; g.setDrawRange(0, n * 6); for (const [k, s] of [['position', 8], ['aU', 16], ['aC', 16]]) { const a = g.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, n * s); a.needsUpdate = true; } r.setRenderTarget(target); r.render(this.scene, this.cam); }
 }
 export const fmt = (t, sign) => { const s = t < 0 ? '-' : sign ? '+' : ''; t = Math.round(Math.abs(t) * 1000); const m = (t / 60000) | 0, a = ((t / 1000) | 0) % 60, ms = t % 1000; return s + (m || !sign ? m + ':' + String(a).padStart(2, '0') : a) + '.' + String(ms).padStart(3, '0'); };
+export const gap = t => fmt(Math.abs(t), 1).slice(1); // a difference without a sign: 0.312
 const hx = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255); // display colours, no conversion
 export const PAL = { ink: hx('#070b14'), white: [1, 1, 1], dim: hx('#b6c3d6'), hot: hx('#ff5a2b'), cool: hx('#2fd0ff'), good: hx('#39e08a'), bad: hx('#ff4a5a'), yel: hx('#ffc928') };
 export const MEDAL = [['Author', hx('#35e08c')], ['Gold', hx('#ffc928')], ['Silver', hx('#d3dde8')], ['Bronze', hx('#e08a4a')], ['', hx('#5b6678')]];
@@ -55,7 +58,7 @@ export function raceHud(h, g, touch) { // touch: the pedals sit in the corner, s
   h.ox = 0;
   // clock
   h.rect(792, 34, 336, 84, P.ink, .62 * a, 14); h.text(fmt(Math.max(0, g.time)), 960, 99, 74, { f: 0, al: 'c', mono: 1, a });
-  if (g.split && g.splitT > 0) { const k = Math.min(1, g.splitT * 2) * a, d = g.split.d, has = d !== null; const c = !has ? P.cool : d <= 0 ? P.good : P.bad; h.rect(824, 128, 272, 58, c, .92 * k, 10); h.text(has ? fmt(d, 1) : fmt(g.split.t), 960, 172, 46, { f: 0, al: 'c', c: P.ink, sh: 0, a: k, mono: 1 }); h.text(g.split.n, 960, 216, 32, { al: 'c', a: k }); }
+  if (g.split && g.splitT > 0) { const k = Math.min(1, g.splitT * 2) * a, d = g.split.d, has = d !== null; const c = !has ? P.cool : d <= 0 ? P.good : P.bad; h.rect(824, 128, 272, 58, c, .92 * k, 10); h.text(has ? fmt(d, 1) : fmt(g.split.t), 960, 172, 46, { f: 0, al: 'c', c: P.ink, sh: 0, a: k, mono: 1 }); h.text(g.split.n, 960, 216, 32, { al: 'c', a: k }); if (g.split.f) { const { n, d } = g.split.f, w1 = h.width(n + '  ', 34), w2 = h.width(fmt(d, 1), 34), x = 960 - (w1 + w2) / 2; h.text(n, x, 254, 34, { a: k }); h.text(fmt(d, 1), x + w1, 254, 34, { c: d <= 0 ? P.good : P.bad, a: k }); } }
   // best / target
   h.rect(44, 34, 330, g.best ? 104 : 62, P.ink, .5 * a, 14); const nm = g.target; h.rect(62, 53, 24, 24, MEDAL[nm][1], a, 12); h.text(nm < 4 ? MEDAL[nm][0] : 'Track beaten', 98, 78, 36, { c: P.dim, a }); if (nm < 4) h.text(fmt(g.def.medals[nm]), 356, 78, 38, { al: 'r', mono: 1, a }); if (g.best) { h.text('Best', 98, 122, 36, { c: P.dim, a }); h.text(fmt(g.best), 356, 122, 38, { al: 'r', mono: 1, a }); }
   // progress

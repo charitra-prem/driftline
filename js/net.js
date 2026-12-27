@@ -14,7 +14,7 @@ const read = (k, d) => { try { return JSON.parse(localStorage.getItem('driftline
 const hex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
 // key: the player's secret, it stays on this device. groups: [{ code, name }], group: the code of the one shown. seen: when the player last looked at the news
 const my = Object.assign({ key: null, id: null, name: '', groups: [], group: null, seen: 0 }, read('net', {})), save = () => write('net', my);
-export const state = { my, board: null, error: null, invite: null }; // board: the group as the server last sent it. invite: a group code from the link, not joined yet
+export const state = { my, board: null, error: null, invite: null, host: null }; // board: the group as the server last sent it. invite: a group code from the link, not joined yet, and host: that group
 { const c = (query.get('group') || '').toUpperCase(); if (online && /^[A-Z0-9]{8}$/.test(c) && !my.groups.some(g => g.code === c)) state.invite = c; else if (my.groups.some(g => g.code === c)) { my.group = c; save(); } }
 
 const watchers = new Set(); export const onChange = f => { watchers.add(f); return () => watchers.delete(f); };
@@ -22,12 +22,14 @@ const changed = () => { for (const f of watchers) try { f(state); } catch (e) { 
 
 async function ask(method, path, data, how = 'json') {
   if (!online) throw new Error('friends are switched off');
-  const r = await fetch(server + path, { method, headers: { ...(my.key && { authorization: 'Bearer ' + my.key }), ...(data && { 'content-type': 'application/json' }) }, body: data && JSON.stringify(data), signal: AbortSignal.timeout(15000) });
+  const lost = () => { throw new Error('I can\'t reach the score server. Check your connection and try again.'); }, r = await fetch(server + path, { method, headers: { ...(my.key && { authorization: 'Bearer ' + my.key }), ...(data && { 'content-type': 'application/json' }) }, body: data && JSON.stringify(data), signal: AbortSignal.timeout(15000) }).catch(lost);
   if (r.ok) return how === 'json' ? r.json() : new Uint8Array(await r.arrayBuffer()); const e = await r.json().catch(() => ({})); throw Object.assign(new Error(e.error || 'the score server answered ' + r.status), { status: r.status, code: e.code });
 }
 
 // --- the player and their groups. These may fail: whoever calls them shows the error to the player
 export async function setName(name) { my.key ??= hex(32); save(); const p = await ask('PUT', '/me', { name }); my.id = p.id; my.name = p.name; save(); if (state.invite) await joinGroup(state.invite).catch(e => { state.error = e.message; }); changed(); send(); return p; }
+// the group in the link, so the player can see who invites them before joining
+export const peek = () => state.invite && !state.host ? ask('GET', '/groups/' + state.invite).then(g => { state.host = g; }, e => { if (e.status === 404) { state.invite = null; state.error = 'This invite link no longer works. Ask your friend for a new one.'; } else state.error = e.message; }).then(changed) : Promise.resolve();
 const enter = g => { my.groups = [...my.groups.filter(x => x.code !== g.code), g]; my.group = g.code; if (state.invite === g.code) state.invite = null; save(); state.board = null; changed(); return refresh().then(() => g); };
 export const makeGroup = async name => enter(await ask('POST', '/groups', { name }));
 export const joinGroup = async code => enter(await ask('PUT', `/groups/${code}/me`));
@@ -45,6 +47,8 @@ export function refresh() { // -> never fails, state.error says what went wrong
 }
 // The board of a track: one line per player, fastest first. { player, name, run, ms, splits, top, at, me }
 export const times = track => (state.board?.tracks[track]?.board === BOARDS[track]?.board && state.board?.tracks[track]?.players || []).map(r => ({ ...r, me: r.player === my.id }));
+// the same, then the friends in the group without a time: { player, name, me }
+export const everyone = track => { const T = times(track); return [...T, ...(state.board?.members || []).filter(m => !T.some(r => r.player === m.id)).map(m => ({ player: m.id, name: m.name, me: m.id === my.id }))]; };
 // Who beat the player since they last looked: [{ track, player, name, ms, by, at, run }], newest first. Call `newsSeen` once it has been shown
 export const news = () => Object.keys(BOARDS).flatMap(track => { const T = times(track), me = T.find(r => r.me); return me ? T.filter(r => !r.me && r.ms < me.ms && r.at > Math.max(my.seen, me.at)).map(r => ({ track, player: r.player, name: r.name, run: r.run, ms: r.ms, by: me.ms - r.ms, at: r.at })) : []; }).sort((a, b) => b.at - a.at);
 export const newsSeen = () => { my.seen = Math.max(my.seen, ...Object.keys(BOARDS).flatMap(t => times(t).map(r => r.at))); save(); };
@@ -83,4 +87,4 @@ export async function send() {
   }
   sending = false; if (sent) { await refresh(); }
 }
-if (online) { addEventListener('online', () => { pause = 5e3; send(); }); refresh(); send(); }
+if (online) { addEventListener('online', () => { pause = 5e3; send(); }); refresh(); send(); peek(); }

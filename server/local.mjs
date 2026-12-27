@@ -3,7 +3,8 @@
 import { spawn, spawnSync } from 'child_process'; import fs from 'fs'; import http from 'http'; import os from 'os'; import path from 'path';
 const here = import.meta.dirname, root = path.join(here, '..'), bin = path.join(here, 'node_modules/wrangler/bin/wrangler.js'), env = { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1', CLOUDFLARE_CF_FETCH_ENABLED: 'false' };
 const TYPES = { '.js': 'text/javascript', '.html': 'text/html', '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml' };
-export async function start({ quiet = true } = {}) {
+export async function start(o) { for (let i = 0; ; i++) try { return await once(o); } catch (e) { if (i > 2 || !/already in use/.test(e.message)) throw e; } } // another test may have taken the port in between
+async function once({ quiet = true } = {}) {
   const files = {}, web = http.createServer((q, s) => { const f = decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html'), send = d => { s.writeHead(d ? 200 : 404, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); s.end(d); }; if (files[f]) send(files[f]); else fs.readFile(path.join(root, path.normalize(f)), (e, d) => send(e ? null : d)); }); // files: replaced by a test
   await new Promise(f => web.listen(0, '127.0.0.1', f)); const game = `http://127.0.0.1:${web.address().port}/`, data = fs.mkdtempSync(path.join(os.tmpdir(), 'driftline-')), free = http.createServer(); await new Promise(f => free.listen(0, '127.0.0.1', f)); const port = free.address().port; await new Promise(f => free.close(f));
   const m = spawnSync(process.execPath, [bin, 'd1', 'migrations', 'apply', 'driftline', '--local', '--persist-to', data], { cwd: here, env, encoding: 'utf8' }); if (m.status) throw new Error(m.stdout + m.stderr);
