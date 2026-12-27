@@ -180,8 +180,9 @@ export class Car {
       const pitchErr = tyv - -by; wr += (pitchErr * 9 - wr * 4) * dt * Math.min(1, this.air * 2.5); wb += (-ry * 16 - wb * 5) * dt * Math.min(1, this.air * 2.5);
       ax -= vx * 0.03; az -= vz * 0.03;
     }
-    // boost pads
-    if (pads && hits && roadS >= 0) for (const pad of pads) if (Math.abs(roadS - pad.s) < pad.len / 2 && Math.abs(roadU - pad.u) < pad.half + 0.6 && (this.padId !== pad || this.boost < 0.6)) { this.boost = pad.k > 1 ? 0.9 : 0.65; this.boostA = pad.k > 1 ? 42 : 32; this.boostK = pad.k; this.padId = pad; this.padT = 1; }
+    // boost pads: each gives one push, not one for every moment spent on it
+    this.padWait = (this.padWait || 0) - dt;
+    if (pads && hits && roadS >= 0) for (const pad of pads) if (Math.abs(roadS - pad.s) < pad.len / 2 && Math.abs(roadU - pad.u) < pad.half + 0.6 && (this.padId !== pad || this.padWait <= 0)) { this.boost = pad.k > 1 ? 0.9 : 0.65; this.boostA = pad.k > 1 ? 42 : 32; this.boostK = pad.k; this.padId = pad; this.padT = 1; this.padWait = 1; }
     if (this.boost > 0) { this.boost -= dt; const a = this.boostA * clamp(this.boost * 2.5, 0, 1) * clamp((135 - this.speed) / 40, 0, 1); if (hits) { ax -= bx * a; ay -= by * a; az -= bz * a; } }
 
     v[0] += ax * dt; v[1] += ay * dt; v[2] += az * dt;
