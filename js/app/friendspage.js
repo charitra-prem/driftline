@@ -6,6 +6,7 @@ import { NAMES, PAINTS, paintName } from '../paints.js';
 import { TRACKS } from '../tracks/index.js';
 import { choose as wear, startColour } from './colour.js';
 import { $, cfg } from './core.js';
+import { play } from './filmspage.js';
 import { choose } from './friends.js';
 import { ours } from './pages.js';
 import { dialog, pickTrack, race, showRun, status } from './startpage.js';
@@ -38,7 +39,7 @@ function drawBoard() {
   const L = net.everyone(track), top = L[0]?.ms, seen = new Set(net.news().map(n => n.track));
   board.replaceChildren(
     el('div', { className: 'chips', role: 'group', 'aria-label': 'Track' }, ...TRACKS.map(id => el('button', { textContent: name(id), className: 'chip' + (seen.has(id) ? ' new' : ''), 'aria-pressed': String(id === track), onclick: () => { track = id; drawBoard(); board.querySelector('[aria-pressed=true]').focus(); } }))),
-    L.length ? el('table', {}, el('tbody', {}, ...L.map((r, i) => el('tr', { className: r.me ? 'me' : '' }, el('td', { textContent: r.ms != null ? i + 1 : '' }), el('td', {}, mark(r.car), r.name + (r.me ? ' (you)' : '')), el('td', { textContent: r.ms == null ? 'No time yet' : fmt(r.ms / 1000) }), el('td', { textContent: i && r.ms != null ? fmt((r.ms - top) / 1000, 1) : '' }), el('td', {}, r.ms != null && !r.me ? el('button', { className: 'quiet small', textContent: 'Race', 'aria-label': `Race the ghost of ${r.name}`, onclick: () => raceThem(track, r) }) : null, r.run ? el('button', { className: 'link', textContent: 'Watch', 'aria-label': `Watch the highlights of ${r.name}`, onclick: () => { $('friends').close(); showRun(track, r); } }) : null)))))
+    L.length ? el('table', {}, el('tbody', {}, ...L.map((r, i) => el('tr', { className: r.me ? 'me' : '' }, el('td', { textContent: r.ms != null ? i + 1 : '' }), el('td', {}, mark(r.car), r.name + (r.me ? ' (you)' : '')), el('td', { textContent: r.ms == null ? 'No time yet' : fmt(r.ms / 1000) }), el('td', { textContent: i && r.ms != null ? fmt((r.ms - top) / 1000, 1) : '' }), el('td', {}, r.ms != null && !r.me ? el('button', { className: 'quiet small', textContent: 'Race', 'aria-label': `Race the ghost of ${r.name}`, onclick: () => raceThem(track, r) }) : null, r.run ? el('button', { className: 'quiet small watch', 'aria-label': `Watch the highlights of ${r.name}`, onclick: () => { $('friends').close(); showRun(track, r, 'friends'); } }, play(), 'Watch') : null)))))
       : el('p', { className: 'say', textContent: state.error || 'Loading the times' }),
     ...(L.length && net.tooOld(track) ? [el('p', { className: 'say', textContent: `Your best time here, ${fmt(net.saved(track).t)}, is from an older version of this track, so friends can't see it. Finish it once more to get on the board.` })] : []),
     ...(L.length && state.error ? [el('p', { className: 'say', textContent: 'These times may be old. ' + state.error })] : []));

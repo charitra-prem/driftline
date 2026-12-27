@@ -12,6 +12,7 @@ import { startRun } from './app/race.js';
 import { ready } from './app/ready.js';
 import { startWelcome } from './app/welcome.js';
 import { dialog, drawCards, failed, race, readMap, settings, showBest, startPage, status } from './app/startpage.js';
+import { films } from './app/filmspage.js';
 import { Hud } from './hud.js';
 import { getMap } from './mymaps.js';
 import * as report from './report.js';
@@ -28,7 +29,7 @@ async function boot() {
   report.log('headset support', s, 'layers', typeof XRWebGLBinding !== 'undefined'); $('room').hidden = !s.ar; $('dark').hidden = s.ar || !s.vr; $('flat').hidden = vr; // in a headset the joysticks only reach the game in the headset view
   document.body.classList.toggle('headset', vr);
   $('load').hidden = true; document.querySelectorAll('#go,#icons,#where,#pickt,#reel,#set').forEach(e => { e.hidden = false; }); document.body.classList.add('ready');
-  $('room').onclick = () => enter('immersive-ar'); $('reel').onclick = showBest; $('dark').onclick = () => enter('immersive-vr'); $('flat').onclick = race; $('set').onclick = settings;
+  $('room').onclick = () => enter('immersive-ar'); $('reel').onclick = films; $('dark').onclick = () => enter('immersive-vr'); $('flat').onclick = race; $('set').onclick = settings;
   const file = $('file'); $('pick').onclick = () => file.click(); file.onchange = () => { const f = file.files[0]; file.value = ''; readMap(f); };
   addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); if (!$('intro').hidden) readMap(e.dataTransfer.files[0]); });
   startFriends(); startLoop(); g.ready = true; report.log('ready');

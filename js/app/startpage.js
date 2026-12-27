@@ -3,6 +3,7 @@ import { fmt } from '../hud.js';
 import { addMap } from '../mymaps.js';
 import * as report from '../report.js';
 import { $, canvas, cfg, g, input, snd, tv } from './core.js';
+import { drawFilms } from './filmspage.js';
 import { drawFriends } from './friendspage.js';
 import { pacing, startPace } from './ghosts.js';
 import { drawInvite } from './invite.js';
@@ -12,7 +13,7 @@ import { cardList, cardPic, dropMap, forgetCards, openSettings, openTrack, watch
 import { race as start, whenReady } from './ready.js';
 import { drawWelcome } from './welcome.js';
 
-export const status = t => { $('status').textContent = t; }, dialog = (id, about) => { const d = $(id); if (!d.open) d.showModal(); if (id === 'help') showReport(); if (id === 'maps') drawMaps(); if (id === 'pad') openPad(); if (id === 'friends') drawFriends(true); if (id === 'invite') drawInvite(about); if (id === 'welcome') drawWelcome(); };
+export const status = t => { $('status').textContent = t; }, dialog = (id, about) => { const d = $(id); if (!d.open) d.showModal(); if (id === 'help') showReport(); if (id === 'maps') drawMaps(); if (id === 'pad') openPad(); if (id === 'films') drawFilms(); if (id === 'friends') drawFriends(true); if (id === 'invite') drawInvite(about); if (id === 'welcome') drawWelcome(); };
 const showReport = () => { $('log').textContent = report.text(); $('send').href = report.link(); };
 export const failed = t => { status(t + ' '); const b = document.createElement('button'); b.className = 'link'; b.textContent = 'See the report'; b.onclick = () => dialog('help'); $('status').append(b); };
 const busy = on => { document.body.classList.toggle('busy', on); document.querySelectorAll('#menu button, #where, #cards button, #maps button:not(.close)').forEach(b => { b.disabled = on; }); };
@@ -40,7 +41,7 @@ export async function readMap(f) {
 export function leave() { snd.start(); $('intro').hidden = true; g.pt = 0; fill(); playing(true); canvas.focus(); input.flush(); }
 export const race = () => { leave(); start(); }, settings = () => { leave(); openSettings(); };
 // Highlights: they fill the window, and any press or their end brings the page back
-async function show(start) {
-  leave(); const back = () => { if (!tv.session && g.state === 'title') startPage(); }; let ok = false; try { ok = await start(back); } catch (e) { report.log('ERROR in the highlights', e); } if (!ok) { back(); status('There is nothing to show from this lap.'); }
+async function show(start, page) { // page: a dialog to open again afterwards
+  leave(); const back = () => { if (!tv.session && g.state === 'title') startPage(page); }; let ok = false; try { ok = await start(back); } catch (e) { report.log('ERROR in the highlights', e); } if (!ok) { back(); status('There is nothing to show from this lap.'); }
 }
-export const showBest = () => show(async done => { await new Promise(f => whenReady(f)); for (let i = 0; !g.rec && !g.pace && i < 100; i++) { if (!pacing()) startPace(); await new Promise(f => setTimeout(f, 100)); } return watchBest(done); }), showRun = (id, r) => show(done => watchRun(id, r, done));
+export const showBest = page => show(async done => { await new Promise(f => whenReady(f)); for (let i = 0; !g.rec && !g.pace && i < 100; i++) { if (!pacing()) startPace(); await new Promise(f => setTimeout(f, 100)); } return watchBest(done); }, page), showRun = (id, r, page) => show(done => watchRun(id, r, done), page);

@@ -30,5 +30,5 @@ export const target = id => { const r = ready() ? net.nextUp(id) : null; return 
 export function finish(id, t) {
   if (!ready() || !net.state.board || !TRACKS.includes(id)) return null; const T = net.times(id), old = T.find(r => r.me), ms = Math.round(t * 1000), best = Math.min(ms, old?.ms ?? 1e12);
   const L = [...T.filter(r => !r.me), { me: true, name: net.state.my.name, ms: best }].sort((a, b) => a.ms - b.ms), i = L.findIndex(r => r.me), up = L[i - 1];
-  return { group: net.state.board.name, lines: L.map((r, k) => ({ n: k + 1, name: r.name, me: !!r.me, t: r.ms / 1000, car: r.me ? net.state.my.car : r.car })), at: i, say: L.length < 2 ? 'No friend has raced this yet' : up ? `${gap((ms - up.ms) / 1000)} behind ${up.name}` : 'You lead' };
+  return { group: net.state.board.name, lines: L.map((r, k) => ({ n: k + 1, name: r.name, me: !!r.me, lap: r.run && !r.me ? r : null, t: r.ms / 1000, car: r.me ? net.state.my.car : r.car })), at: i, say: L.length < 2 ? 'No friend has raced this yet' : up ? `${gap((ms - up.ms) / 1000)} behind ${up.name}` : 'You lead' };
 }
