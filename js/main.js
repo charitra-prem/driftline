@@ -9,6 +9,7 @@ import { cardPic, hover, hud, ours, pause, setHud, toTitle } from './app/pages.j
 import { isPhone, setupPhone } from './app/phone.js';
 import { setupPad } from './app/padsetup.js';
 import { startRun } from './app/race.js';
+import { ready } from './app/ready.js';
 import { dialog, drawCards, failed, race, readMap, settings, showBest, startPage, status } from './app/startpage.js';
 import { Hud } from './hud.js';
 import { getMap } from './mymaps.js';
@@ -30,5 +31,5 @@ async function boot() {
   addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); if (!$('intro').hidden) readMap(e.dataTransfer.files[0]); });
   startFriends(); startLoop(); g.ready = true; report.log('ready');
 }
-Object.assign(g, { frame, input, cfg, store, api: { cam, film, photo, changeWeather, startRun, enter, pause, toTitle, startPage, get car() { return car; }, post, tv, r, out, get path() { return path; } } });
+Object.assign(g, { frame, input, cfg, store, api: { cam, film, photo, changeWeather, startRun, ready, enter, pause, toTitle, startPage, get car() { return car; }, post, tv, r, out, get path() { return path; } } });
 boot().catch(e => { console.error(e); report.log('ERROR while loading', e); $('load').hidden = true; failed('Something failed while loading: ' + e.message + '.'); });

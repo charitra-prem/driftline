@@ -8,7 +8,7 @@ import { pacing, startPace } from './ghosts.js';
 import { openPad } from './padsetup.js';
 import { fill, playing } from './phone.js';
 import { cardList, cardPic, dropMap, forgetCards, openSettings, openTrack, watchBest, watchRun } from './pages.js';
-import { startRun } from './race.js';
+import { race as start, whenReady } from './ready.js';
 
 export const status = t => { $('status').textContent = t; }, dialog = id => { const d = $(id); if (!d.open) d.showModal(); if (id === 'help') showReport(); if (id === 'maps') drawMaps(); if (id === 'pad') openPad(); if (id === 'friends') drawFriends(true); };
 const showReport = () => { $('log').textContent = report.text(); $('send').href = report.link(); };
@@ -36,9 +36,9 @@ export async function readMap(f) {
 
 // The page steps aside for the game's own screens: the race, the settings, the highlights
 export function leave() { snd.start(); $('intro').hidden = true; g.pt = 0; fill(); playing(true); canvas.focus(); input.flush(); }
-export const race = () => { leave(); startRun(true); }, settings = () => { leave(); openSettings(); };
+export const race = () => { leave(); start(); }, settings = () => { leave(); openSettings(); };
 // Highlights: they fill the window, and any press or their end brings the page back
 async function show(start) {
   leave(); const back = () => { if (!tv.session && g.state === 'title') startPage(); }; let ok = false; try { ok = await start(back); } catch (e) { report.log('ERROR in the highlights', e); } if (!ok) { back(); status('There is nothing to show from this lap.'); }
 }
-export const showBest = () => show(async done => { for (let i = 0; !g.rec && !g.pace && i < 100; i++) { if (!pacing()) startPace(); await new Promise(f => setTimeout(f, 100)); } return watchBest(done); }), showRun = (id, r) => show(done => watchRun(id, r, done));
+export const showBest = () => show(async done => { await new Promise(f => whenReady(f)); for (let i = 0; !g.rec && !g.pace && i < 100; i++) { if (!pacing()) startPace(); await new Promise(f => setTimeout(f, 100)); } return watchBest(done); }), showRun = (id, r) => show(done => watchRun(id, r, done));

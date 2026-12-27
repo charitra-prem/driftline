@@ -19,6 +19,7 @@ import { pacing, startPace } from './ghosts.js';
 import { isPhone, touchRows } from './phone.js';
 import { car, changeWeather, def, frac, fx, load, path } from './load.js';
 import { place, startRun, syncPrev } from './race.js';
+import { race as start, ready, whenReady } from './ready.js';
 import { showroom } from './showroom.js';
 import { startPage } from './startpage.js';
 
@@ -48,7 +49,7 @@ const tabs = () => Object.keys(TABS).filter(t => t === 'Screen' ? inVR() : t !==
 const skies = () => ['track', ...(THEMES[def.theme].weathers || []), 'surprise'], skyName = () => { const w = WEATHER[g.weather].name; return cfg.weather === 'surprise' ? 'Surprise me' : skies().includes(cfg.weather) && cfg.weather !== 'track' ? w : `Auto: ${w}`; };
 const weatherRow = () => THEMES[def?.theme]?.weathers && g.weather ? [{ label: 'Weather', value: skyName(), adj: d => { const L = skies(), i = Math.max(0, L.indexOf(cfg.weather)); changeWeather(L[(i + d + L.length) % L.length]); } }] : [];
 const PAGES = {
-  main: () => [{ label: 'Race', go: () => startRun(true) }, { label: 'Tracks', go: openTracks }, ...(friends.online ? [{ label: 'Friends', value: friends.teaser(), go: openFriends }] : []), { label: 'Highlights', go: () => { waiting = !watchBest(); if (waiting && !g.pace && !pacing()) startPace(); } }, { label: 'Settings', go: () => go('settings') }, { label: 'Exit', go: () => startPage() }],
+  main: () => [{ label: 'Race', go: () => start() }, { label: 'Tracks', go: openTracks }, ...(friends.online ? [{ label: 'Friends', value: friends.teaser(), go: openFriends }] : []), { label: 'Highlights', go: () => { waiting = !ready() || !watchBest(); if (waiting && !g.pace && !pacing()) startPace(); } }, { label: 'Settings', go: () => go('settings') }, { label: 'Exit', go: () => startPage() }],
   settings: () => [{ adj: d => { g.tab = (g.tab + d + tabs().length) % tabs().length; }, go: () => { g.menuSel = 1; } }, ...TABS[tabs()[Math.min(g.tab, tabs().length - 1)]](), { label: 'Back', go: back }],
   controls: () => [{ label: 'Back', go: back }],
   pause: () => [{ label: 'Resume', go: resume }, { label: 'Restart', go: () => { g.pausedPage = null; startRun(false); } }, { label: 'Settings', go: () => go('settings') }, { label: 'How to drive', go: () => go('controls') }, { label: 'Quit to menu', go: toTitle }],
@@ -63,8 +64,9 @@ const ours = {}, info = id => ours[id] || getMap(id), nextTrack = () => { const 
 let cards = null;
 export const cardList = () => cards ??= allTracks().map(id => { const d = info(id), best = store.get('best2.' + id, null)?.t ?? null, m = best == null ? -1 : d.medals.findIndex(x => best <= x); return { id, name: d.name, blurb: d.blurb || 'From your own file', medals: d.medals, best, medal: m < 0 ? null : m, mine: !ours[id] }; });
 export const cardPic = id => ours[id] ? `img/tracks/${id}.jpg?v=${report.VERSION}` : store.get('pic.' + id, null);
-export async function openTrack(id) { await load(id, p => { g.loadP = p; }); toTitle(); if (!ours[id] && !cardPic(id) && !tv.session) { store.set('pic.' + id, photo(480, 270)); hud.forget(id); } cards = null; }
-async function race(id) { if (id !== cfg.track) await openTrack(id); startRun(true); }
+export async function openTrack(id, part = 1) { await load(id, p => { g.loadP = p * part; }); toTitle(); if (!ours[id] && !cardPic(id) && !tv.session) { store.set('pic.' + id, photo(480, 270)); hud.forget(id); } cards = null; }
+const BUILD = .6; // how much of the loading bar is building the track; the rest is getting it ready to draw
+async function race(id) { if (id !== cfg.track) { await openTrack(id, BUILD); start(BUILD); } else start(); }
 export async function dropMap(id) { try { localStorage.removeItem('driftline.best2.' + id); localStorage.removeItem('driftline.pic.' + id); removeMap(id); } catch { /* storage is off */ } hud.forget(id); cards = null; if (id === cfg.track) await openTrack(TRACKS[0]); }
 
 let busyRun = false; const uiTick = k => { snd.ui(k); input.tap('tick'); };
@@ -79,10 +81,10 @@ function trackMenu() {
 // highlights: of the lap just driven, of the best one, or of a friend's lap ({ run } from the board)
 const lastLap = () => ({ t: g.result.t, d: g.rec2 });
 export function watchBest(done) { return film.watch(g.state === 'finish' ? lastLap() : g.rec?.d?.length > 700 ? g.rec : g.pace, g.state === 'finish' ? g.rival : film.friend(), done); }
-export async function watchRun(id, r, done) { if (id !== cfg.track) { await openTrack(id); } const lap = await net.lapOf(r); return !!lap && film.watch(lap, r.me ? film.friend() : g.rec, done); }
+export async function watchRun(id, r, done) { const other = id !== cfg.track; if (other) await openTrack(id, BUILD); await new Promise(f => whenReady(f, other ? BUILD : 0)); const lap = await net.lapOf(r); return !!lap && film.watch(lap, r.me ? film.friend() : g.rec, done); }
 let waiting = false; // Highlights were chosen before the pace car had finished the first lap to show
 export function menus() {
-  if (waiting) { if (g.state !== 'title' || g.page !== 'main' || input.pressed.size) waiting = false; else if (watchBest()) { waiting = false; return; } }
+  if (waiting) { if (g.state !== 'title' || g.page !== 'main' || input.pressed.size) waiting = false; else if (ready() && watchBest()) { waiting = false; return; } }
   if (film.film.show) { if (['ok', 'trig', 'back', 'menu', 'cam'].filter(k => input.take(k)).length) { uiTick(0); film.stop(); } input.flush(); return; }
   if (input.pressed.has('cam')) { if ((g.state === 'title' && g.page === 'main') || g.state === 'finish') { input.take('cam'); if (watchBest()) uiTick(1); } else if (g.state === 'title' && g.page === 'friends') { const v = friends.view(ours), r = v.lines[g.menuSel]; input.take('cam'); if (v.ready && r?.run && !busyRun) { uiTick(1); busyRun = true; watchRun(v.id, r, () => go('friends', friends.open(v.id))).then(ok => { if (!ok) go('friends', friends.open(v.id)); }).finally(() => { busyRun = false; }); } } }
   if (g.state === 'title' && g.page === 'tracks') trackMenu(); else if (g.state === 'title' && g.page === 'friends') friends.control({ tick: uiTick, race, back, page: () => startPage('friends') }); else {
