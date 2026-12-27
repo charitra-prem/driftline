@@ -99,7 +99,7 @@ export function buildPath(def) {
     if (o.loop) { ux = -Math.sin(o.la) * Math.sin(o.h); uy = Math.cos(o.la); uz = Math.sin(o.la) * Math.cos(o.h); }
     let rx = fy * uz - fz * uy, ry = fz * ux - fx * uz, rz = fx * uy - fy * ux; l = Math.hypot(rx, ry, rz); rx /= l; ry /= l; rz /= l;
     ux = ry * fz - rz * fy; uy = rz * fx - rx * fz; uz = rx * fy - ry * fx;
-    const bank = o.loop ? 0 : Math.max(-0.62, Math.min(0.62, ks[i] * 13)), c = Math.cos(bank), s = Math.sin(bank);
+    const bank = o.loop ? 0 : Math.max(-0.4, Math.min(0.4, ks[i] * 10)), c = Math.cos(bank), s = Math.sin(bank);
     // right turn (+k): right side drops
     o.f = [fx, fy, fz]; o.bank = bank;
     o.r = [rx * c - ux * s, ry * c - uy * s, rz * c - uz * s];

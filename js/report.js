@@ -8,7 +8,7 @@ export function log(...a) { if (lines.length > 140) lines.splice(20, 1); lines.p
 export const text = () => lines.join('\n') + (older ? '\n\n--- visit before this one ---\n' + older : '');
 export const link = () => ISSUES + '?title=' + encodeURIComponent('Headset report') + '&body=' + encodeURIComponent('```\n' + text().slice(-3800) + '\n```');
 addEventListener('error', e => log('ERROR', e.message, (e.filename || '').split('/').pop() + ':' + e.lineno)); addEventListener('unhandledrejection', e => log('ERROR', e.reason instanceof Error ? e.reason : String(e.reason)));
-log('opened', 'version 6', navigator.userAgent);
+log('opened', 'version 7', navigator.userAgent);
 // frame times, summed up every five seconds while in the headset
 let n = 0, sum = 0, worst = 0, cpu = 0;
 export function tick(dt, ms, info) { n++; sum += dt; worst = Math.max(worst, dt); cpu += ms; if (sum < 5) return; log(`${(n / sum).toFixed(0)} fps, slowest ${(worst * 1000).toFixed(0)} ms, script ${(cpu / n).toFixed(1)} ms,`, info()); n = sum = worst = cpu = 0; }

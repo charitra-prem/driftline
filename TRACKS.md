@@ -75,4 +75,4 @@ Add an entry to `js/themes.js`. It holds the sun, sky, haze, ground colours, sea
 
 ## Putting it online
 
-The page lists its scripts with a version number (`?v=6` in `index.html`) so that no browser mixes old and new files. Raise the number everywhere in `index.html` whenever you change something, and add a line for a new track file.
+The page lists its scripts with a version number (`?v=7` in `index.html`) so that no browser mixes old and new files. Raise the number everywhere in `index.html` whenever you change something, and add a line for a new track file.
