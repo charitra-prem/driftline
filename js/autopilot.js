@@ -1,6 +1,7 @@
 // A simple driver that follows the middle-ish of the road. Used to check that a track can be finished,
 // to set medal times, and to drive the car behind the title screen.
 import { cornering } from './physics.js';
+import { section } from './track.js';
 export class Autopilot {
   constructor(path, skill = 1) {
     this.path = path; this.skill = skill; const { S, N } = path;
@@ -15,10 +16,19 @@ export class Autopilot {
     }
     this.off = off;
     this.X = S.map((o, i) => [o.x + o.r[0] * off[i], o.y + o.r[1] * off[i], o.z + o.r[2] * off[i]]);
+    // tall lips: ride the wall instead of the flat road
+    if (path.lip) {
+      const out = S.map(o => -Math.sign(o.k)), wide = 9; // which side is the outside of the bend, eased in and out so the line sways from wall to wall
+      for (let i = 0; i < N; i++) for (const side of [-1, 1]) {
+        const o = S[i], l = o.lip?.[side]; if (!l) continue; let c = 0; for (let d = -wide; d <= wide; d++) if (out[Math.max(0, Math.min(N - 1, i + d))] === side) c++; if (!c) continue;
+        const q = Math.min(l.a, c / (2 * wide + 1) * 1.15), t = q * q * (3 - 2 * q), [x, h] = section(o, off[i] + (side * (o.w / 2 + l.len * .7) - off[i]) * t); this.X[i] = [0, 1, 2].map(k => [o.x, o.y, o.z][k] + o.r[k] * x + o.u[k] * h);
+      }
+    }
     const vmax = new Float32Array(N).fill(150);
     for (let i = 6; i < N - 6; i++) {
       const a = this.X[i - 6], b = this.X[i], c = this.X[i + 6]; const A = Math.hypot(b[0] - a[0], b[2] - a[2]), B = Math.hypot(c[0] - b[0], c[2] - b[2]), C = Math.hypot(c[0] - a[0], c[2] - a[2]);
       const cr = Math.abs((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0])), k = S[i].loop ? 0 : 2 * cr / (A * B * C + 1e-6);
+      const wall = S[i].lip?.[S[i].k > 0 ? -1 : 1]; if (wall && wall.a > .1) continue; // the wall holds the car at any speed
       if (k > 0.002) { let v = 150; while (v > 12 && v * v * k > cornering(v, S[i].surf) * .8 * skill * (1 + Math.abs(S[i].bank) * .5)) v -= 1; vmax[i] = v; }
     }
     const dec = [30, 16, 7, 11, 30, 32]; for (let i = N - 2; i >= 0; i--) vmax[i] = Math.min(vmax[i], Math.sqrt(vmax[i + 1] ** 2 + 2 * dec[S[i].surf] * 2));

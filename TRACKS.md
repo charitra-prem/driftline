@@ -12,7 +12,7 @@ A track is one small data file. The game builds the road, walls, scenery, crowd,
 export default {
   id: 'my-track',            // same as the file name
   name: 'My Track',
-  theme: 'coast',            // coast, redisland or whiteshore (see js/themes.js)
+  theme: 'coast',            // coast, redisland, whiteshore, christmas, snowday or mela (see js/themes.js)
   seed: 5,                   // a different number gives different hills and trees
   blurb: 'One line for the menu',
   medals: [30, 32, 36, 45],  // seconds: author, gold, silver, bronze
@@ -45,6 +45,7 @@ The road runs in straight lines from point to point. Give a point a radius and i
 - `surf`: `tarmac`, `dirt`, `ice`, `grass`, `neon` or `wood`
 - `w`: road width, usually 15 to 24
 - `wl`, `wr`: wall on the left or right, 1 or 0
+- `lipL`, `lipR`: the left or right edge curls up into a wall this many metres high that you can ride, 0 or 8 to 15
 - `bump`: a rounded road that is higher in the middle, 0 to about 1
 
 ## Boost pads and water
@@ -61,18 +62,28 @@ The road runs in straight lines from point to point. Give a point a radius and i
 - Keep separate pieces of road at least 14 m apart, or 9 m apart in height when they cross.
 - "corner too tight" in the browser console means the radius does not fit between its neighbours. Use a smaller `r` or move the points apart.
 
+## Tall walls
+
+`lipL: 15` on a right-hand corner (or `lipR: 15` on a left-hand one) puts a wall on the outside, like a well of death.
+
+- Switch it on about 50 m before the corner and off again just after it. It needs about 40 m to grow and to shrink.
+- Give the corner `bank: 0`, a radius of 40 to 50, and checkpoints outside the wall section.
+- Four corners in a square, each with a radius of half the side, make a spiral. Drop or climb about 20 m per lap so the laps clear each other.
+- Both sides at once make a half-pipe. The wall works on every surface.
+
 ## Checking it
 
 Node.js is enough for the first two. Run them from the main folder of the project, and make an `out` folder there first.
 
 - `node test/plot.mjs my-track` draws a map and lists places where two pieces of road are too close.
 - `node test/drive.mjs my-track 0.6,0.8,1,1.1` lets the computer driver race it at four skill levels. Set the author medal just under the best time, gold about 6% above it, silver about 18% above and bronze about 45% above.
+- `node test/restart.mjs my-track` starts from standstill at every checkpoint with a clumsy driver. If a jump cannot be cleared that way, players get stuck: add a super turbo or shorten the gap.
 - Open the game with `?track=my-track` at the end of the address to start on it.
 
 ## A new look
 
-Add an entry to `js/themes.js`. It holds the sun, sky, haze, ground colours, sea, hills and trees. Use its name as `theme`.
+Add an entry to `js/themes.js`. It holds the sun, sky, haze, ground colours, sea, hills and trees. Use its name as `theme`. `decor: 'christmas'` or `'mela'` adds the festive scenery from `js/decor.js`, and `land.hug` keeps the ground that many metres below the road.
 
 ## Putting it online
 
-The page lists its scripts with a version number (`?v=10` in `index.html`) so that no browser mixes old and new files. Raise the number everywhere in `index.html` whenever you change something, and add a line for a new track file.
+The page lists its scripts with a version number (`?v=11` in `index.html`) so that no browser mixes old and new files. Raise the number everywhere in `index.html` whenever you change something, and add a line for a new track file.

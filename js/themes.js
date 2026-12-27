@@ -22,4 +22,21 @@ export const THEMES = {
     land: { amp: 30, base: 8, scale: 0.0044, sea: [[0.9, 0.4, 340]] },
     trees: { leaf: ['#2f6b52', '#3f7f62', '#25564a'], n: 1500, kinds: [0.05, 0.95] }, accent: '#ff7a1a', accent2: '#1a7cff', structure: '#f6f8fb',
   },
+  // Christmas evening: blue snow, a last pink light, warm bulbs. decor: see js/decor.js; hug: how far below the road the ground stays
+  christmas: {
+    sun: [-0.62, 0.36, 0.5], sunCol: '#ffc2a0', sunPow: 1.7, amb: '#7f9bea', ambPow: 0.72, bounce: '#7d8fc4', bouncePow: 0.42,
+    zenith: '#101c52', mid: '#3f5cae', horizon: '#f0a99a', haze: '#7f8dc4', hazeSun: '#ffb59a', fog: 0.00075, cloud: 0.3, hills: '#5a6dab', stars: 1,
+    grass: ['#e6eefb', '#f7faff', '#c3d4ee'], cliff: ['#8390ad', '#545f7c'], sand: '#d3dff0', snow: 1, water: ['#0a2f5c', '#2f7fb0'], waterLevel: 0,
+    land: { amp: 30, base: 9, scale: 0.0044, sea: [[0.9, 0.4, 420]], hug: 5 }, decor: 'christmas',
+    trees: { leaf: ['#2a6350', '#37785e', '#225246'], n: 1300, kinds: [-1, 1] }, accent: '#d8202c', accent2: '#1f9a55', structure: '#f6f8fb',
+  },
+};
+THEMES.snowday = { ...THEMES.whiteshore, decor: 'christmas', land: { ...THEMES.whiteshore.land, hug: 5 }, trees: { ...THEMES.whiteshore.trees, kinds: [-1, 1] }, accent: '#1a7cff', accent2: '#ff7a1a' };
+// Fairground at dusk
+THEMES.mela = {
+  sun: [0.6, 0.3, 0.42], sunCol: '#ffab6a', sunPow: 2.6, amb: '#a08be0', ambPow: 0.8, bounce: '#b8765c', bouncePow: 0.45,
+  zenith: '#2a1b6a', mid: '#8a55b4', horizon: '#ffb070', haze: '#c98a9c', hazeSun: '#ffb473', fog: 0.0007, cloud: 0.4, hills: '#805a94', stars: 0.7,
+  grass: ['#b98a4a', '#cfa35a', '#98703e'], cliff: ['#b5694a', '#7a4238'], sand: '#e8c088', snow: 0, water: ['#1a3a70', '#4f8fb0'], waterLevel: 0,
+  land: { amp: 22, base: 8, scale: 0.0044, sea: [[-0.7, 0.7, 440]], hug: 6 }, decor: 'mela',
+  trees: { leaf: ['#5f7a34', '#7d8f3c', '#496a30'], n: 700, kinds: [0.8, 0.2] }, accent: '#e0287a', accent2: '#ff9a1f', structure: '#fff3df',
 };

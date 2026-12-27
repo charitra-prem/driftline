@@ -140,13 +140,14 @@ export function makeDetail(r) {
 
 // --- sky ------------------------------------------------------------------------
 const SKY_FS = COMMON.replace('precision highp float;', '') + NOISE + /* glsl */`
-uniform int uFace;uniform vec3 uZen,uMid,uHor,uHill;uniform float uCov;uniform float uLdr,uSnow;
+uniform int uFace;uniform vec3 uZen,uMid,uHor,uHill;uniform float uCov;uniform float uLdr,uSnow,uStars;
 float dens(vec3 p,int o){float h=p.y;float b=vn(p*vec3(.42,.0,.42)+vec3(3.1,0,8.7))*.6+vn(p*vec3(1.1,.4,1.1))*.4;float shp=smoothstep(0.,.18,h)*smoothstep(1.7,.25,h);float d=b-(1.-uCov*.86)+shp*.32-.18;if(o>0)d-=(1.-fbm(p*2.6))*.34*(1.-shp*.35);return sat(d*4.5)*step(0.,h);}
 void main(){vec2 st=vUv*2.-1.;vec3 d;
  if(uFace==0)d=vec3(1,-st.y,-st.x);else if(uFace==1)d=vec3(-1,-st.y,st.x);else if(uFace==2)d=vec3(st.x,1,st.y);else if(uFace==3)d=vec3(st.x,-1,-st.y);else if(uFace==4)d=vec3(st.x,-st.y,1);else d=vec3(-st.x,-st.y,-1);
  d=normalize(d);float y=max(d.y,0.);float sd=dot(d,uSun);
  vec3 c=mix(uHor,uMid,1.-exp(-y*5.5));c=mix(c,uZen,1.-exp(-y*1.9));
  c+=uHazeSun*(.32*pow(sat(sd*.5+.5),8.)+.5*pow(sat(sd),60.)+.35*pow(sat(sd),12.)*exp(-y*3.));
+ if(uStars>0.){vec3 g=d*190.,i=floor(g);float h=h31(i);float q=length(fract(g)-.5);c+=vec3(.85,.92,1.)*smoothstep(.42,.05,q)*step(.9925,h)*(.4+1.6*fract(h*917.))*uStars*smoothstep(.06,.4,d.y);}
  // cloud slab
  if(d.y>.015){float t0=1.15/d.y,t1=min(2.6/d.y,t0+9.);const int N=56;float st2=(t1-t0)/float(N),T=1.;vec3 L=vec3(0.);float j=hash1(gl_FragCoord.xy+float(uFace)*7.);
   for(int i=0;i<N;i++){float t=t0+(float(i)+j)*st2;vec3 p=d*t;p.y-=1.15;float q=dens(p,1);if(q>.01){float s=0.;for(int k=1;k<=4;k++)s+=dens(p+uSun*.13*float(k),k<3?1:0);float lt=exp(-s*.62);float pw=1.-exp(-q*3.);vec3 lc=uSunCol*(.24*lt+.05*lt*pw)+mix(uAmb,uHor,.4)*(.66+.36*sat(p.y));lc+=uSunCol*pow(sat(sd),10.)*lt*.25;float a=1.-exp(-q*st2*7.);L+=T*a*lc;T*=1.-a;if(T<.02)break;}}
@@ -158,7 +159,7 @@ void main(){vec2 st=vUv*2.-1.;vec3 d;
  if(d.y<0.)c=mix(uHaze,uBounce,sat(-d.y*2.5));
  gl_FragColor=uLdr>.5?vec4(enc(c),clamp(gl+.12*pow(sat(sd),40.),0.,1.)):vec4(c,1.);}`;
 export async function makeSky(r, th, tick) {
-  const uni = { ...U, uFace: { value: 0 }, uZen: { value: cv(th.zenith) }, uMid: { value: cv(th.mid) }, uHor: { value: cv(th.horizon) }, uHill: { value: cv(th.hills) }, uCov: { value: th.cloud }, uLdr: { value: 0 }, uSnow: { value: th.snow } };
+  const uni = { ...U, uFace: { value: 0 }, uZen: { value: cv(th.zenith) }, uMid: { value: cv(th.mid) }, uHor: { value: cv(th.horizon) }, uHill: { value: cv(th.hills) }, uCov: { value: th.cloud }, uLdr: { value: 0 }, uSnow: { value: th.snow }, uStars: { value: th.stars || 0 } };
   const env = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false });
   const sky = new THREE.WebGLCubeRenderTarget(1024, { type: THREE.UnsignedByteType, depthBuffer: false });
   const p = new Pass(SKY_FS, uni); U.uEnv.value = null;

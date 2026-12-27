@@ -1,0 +1,27 @@
+// Toboggan: an easy one. A long wooden sledge run downhill with a curved wall on both sides that keeps you on the road.
+export default {
+  id: 'toboggan', name: 'Toboggan', theme: 'snowday', seed: 44, blurb: 'Easy: a downhill sledge run with walls on both sides',
+  medals: [25.5, 27.2, 31, 42],
+  points: [
+    { x: -330, z: -210, y: 66, on: { surf: 'wood', w: 18, wl: 1, wr: 1 } },
+    { x: -300, z: -210, y: 66, start: 1 },
+    { x: -240, z: -210, y: 65, on: { lipL: 10, lipR: 10 } },
+    { x: -110, z: -210, y: 59, r: 64, bank: 0 },
+    { x: -110, z: -70, y: 53, r: 64, bank: 0 },
+    { x: 50, z: -70, y: 47, r: 64, bank: 0, cp: 1 },
+    { x: 50, z: -210, y: 41, r: 64, bank: 0 },
+    { x: 220, z: -210, y: 36, r: 70, bank: 0 },
+    { x: 220, z: -80, y: 31, on: { surf: 'ice', w: 20 }, cp: 1 },
+    { x: 220, z: 60, y: 27, r: 70, bank: 0 },
+    { x: 110, z: 60, y: 25, on: { surf: 'wood', w: 18 } },
+    { x: 20, z: 60, y: 22, r: 60, bank: 0, cp: 1 },
+    { x: 20, z: 190, y: 17, r: 60, bank: 0 },
+    { x: -70, z: 190, y: 14 }, { x: -110, z: 190, y: 14.6 }, { x: -140, z: 190, y: 13 },
+    { x: -230, z: 190, y: 11, r: 60, bank: 0 },
+    { x: -230, z: 60, y: 10, r: 60, bank: 0 },
+    { x: -160, z: 60, y: 10, on: { lipL: 0, lipR: 0 } },
+    { x: -100, z: 60, y: 10, finish: 1 },
+    { x: -56, z: 60, y: 10 },
+  ],
+  pads: [{ x: -255, z: -210, u: 0, k: 1 }, { x: 80, z: 60, u: 0, k: 1 }, { x: -20, z: 190, u: 0, k: 1 }],
+};

@@ -8,7 +8,7 @@ export const SURF_NAMES = ['Tarmac', 'Dirt', 'Ice', 'Grass', 'Neon', 'Wood'];
 const { dirt: DIRT, ice: ICE, grass: GRASS, neon: NEON, tarmac: TARMAC } = SURF;
 
 const DS = 2;
-const lerp = (a, b, t) => a + (b - a) * t;
+const lerp = (a, b, t) => a + (b - a) * t, mix = lerp;
 const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
 export function buildPath(def) {
@@ -84,7 +84,7 @@ export function buildPath(def) {
     const loop = a.loop && b.loop;
     S.push({
       s, x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t), y: height(s) + lerp(a.ly || 0, b.ly || 0, t),
-      h: lerp(a.h, b.h, t), k: b.k, bm: b.bm || 1, loop: loop ? 1 : 0, la: loop ? lerp(a.la, b.la, t) : 0,
+      h: lerp(a.h, b.h, t), k: b.k, bm: b.bm ?? 1, loop: loop ? 1 : 0, la: loop ? lerp(a.la, b.la, t) : 0,
     });
   }
   // bank: smoothed curvature
@@ -106,7 +106,7 @@ export function buildPath(def) {
     o.u = [ux * c + rx * s, uy * c + ry * s, uz * c + rz * s];
   }
   // 5. attributes
-  let cur = { surf: TARMAC, w: 18, wl: 0, wr: 0, bump: 0 }, gap = false; const events = keys.map(k => ({ i: Math.round(k.s / DS), p: k.p })).sort((a, b) => a.i - b.i);
+  let cur = { surf: TARMAC, w: 18, wl: 0, wr: 0, bump: 0, lipL: 0, lipR: 0 }, gap = false; const events = keys.map(k => ({ i: Math.round(k.s / DS), p: k.p })).sort((a, b) => a.i - b.i);
   let e = 0; const cps = []; let startI = 0, finishI = N - 1;
   for (let i = 0; i < N; i++) {
     while (e < events.length && events[e].i <= i) {
@@ -116,9 +116,32 @@ export function buildPath(def) {
     Object.assign(S[i], cur); S[i].gap = gap;
   }
   const w = S.map(o => o.w); for (let i = 0; i < N; i++) { let a = 0, c = 0; for (let d = -6; d <= 6; d++) { const q = i + d; if (q >= 0 && q < N && S[q].gap === S[i].gap) { a += w[q]; c++; } } S[i].w = a / c; }
+  const lip = lips(S);
   const nearest = (x, z, u) => { let b = 0, bd = 1e9; for (let i = 0; i < N; i++) { if (S[i].loop) continue; const d = (S[i].x - x) ** 2 + (S[i].z - z) ** 2; if (d < bd) { bd = d; b = i; } } return b; };
   const pads = PADS.map(p => { const i = nearest(p.x, p.z); return { s: i * DS, i, u: p.u, k: p.k, len: 14, half: p.half || 3.4 }; }).sort((a, b) => a.s - b.s);
-  return { S, N, DS, length: len, startI, finishI, cps, pads, loopRange: raw.loopRange };
+  return { S, N, DS, length: len, startI, finishI, cps, pads, loopRange: raw.loopRange, lip, lat: lip ? 28 : LAT };
+}
+
+// Tall lips: beyond its flat part the road can curl up into a wall you ride, like a quarter pipe. `lipL` and `lipR` are the height
+// in metres. The wall is a circular arc of fixed radius, and it grows out of the road edge and shrinks back into it over about 40 m.
+const LIP_BLEND = 11, LIP_STEEP = 1.42; // samples, radians at the top
+function lips(S) {
+  const N = S.length; let any = false; for (const o of S) o.lip = null;
+  for (const [side, key] of [[-1, 'lipL'], [1, 'lipR']]) {
+    if (!S.some(o => o[key])) continue; any = true;
+    const box = A => A.map((_, i) => { let a = 0; for (let d = -LIP_BLEND; d <= LIP_BLEND; d++) a += A[Math.max(0, Math.min(N - 1, i + d))]; return a / (2 * LIP_BLEND + 1); });
+    const amt = box(box(S.map(o => o[key] ? 1 : 0)));
+    let H = 0; const fwd = S.map(o => (H = o[key] || H)); H = 0; for (let i = N - 1; i >= 0; i--) { H = S[i][key] || H; const h = Math.max(fwd[i] && amt[i] ? fwd[i] : 0, 0) || H; if (amt[i] < 0.004 || S[i].loop) continue;
+      const R = Math.max(9, h / (1 - Math.cos(LIP_STEEP))), full = R * Math.acos(1 - h / R); (S[i].lip ??= {})[side] = { a: amt[i], R, len: amt[i] * full }; }
+  }
+  return any;
+}
+// How far the road reaches from its middle on one side, measured along the surface
+export const reach = (o, side) => o.w / 2 + (o.lip?.[side]?.len || 0);
+// Cross-section: surface distance u from the middle -> [sideways, up] in the road's own frame
+export function section(o, u, bowlH = 0) {
+  const side = u < 0 ? -1 : 1, l = o.lip?.[side], d = Math.abs(u) - o.w / 2; if (!l || d <= 0) return [u, bowlH];
+  const t = d / l.R; return [side * (o.w / 2 + l.R * Math.sin(t)), bowlH + l.R * (1 - Math.cos(t))];
 }
 
 // Height of the road above its flat plane at lateral offset u: bowls on dirt, ice and neon
@@ -132,19 +155,20 @@ export function bowl(surf, u, hw, bump) {
   return 0;
 }
 
-export const LAT = 12; // lateral strips
+export const LAT = 12; // lateral strips (path.lat is the number a path uses: more when it has tall lips)
 // Road surface grid: position and normal for each (row, column)
 export function buildRoad(path) {
-  const { S, N } = path, C = LAT + 1;
+  const { S, N } = path, LAT = path.lat || 12, C = LAT + 1;
   const pos = new Float32Array(N * C * 3), nor = new Float32Array(N * C * 3), U = new Float32Array(N * C);
+  const across = (o, t) => mix(-reach(o, -1), reach(o, 1), t);
   // blend the bowl height between surfaces
-  const bh = S.map((o, i) => { const v = new Float32Array(C); let c = 0; for (let d = -8; d <= 8; d++) { const q = S[i + d]; if (!q || (q.gap !== o.gap)) continue; c++; for (let j = 0; j < C; j++) v[j] += o.loop ? 0 : bowl(q.surf, (j / LAT - 0.5) * q.w, q.w / 2, q.bump); } for (let j = 0; j < C; j++) v[j] /= c; return v; });
+  const bh = S.map((o, i) => { const v = new Float32Array(C); let c = 0; for (let d = -8; d <= 8; d++) { const q = S[i + d]; if (!q || (q.gap !== o.gap)) continue; c++; for (let j = 0; j < C; j++) { if (!path.lip) { v[j] += o.loop ? 0 : bowl(q.surf, (j / LAT - 0.5) * q.w, q.w / 2, q.bump); continue; } const u = across(o, j / LAT), l = o.lip?.[u < 0 ? -1 : 1]; v[j] += o.loop ? 0 : bowl(q.surf, Math.max(-1, Math.min(1, u / (o.w / 2))) * q.w / 2, q.w / 2, q.bump) * (1 - (l?.a || 0)); } } for (let j = 0; j < C; j++) v[j] /= c; return v; });
   for (let i = 0; i < N; i++) {
     const o = S[i]; o.edge = bh[i][0];
     for (let j = 0; j < C; j++) {
-      const u = (j / LAT - 0.5) * o.w, h = bh[i][j], k = (i * C + j) * 3;
+      const u = path.lip ? across(o, j / LAT) : (j / LAT - 0.5) * o.w, [x, h] = section(o, u, bh[i][j]), k = (i * C + j) * 3;
       U[i * C + j] = u;
-      pos[k] = o.x + o.r[0] * u + o.u[0] * h; pos[k + 1] = o.y + o.r[1] * u + o.u[1] * h; pos[k + 2] = o.z + o.r[2] * u + o.u[2] * h;
+      pos[k] = o.x + o.r[0] * x + o.u[0] * h; pos[k + 1] = o.y + o.r[1] * x + o.u[1] * h; pos[k + 2] = o.z + o.r[2] * x + o.u[2] * h;
     }
   }
   for (let i = 0; i < N; i++) for (let j = 0; j < C; j++) {
@@ -162,7 +186,7 @@ export const WALL_H = 1.15;
 export class Collider {
   constructor(path, road) {
     this.path = path; this.tris = []; this.grid = new Map(); this.cell = 10;
-    const { S, N } = path, { pos, nor, U, C } = road;
+    const { S, N } = path, { pos, nor, U, C } = road, LAT = C - 1;
     const v = k => [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]], n = k => [nor[k * 3], nor[k * 3 + 1], nor[k * 3 + 2]];
     for (let i = 0; i < N - 1; i++) {
       if (S[i].gap) continue;
@@ -175,6 +199,10 @@ export class Collider {
       for (const side of [-1, 1]) {
         if (!(side < 0 ? S[i].wl : S[i].wr)) continue;
         const e0 = i * C + (side < 0 ? 0 : LAT), e1 = e0 + C, A = v(e0), B = v(e1), H = 2.2; // taller than drawn, so a hop does not clear it
+        if (S[i].lip?.[side] || S[i + 1].lip?.[side]) { // rail along the top of a tall lip: stands on the wall and pushes back down it
+          const m = side < 0 ? 1 : -1, dn = e => { const a = v(e), b = v(e + m), d = b.map((x, q) => x - a[q]), l = Math.hypot(...d); return d.map(x => x / l); }, na = dn(e0), nb = dn(e1), up0 = n(e0), up1 = n(e1), A2 = A.map((x, q) => x + up0[q] * H), B2 = B.map((x, q) => x + up1[q] * H);
+          this.add(A, B, A2, na, nb, na, 9, [0, 0, 0], [0, 0, 0], 1); this.add(B, B2, A2, nb, nb, na, 9, [0, 0, 0], [0, 0, 0], 1); continue;
+        }
         const A2 = A.map((x, q) => x + S[i].u[q] * H), B2 = B.map((x, q) => x + S[i + 1].u[q] * H);
         const nn = S[i].r.map(x => -x * side), nb = S[i + 1].r.map(x => -x * side);
         this.add(A, B, A2, nn, nb, nn, 9, [0, 0, 0], [0, 0, 0], 1); this.add(B, B2, A2, nb, nb, nn, 9, [0, 0, 0], [0, 0, 0], 1);
