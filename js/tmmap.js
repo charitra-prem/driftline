@@ -4,14 +4,14 @@
 //
 // Grid: a cell is 32 m wide and 8 m high. Directions: 0 = +z, 1 = -x, 2 = -z, 3 = +x (each is a quarter turn from the last).
 const CELL = 32, UP = 8, DX = [0, -1, 0, 1], DZ = [1, 0, -1, 0], back = d => (d + 2) % 4;
-const SURFACE = { Tech: 'tarmac', Dirt: 'dirt', Bump: 'tarmac', Ice: 'ice', Grass: 'grass', Plastic: 'neon', Water: 'tarmac' };
+const SURFACE = { Tech: 'tarmac', Dirt: 'dirt', Bump: 'tarmac', Ice: 'ice', Grass: 'grass', Plastic: 'neon', Wood: 'wood', Snow: 'ice', Water: 'tarmac' };
 const THEME = { ice: 'whiteshore', dirt: 'redisland' };
 
 // What a block does, from its name: its openings (cell, side, height) and how the road runs between them.
 export function shape(name) {
-  const m = /^(Road|Platform)(Tech|Dirt|Bump|Ice|Grass|Plastic|Water)(.*)$/.exec(name); if (!m) return null;
+  const m = /^(Road|Platform)(Tech|Dirt|Bump|Ice|Grass|Plastic|Wood|Snow|Water)(.*)$/.exec(name); if (!m) return null;
   const plat = m[1] === 'Platform'; let k = m[3]; const o = { plat, surf: SURFACE[m[2]], bump: m[2] === 'Bump' ? 0.8 : 0, len: 1, rise: 0 };
-  let q; if ((q = /^To(?:Road|Platform)(Tech|Dirt|Bump|Ice|Grass|Plastic)$/.exec(k))) { o.to = SURFACE[q[1]]; return { ...o, kind: 'line' }; }
+  let q; if ((q = /^To(?:Road|Platform)(Tech|Dirt|Bump|Ice|Grass|Plastic|Wood|Snow)$/.exec(k))) { o.to = SURFACE[q[1]]; return { ...o, kind: 'line' }; }
   if (k === 'Start') o.start = 1; else if (k === 'Finish') o.finish = 1; else if (k === 'Multilap') o.start = o.finish = 1;
   if (/^Checkpoint/.test(k)) o.cp = 1; if ((q = /^Special(Turbo2?|Boost2?|TurboRoulette)/.exec(k))) o.pad = /2|Roulette/.test(q[1]) ? 2 : 1;
   k = k.replace(/^(Checkpoint|Special[A-Za-z0-9]+?)(?=Slope|Tilt|$)/, '');
