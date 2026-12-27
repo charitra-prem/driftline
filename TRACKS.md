@@ -91,6 +91,6 @@ Add an entry to `js/themes.js`. It holds the sun, sky, haze, ground colours, sea
 
 ## Putting it online
 
-The page lists its scripts with a version number so that no browser mixes old and new files. Run `node tools/version.mjs` after any change: it raises the number and refreshes the list. For a new track, run `node test/golden.mjs --write` too.
+The page lists its scripts with a version number so that no browser mixes old and new files. Run `node tools/version.mjs` after any change: it raises the number and refreshes the list. For a new track, or a changed road, run `node tools/boards.mjs` and then `node test/golden.mjs --write` too. The first starts the track's score board.
 
 Each track has a picture on its card in the menus, `img/tracks/<id>.jpg`. `node test/cards.mjs <id>` takes it: `SHOTS` at the top of that file says when and from where. Take it again when the track or its scenery changes.

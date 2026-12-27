@@ -1,8 +1,9 @@
 // Locks the car's handling. Drives fixed inputs and the computer driver on every built-in track and compares where the car ends up with
 // test/golden.json. It fails when handling or the shape of a track changes, on purpose or not.
+// It also fails when js/boards.js is out of date, because then old and new times would share a score board: see tools/boards.mjs.
 // node test/golden.mjs          compare
 // node test/golden.mjs --write  store new numbers: only after Charitra has agreed to a handling change, or for a new or edited track
-import fs from 'fs'; import { TRACKS } from '../js/tracks/index.js';
+import { spawnSync } from 'child_process'; import fs from 'fs'; import { TRACKS } from '../js/tracks/index.js';
 import { buildPath, buildRoad, Collider } from '../js/track.js'; import { Car, DT } from '../js/physics.js'; import { Autopilot } from '../js/autopilot.js';
 const FILE = new URL('golden.json', import.meta.url), STEPS = 60 / DT;
 const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(16).padStart(8, '0'); };
@@ -25,4 +26,4 @@ for (const id of TRACKS) {
 if (process.argv.includes('--write')) { fs.writeFileSync(FILE, JSON.stringify(got, null, 1) + '\n'); console.log('stored', Object.keys(got).length, 'runs'); process.exit(0); }
 const want = JSON.parse(fs.readFileSync(FILE)); let bad = 0;
 for (const k of new Set([...Object.keys(want), ...Object.keys(got)])) if (want[k]?.hash !== got[k]?.hash) { bad++; console.log('CHANGED', k, '\n  was', JSON.stringify(want[k]), '\n  now', JSON.stringify(got[k])); }
-console.log(bad ? `${bad} runs changed: the handling or a track is not what it was` : `handling unchanged: ${Object.keys(want).length} runs match`); process.exit(bad ? 1 : 0);
+console.log(bad ? `${bad} runs changed: the handling or a track is not what it was` : `handling unchanged: ${Object.keys(want).length} runs match`); const boards = spawnSync(process.execPath, [new URL('../tools/boards.mjs', import.meta.url).pathname, '--check'], { stdio: 'inherit' }).status; process.exit(bad || boards ? 1 : 0);

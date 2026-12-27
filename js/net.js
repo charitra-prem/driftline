@@ -1,0 +1,86 @@
+// Friends: the player, their groups, times per track and recorded laps on the score server (server/).
+// Nothing here ever throws at the game or makes it wait: laps are kept on this device until they have been sent.
+// Without a server address, or before the player has chosen a name, nothing leaves the device.
+import { BOARDS } from './boards.js';
+import { pack, unpack, wrong } from './lap.js';
+import { log } from './report.js';
+
+const SERVER = ''; // the address of the score server, without a slash at the end. Empty: friends are switched off
+const local = ['localhost', '127.0.0.1'].includes(location.hostname), query = new URLSearchParams(location.search);
+const server = (local && query.get('server')) || SERVER; // tests on this computer may name their own. Never elsewhere: a link could then collect player keys
+export const online = !!server;
+
+const read = (k, d) => { try { return JSON.parse(localStorage.getItem('driftline.' + k)) ?? d; } catch { return d; } }, write = (k, v) => { try { localStorage.setItem('driftline.' + k, JSON.stringify(v)); return true; } catch { return false; } };
+const hex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
+// key: the player's secret, it stays on this device. groups: [{ code, name }], group: the code of the one shown. seen: when the player last looked at the news
+const my = Object.assign({ key: null, id: null, name: '', groups: [], group: null, seen: 0 }, read('net', {})), save = () => write('net', my);
+export const state = { my, board: null, error: null, invite: null }; // board: the group as the server last sent it. invite: a group code from the link, not joined yet
+{ const c = (query.get('group') || '').toUpperCase(); if (online && /^[A-Z0-9]{8}$/.test(c) && !my.groups.some(g => g.code === c)) state.invite = c; else if (my.groups.some(g => g.code === c)) { my.group = c; save(); } }
+
+const watchers = new Set(); export const onChange = f => { watchers.add(f); return () => watchers.delete(f); };
+const changed = () => { for (const f of watchers) try { f(state); } catch (e) { log('ERROR in friends', e); } };
+
+async function ask(method, path, data, how = 'json') {
+  if (!online) throw new Error('friends are switched off');
+  const r = await fetch(server + path, { method, headers: { ...(my.key && { authorization: 'Bearer ' + my.key }), ...(data && { 'content-type': 'application/json' }) }, body: data && JSON.stringify(data), signal: AbortSignal.timeout(15000) });
+  if (r.ok) return how === 'json' ? r.json() : new Uint8Array(await r.arrayBuffer()); const e = await r.json().catch(() => ({})); throw Object.assign(new Error(e.error || 'the score server answered ' + r.status), { status: r.status, code: e.code });
+}
+
+// --- the player and their groups. These may fail: whoever calls them shows the error to the player
+export async function setName(name) { my.key ??= hex(32); save(); const p = await ask('PUT', '/me', { name }); my.id = p.id; my.name = p.name; save(); if (state.invite) await joinGroup(state.invite).catch(e => { state.error = e.message; }); changed(); send(); return p; }
+const enter = g => { my.groups = [...my.groups.filter(x => x.code !== g.code), g]; my.group = g.code; if (state.invite === g.code) state.invite = null; save(); state.board = null; changed(); return refresh().then(() => g); };
+export const makeGroup = async name => enter(await ask('POST', '/groups', { name }));
+export const joinGroup = async code => enter(await ask('PUT', `/groups/${code}/me`));
+export async function leaveGroup(code) { await ask('DELETE', `/groups/${code}/me`); my.groups = my.groups.filter(g => g.code !== code); if (my.group === code) my.group = my.groups[0]?.code ?? null; save(); state.board = null; changed(); return refresh(); }
+export function showGroup(code) { if (!my.groups.some(g => g.code === code)) return; my.group = code; save(); state.board = null; changed(); return refresh(); }
+export const inviteLink = (track, code = my.group) => { const u = new URL('./', location.href); u.searchParams.set('group', code); if (BOARDS[track]) u.searchParams.set('track', track); return u.href; };
+// deletes the player and all their laps on the server, and forgets them here. Best times on this device stay
+export async function deleteMe() { await ask('DELETE', '/me'); Object.assign(my, { key: null, id: null, name: '', groups: [], group: null, seen: 0 }); box = []; keepBox(); save(); state.board = null; changed(); }
+
+// --- times
+let busy = null, again = false;
+export function refresh() { // -> never fails, state.error says what went wrong
+  if (!online || !my.group) return Promise.resolve(); if (busy) { again = true; return busy; } const code = my.group;
+  return busy = ask('GET', '/groups/' + code).then(b => { if (my.group === code) { state.board = b; state.error = null; } }, e => { state.error = e.message; log('friends: no times,', e); }).then(() => { busy = null; changed(); if (again) { again = false; return refresh(); } });
+}
+// The board of a track: one line per player, fastest first. { player, name, run, ms, splits, top, at, me }
+export const times = track => (state.board?.tracks[track]?.board === BOARDS[track]?.board && state.board?.tracks[track]?.players || []).map(r => ({ ...r, me: r.player === my.id }));
+// Who beat the player since they last looked: [{ track, player, name, ms, by, at, run }], newest first. Call `newsSeen` once it has been shown
+export const news = () => Object.keys(BOARDS).flatMap(track => { const T = times(track), me = T.find(r => r.me); return me ? T.filter(r => !r.me && r.ms < me.ms && r.at > Math.max(my.seen, me.at)).map(r => ({ track, player: r.player, name: r.name, run: r.run, ms: r.ms, by: me.ms - r.ms, at: r.at })) : []; }).sort((a, b) => b.at - a.at);
+export const newsSeen = () => { my.seen = Math.max(my.seen, ...Object.keys(BOARDS).flatMap(t => times(t).map(r => r.at))); save(); };
+// a player's laps on a track, newest first
+export const history = async (track, player = my.id) => (await ask('GET', `/players/${player}/${BOARDS[track].board}`)).runs;
+
+// --- recorded laps of others
+const laps = new Map();
+// -> { t, s, d, name, player, run } in the shape the game uses for its own best lap, or null
+export async function lapOf(r) {
+  if (!laps.has(r.run)) { if (laps.size > 8) laps.delete(laps.keys().next().value); laps.set(r.run, ask('GET', '/laps/' + r.run, null, 'bytes').then(unpack)); }
+  try { return { t: r.ms / 1000, s: r.splits.map(x => x / 1000), d: await laps.get(r.run), name: r.name, player: r.player, run: r.run }; } catch (e) { laps.delete(r.run); log('friends: no lap,', e); return null; }
+}
+// The friend to race on this track: the next one up. Without a time of your own, the slowest one. Null when you lead or nobody has raced
+export const nextUp = track => { const T = times(track), i = T.findIndex(r => r.me); return (i < 0 ? T.at(-1) : T[i - 1]) || null; };
+
+// --- sending laps. The outbox holds laps that the server has not confirmed yet
+let box = read('outbox', []), sending = false, timer = 0, pause = 5e3; if (!Array.isArray(box)) box = [];
+const live = r => Object.values(BOARDS).some(b => b.board === r.board);
+function keepBox() { // before there is a name only the best lap of each track is worth keeping. When storage is full the slowest go first
+  if (!my.name) box = box.filter(r => !box.some(o => o.board === r.board && o.t < r.t));
+  const spare = r => box.filter(o => o.board === r.board && o.t < r.t).length; while (box.length > 12 || !write('outbox', box)) { if (!box.length) break; let k = 0; box.forEach((r, i) => { if (spare(r) > spare(box[k])) k = i; }); box.splice(k, 1); }
+}
+// every finished lap. `d` as in lap.js, `s` the time at each gate, `top` the top speed in m/s
+export function finished({ track, t, s, d, top = 0 }) {
+  if (!online || !BOARDS[track]) return; const why = wrong({ t, s, d }, BOARDS[track].gates); if (why) { log('friends: this lap does not count,', why); return; }
+  const b = pack(d); let lap = ''; for (let i = 0; i < b.length; i += 8192) lap += String.fromCharCode(...b.subarray(i, i + 8192));
+  box.push({ id: crypto.randomUUID(), board: BOARDS[track].board, t: Math.round(t * 1000) / 1000, s: s.map(x => Math.round(x * 1000) / 1000), top, lap: btoa(lap) }); keepBox(); send();
+}
+export const waiting = () => box.length;
+export async function send() {
+  if (!online || !my.name || sending) return; sending = true; clearTimeout(timer); let sent = 0; box = box.filter(live);
+  while (box.length) {
+    const r = box[0]; try { await ask('POST', '/runs', r); sent++; } catch (e) { if (!(e.status >= 400 && e.status < 500) || [401, 403, 408, 409, 429].includes(e.status) && e.code !== 'id') { log('friends: a lap is waiting,', e); if (e.code === 'board') { box.push(box.shift()); } pause = Math.min(pause * 2, 6e5); timer = setTimeout(send, pause); break; } log('friends: a lap was refused,', e); }
+    box = box.filter(x => x !== r); keepBox(); pause = 5e3;
+  }
+  sending = false; if (sent) { await refresh(); }
+}
+if (online) { addEventListener('online', () => { pause = 5e3; send(); }); refresh(); send(); }

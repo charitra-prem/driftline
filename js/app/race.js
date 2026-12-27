@@ -3,7 +3,7 @@ import { DT } from '../physics.js';
 import { lostTime, through } from '../track.js';
 import { camS } from './camera.js';
 import { g, input, snd, store } from './core.js';
-import { GR, snap } from './ghosts.js';
+import { GR, lapDone, snap } from './ghosts.js';
 import { car, def, fx, land, medalOf, path, pilot, targetMedal } from './load.js';
 
 export const prev = { p: [0, 0, 0], q: [0, 0, 0, 1] }; export const sim = { acc: 0, ctl: { steer: 0, gas: 0, brake: 0 } }; // acc: time not simulated yet, ctl: what the player holds now
@@ -15,7 +15,7 @@ function saveState(i) { const { p, v, q, w, steer, drift, driftDir, driftT, slip
 function passGate(k) {
   const last = k >= path.cps.length; g.cpDone = k + 1; g.splits.push(g.time); const ref = g.rec?.s?.[k]; g.split = { t: g.time, d: ref != null ? g.time - ref : null, n: last ? 'Finish' : `Checkpoint ${k + 1} of ${path.cps.length}` }; g.splitT = 2.6;
   if (!last) { saveState(path.cps[k]); snd.checkpoint(ref == null || g.time <= ref); input.tap('checkpoint'); return; }
-  const t = g.time, m = medalOf(t), pb = g.best == null || t < g.best; g.result = { s: g.splits.slice(), old: g.rec?.s, t, m, pb, d: g.best != null ? t - g.best : null, v: g.maxV }; if (pb) { g.rec = { t, s: g.splits, d: g.rec2 }; g.best = t; store.set('best2.' + def.id, g.rec); } g.target = targetMedal(); g.state = 'finish'; g.finT = 0; g.menuSel = 0; g.gs = null; snd.finish(3 - m); fx.confetti(path.S[path.finishI + 4], path.S[path.finishI].w / 2 + 1); input.tap('finish'); input.settle();
+  const t = g.time, m = medalOf(t), pb = g.best == null || t < g.best; g.result = { s: g.splits.slice(), old: g.rec?.s, t, m, pb, d: g.best != null ? t - g.best : null, v: g.maxV }; lapDone(t); if (pb) { g.rec = { t, s: g.splits, d: g.rec2 }; g.best = t; store.set('best2.' + def.id, g.rec); } g.target = targetMedal(); g.state = 'finish'; g.finT = 0; g.menuSel = 0; g.gs = null; snd.finish(3 - m); fx.confetti(path.S[path.finishI + 4], path.S[path.finishI].w / 2 + 1); input.tap('finish'); input.settle();
 }
 export function step() {
   const racing = g.state === 'race'; let c = sim.ctl; if (g.state === 'title') c = pilot.drive(car); else if (g.state === 'finish') c = { steer: sim.ctl.steer * .5, gas: 0, brake: .75 };

@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "driftline",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  // where the game is published. The server reads js/boards.js there, so new tracks need no new version of the server
+  "vars": { "GAME": "https://charitra-prem.github.io/driftline/" },
+  // database_id is filled in when the database is created: see README.md
+  "d1_databases": [{ "binding": "DB", "database_name": "driftline", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }]
+}
