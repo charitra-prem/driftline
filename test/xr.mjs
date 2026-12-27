@@ -12,7 +12,21 @@ if(process.argv[3]==='hang')await p.evaluate(`XRSession.prototype.updateTargetFr
 const R=`xrDevice.controllers.right`,L=`xrDevice.controllers.left`; await p.waitForTimeout(400);
 const st=()=>p.evaluate(`JSON.stringify({st:__game.state,page:__game.page,sel:__game.menuSel,t:+__game.time.toFixed(2),v:Math.round(__game.car.speed*3.6),steer:+__game.car.steer.toFixed(2),drift:__game.car.drift,cam:__game.cfg.cam})`);
 const press=async(c,id)=>{await p.evaluate(`${c}.updateButtonValue('${id}',1)`);await p.waitForTimeout(200);await p.evaluate(`${c}.updateButtonValue('${id}',0)`);await p.waitForTimeout(200)};
+const grabTest=async()=>{
+ const tv=()=>p.evaluate(`(()=>{const t=__game.api.tv,o=t.xf(),f=o.matrix;const d=t.c.map((v,i)=>v-t.face[i]),l=Math.hypot(...d);return JSON.stringify({c:t.c.map(v=>+v.toFixed(2)),dist:+l.toFixed(2),size:+t.size.toFixed(2),facesPlayer:+(-(f[8]*d[0]+f[9]*d[1]+f[10]*d[2])/l).toFixed(3),upright:+f[1].toFixed(3),held:!!t.held,sel:__game.menuSel,saved:[__game.cfg.dist,__game.cfg.size,+__game.cfg.lift.toFixed(2)]})})()`);
+ const shot=async n=>{await p.evaluate('window.skip=false');await p.waitForTimeout(900);await p.screenshot({path:'out/'+n+'.jpg',type:'jpeg',quality:88});await p.evaluate('window.skip=true')};
+ const aim=(yaw,pitch)=>p.evaluate(`{const c=${R},y=${yaw}/2,x=${pitch}/2;c.quaternion.set(Math.cos(y)*Math.sin(x),Math.sin(y)*Math.cos(x),-Math.sin(y)*Math.sin(x),Math.cos(y)*Math.cos(x))}`);
+ await aim(0,0);await p.waitForTimeout(200);console.log('start',await tv());await shot('g0');
+ await p.evaluate(`${R}.updateButtonValue('squeeze',1)`);await p.waitForTimeout(150);await aim(.45,.3);await p.waitForTimeout(700);console.log('aimed left and up',await tv());await shot('g1');
+ await p.evaluate(`${R}.updateAxes('thumbstick',0,1)`);await p.waitForTimeout(500);await p.evaluate(`${R}.updateAxes('thumbstick',0,0)`);await p.waitForTimeout(400);console.log('stick down (nearer)',await tv());
+ await p.evaluate(`${R}.updateAxes('thumbstick',1,0)`);await p.waitForTimeout(500);await p.evaluate(`${R}.updateAxes('thumbstick',0,0)`);await p.waitForTimeout(400);console.log('stick right (bigger)',await tv());
+ await p.evaluate(`${R}.updateButtonValue('squeeze',0)`);await p.waitForTimeout(200);await aim(0,0);await p.waitForTimeout(300);console.log('let go, hand moved back',await tv());await shot('g2');
+ await p.evaluate('__game.recenter=true');await p.waitForTimeout(200);console.log('centred again',await tv());
+ await p.evaluate(`window.pulses=[];const i=__game.input;const o=i.tap;i.tap=function(n,k){window.pulses.push(n+(k!==undefined?':'+k.toFixed(2):''));return o.call(i,n,k)};__game.bot=true;__game.api.startRun(true)`);await p.waitForFunction('__game.time>20',null,{timeout:60000});
+ await p.evaluate(`${R}.updateButtonValue('squeeze',1)`);await p.waitForTimeout(200);console.log('grip while racing',await tv());console.log('taps in 20 s:',await p.evaluate('window.pulses.join(" ")'));
+};
 console.log('title',await st());
+if(process.argv[3]==='grab'){await grabTest();await b.close();srv.close();process.exit(0)}
 await p.evaluate(`${L}.updateAxes('thumbstick',0,1)`);await p.waitForTimeout(150);await p.evaluate(`${L}.updateAxes('thumbstick',0,0)`);console.log('stick down in menu',await st());
 await p.evaluate(`${L}.updateAxes('thumbstick',0,-1)`);await p.waitForTimeout(150);await p.evaluate(`${L}.updateAxes('thumbstick',0,0)`);await press(R,'a-button');console.log('A on Race',await st());
 await p.evaluate(`${R}.updateAxes('thumbstick',0,-1)`);await p.waitForFunction('__game.state==="race"&&__game.time>2.6',null,{timeout:30000});console.log('right stick up',await st());

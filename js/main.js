@@ -17,15 +17,15 @@ import { TRACKS, loadTrack } from './tracks/index.js';
 const $ = id => document.getElementById(id), clamp = (x, a, b) => x < a ? a : x > b ? b : x, lerp = (a, b, t) => a + (b - a) * t;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('driftline.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('driftline.' + k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const W = 1920, H = 1080;
-const cfg = Object.assign({ cam: 0, music: 35, sfx: 80, sens: 100, ghost: 1, livery: 'ember', size: 3.4, dist: 2.7, track: TRACKS[0] }, store.get('cfg', {})); const save = () => store.set('cfg', cfg);
+const cfg = Object.assign({ cam: 0, music: 35, sfx: 80, sens: 100, ghost: 1, livery: 'ember', size: 3.4, dist: 2.7, lift: 0, haptic: 75, track: TRACKS[0] }, store.get('cfg', {})); const save = () => store.set('cfg', cfg);
 { const t = new URLSearchParams(location.search).get('track'); if (t) cfg.track = t; }
 if (!TRACKS.includes(cfg.track)) cfg.track = TRACKS[0];
 
 const canvas = $('view'), gl = canvas.getContext('webgl2', { xrCompatible: true, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
 if (!gl) { $('status').textContent = 'This browser has no WebGL 2, which the game needs.'; throw new Error('no webgl2'); }
 const r = new THREE.WebGLRenderer({ canvas, context: gl }); r.autoClear = false; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.setClearColor(0, 1); r.info.autoReset = false; r.debug.checkShaderErrors = !!new URLSearchParams(location.search).get('debug');
-const input = new Input(), snd = new Sound(), tv = new TV(r, gl); tv.size = cfg.size; tv.dist = cfg.dist;
-snd.vol = { sfx: cfg.sfx / 100, music: cfg.music / 100 }; input.sens = cfg.sens / 100;
+const input = new Input(), snd = new Sound(), tv = new TV(r, gl); tv.size = cfg.size; tv.dist = cfg.dist; tv.lift = cfg.lift;
+snd.vol = { sfx: cfg.sfx / 100, music: cfg.music / 100 }; input.sens = cfg.sens / 100; input.haptic = cfg.haptic / 100;
 const post = new Post(r, W, H), out = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
 const cam = new THREE.PerspectiveCamera(70, W / H, .25, 7000); cam.matrixAutoUpdate = true;
 let hud, scene, world, path, road, land, def, col, car, carV, ghostV, fx, shS, shC, shScene, pilot, skyT;
@@ -68,8 +68,8 @@ function respawn(standing) { const s = g.saved; if (!s) { startRun(false); retur
 function saveState(i) { const { p, v, q, w, steer, drift, driftDir, driftT, slip, speed, surf, rpm, gear, s, u, load } = car; g.saved = { i, state: structuredClone({ p, v, q, w, steer, drift, driftDir, driftT, slip, speed, surf, rpm, gear, s, u, load, boost: 0, air: 0, offroad: 0, flipped: 0 }) }; }
 function passGate(k) {
   const last = k >= path.cps.length; g.cpDone = k + 1; g.splits.push(g.time); const ref = g.rec?.s?.[k]; g.split = { t: g.time, d: ref != null ? g.time - ref : null, n: last ? 'Finish' : `Checkpoint ${k + 1} of ${path.cps.length}` }; g.splitT = 2.6;
-  if (!last) { saveState(path.cps[k]); snd.checkpoint(ref == null || g.time <= ref); input.rumble(.5, 90); return; }
-  const t = g.time, m = medalOf(t), pb = g.best == null || t < g.best; g.result = { t, m, pb, d: g.best != null ? t - g.best : null, v: g.maxV }; if (pb) { g.rec = { t, s: g.splits, d: g.rec2 }; g.best = t; store.set('best.' + def.id, g.rec); } g.target = targetMedal(); g.state = 'finish'; g.finT = 0; g.menuSel = 0; g.gs = null; snd.finish(3 - m); fx.confetti(path.S[path.finishI + 4], path.S[path.finishI].w / 2 + 1); input.rumble(.8, 300); input.settle();
+  if (!last) { saveState(path.cps[k]); snd.checkpoint(ref == null || g.time <= ref); input.tap('checkpoint'); return; }
+  const t = g.time, m = medalOf(t), pb = g.best == null || t < g.best; g.result = { t, m, pb, d: g.best != null ? t - g.best : null, v: g.maxV }; if (pb) { g.rec = { t, s: g.splits, d: g.rec2 }; g.best = t; store.set('best.' + def.id, g.rec); } g.target = targetMedal(); g.state = 'finish'; g.finT = 0; g.menuSel = 0; g.gs = null; snd.finish(3 - m); fx.confetti(path.S[path.finishI + 4], path.S[path.finishI].w / 2 + 1); input.tap('finish'); input.settle();
 }
 function step() {
   const racing = g.state === 'race'; let c = ctl; if (g.state === 'title') c = pilot.drive(car); else if (g.state === 'finish') c = { steer: ctl.steer * .5, gas: 0, brake: .75 };
@@ -77,9 +77,9 @@ function step() {
   // gates count only when driven through in order, on or above the road
   if (racing) { const k = g.cpDone, gi = k < path.cps.length ? path.cps[k] : path.finishI, o = path.S[gi], dx = car.p[0] - o.x, dy = car.p[1] - o.y, dz = car.p[2] - o.z, a = dx * o.f[0] + dy * o.f[1] + dz * o.f[2]; if (a >= 0 && a < 6 && Math.abs(dx * o.r[0] + dy * o.r[1] + dz * o.r[2]) < o.w / 2 + 2 && dy > -4 && dy < 12) passGate(k); }
   if (g.state === 'title' && (car.s >= path.finishI * 2 - 10 || car.offroad > 1 || car.p[1] < -2)) { place(car, path.startI); syncPrev(); fx.clear(); }
-  if (car.impact > .08) { snd.hit(car.impact); if (racing) input.rumble(car.impact, 120); fx.burst([car.p[0], car.p[1] - .1, car.p[2]], car.v, 16 * car.impact); camS.shake = Math.max(camS.shake, car.impact * .5); car.impact = 0; }
-  if (car.landed > .1) { snd.land(car.landed); if (racing) input.rumble(car.landed * .8, 100); fx.land(car.p, car.surf, car.landed); camS.shake = Math.max(camS.shake, car.landed * .3); car.landed = 0; }
-  if (car.padT) { car.padT = 0; snd.boost(car.boostK); input.rumble(.6, 220); } void s0;
+  if (car.impact > .08) { snd.hit(car.impact); if (racing && car.impact > .14) input.tap('hit', car.impact); fx.burst([car.p[0], car.p[1] - .1, car.p[2]], car.v, 16 * car.impact); if (car.impact > .12) camS.calm = 1; car.impact = 0; }
+  if (car.landed > .1) { snd.land(car.landed); if (racing && car.landed > .2) input.tap('land', car.landed); fx.land(car.p, car.surf, car.landed); car.landed = 0; }
+  if (car.padT) { car.padT = 0; snd.boost(car.boostK); input.tap('boost'); } void s0;
 }
 function watchLost(dt) { // off the road, upside down or in the sea
   const o = path.S[clamp(Math.round(car.s / 2), 0, path.N - 1)], wet = car.p[1] < 1.1 && land.h(car.p[0], car.p[2]) < .3, off = car.offroad > .6 || car.flipped > .6 || (car.p[1] < o.y - 9 && !o.loop && !o.gap) || wet;
@@ -87,20 +87,28 @@ function watchLost(dt) { // off the road, upside down or in the sea
 }
 
 // ---- camera ----
-const camS = { init: false, d: new THREE.Vector3(), u: new THREE.Vector3(0, 1, 0), p: new THREE.Vector3(), fov: 70, shake: 0, h: 0 }; const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), mL = new THREE.Matrix4();
+const camS = { init: false, y: 0, vy: 0, t: new THREE.Vector3(), d: new THREE.Vector3(), u: new THREE.Vector3(0, 1, 0), p: new THREE.Vector3(), fov: 70, calm: 0, h: 0 }; const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), mL = new THREE.Matrix4();
 const CAMS = [{ n: 'Chase', d: 6.1, h: 2.05, look: 1.05, fov: 68 }, { n: 'Far chase', d: 8.4, h: 3.1, look: 1.1, fov: 64 }, { n: 'Bonnet', d: 0, h: .74, fov: 80 }];
 function camera(dt, P, Q) {
-  const C = CAMS[cfg.cam % CAMS.length], fwd = v1.set(0, 0, -1).applyQuaternion(Q), up = v2.set(0, 1, 0).applyQuaternion(Q), sp = car.speed; camS.shake *= Math.exp(-7 * dt);
+  const C = CAMS[cfg.cam % CAMS.length], fwd = v1.set(0, 0, -1).applyQuaternion(Q), up = v2.set(0, 1, 0).applyQuaternion(Q), sp = car.speed; camS.calm = Math.max(0, camS.calm - dt / 1.4); // after a hit the camera turns slowly instead of whipping round with the car
   if (g.state === 'title') { // slow helicopter shots around the demo car
     const k = Math.floor(g.t / 9) % 4, t = (g.t % 9) / 9, a = [2.4, .7, -1.2, 3.5][k] + t * .55, d = [8, 11, 7, 16][k], h = [2.2, 4.5, 1.2, 7][k]; const base = Math.atan2(fwd.x, fwd.z); v3.set(P.x + Math.sin(base + a) * d, P.y + h, P.z + Math.cos(base + a) * d); v3.y = Math.max(v3.y, land.h(v3.x, v3.z) + 1.2); cam.position.copy(v3); cam.up.set(0, 1, 0); cam.lookAt(P.x, P.y + .4, P.z); cam.fov = 46; cam.updateProjectionMatrix(); camS.init = false; return;
   }
   if (g.state === 'finish') { const a = g.finT * .35 + 2.6, b = Math.atan2(fwd.x, fwd.z), k = Math.min(1, g.finT / 1.2), d = lerp(6, 7.5, k); v3.set(P.x + Math.sin(b + a) * d, P.y + 1.7, P.z + Math.cos(b + a) * d); if (k < 1) v3.lerpVectors(camS.p, v3, k * k * (3 - 2 * k)); cam.position.copy(v3); cam.up.set(0, 1, 0); cam.lookAt(P.x, P.y + .3, P.z); cam.fov = lerp(cam.fov, 52, Math.min(1, dt * 2)); cam.updateProjectionMatrix(); return; }
   const dir = v3.copy(fwd); if (sp > 6 && car.vf > -1) { const w = car.grounded ? .74 : .85, i = 1 / Math.max(1, Math.hypot(...car.v)); dir.set(lerp(fwd.x, car.v[0] * i, w), lerp(fwd.y, car.v[1] * i, w), lerp(fwd.z, car.v[2] * i, w)).normalize(); }
-  if (!car.grounded) { up.lerp(new THREE.Vector3(0, 1, 0), .7).normalize(); }
-  if (!camS.init) { camS.d.copy(dir); camS.u.copy(up); camS.init = true; camS.fov = C.fov; camS.back = 0; }
-  const tight = path.S[clamp(Math.round(car.s / 2), 0, path.N - 1)].loop ? 16 : 8.5; camS.d.lerp(dir, 1 - Math.exp(-tight * dt)).normalize(); camS.u.lerp(up, 1 - Math.exp(-(tight - 1) * dt)).normalize();
-  const boost = car.boost > 0 ? 1 : 0; camS.back = lerp(camS.back, boost * .9 + clamp(sp * .011, 0, 1.2), 1 - Math.exp(-4 * dt)); camS.fov = lerp(camS.fov, C.fov + clamp(sp * .14, 0, 15) + boost * 6, 1 - Math.exp(-5 * dt)); const t = g.t, sh = camS.shake + clamp((sp - 85) * .0006, 0, .02) + (car.surf === 6 && car.grounded ? sp * .0008 : 0), sx = Math.sin(t * 61) * sh, sy = Math.sin(t * 73 + 2) * sh;
-  if (C.d) { const D = C.d + camS.back; camS.p.set(P.x - camS.d.x * D + camS.u.x * C.h, P.y - camS.d.y * D + camS.u.y * C.h, P.z - camS.d.z * D + camS.u.z * C.h); const floor = land.h(camS.p.x, camS.p.z) + .5; if (camS.p.y < floor) camS.p.y = floor; cam.position.copy(camS.p); v1.set(P.x + camS.u.x * C.look + camS.d.x * 5, P.y + camS.u.y * C.look + camS.d.y * 5, P.z + camS.u.z * C.look + camS.d.z * 5); mL.lookAt(cam.position, v1, camS.u); cam.quaternion.setFromRotationMatrix(mL); cam.rotateX(sy); cam.rotateY(sx); cam.rotateZ(-car.slip * .06); } else { cam.position.copy(P).addScaledVector(up, C.h).addScaledVector(v1.set(0, 0, -1).applyQuaternion(Q), -.15); camS.p.copy(cam.position); cam.quaternion.copy(Q); cam.rotateX(-.05 + sy); cam.rotateY(sx); }
+  const loop = path.S[clamp(Math.round(car.s / 2), 0, path.N - 1)].loop; if (!car.grounded) { up.lerp(new THREE.Vector3(0, 1, 0), .7).normalize(); }
+  if (!loop && (camS.calm > 0 || up.y < .4)) { up.lerp(v4.set(0, 1, 0), up.y < .4 ? 1 : camS.calm).normalize(); dir.y *= 1 - .8 * camS.calm; if (dir.lengthSq() < .05) dir.copy(camS.d); dir.normalize(); }
+  // The picture is a screen in someone's room, so it stays steady: no shake, little roll, gentle zoom, bumps filtered out.
+  if (!loop) up.lerp(v4.set(0, 1, 0), .65).normalize();
+  if (!camS.init) { camS.t.copy(dir); camS.d.copy(dir); camS.u.copy(up); camS.init = true; camS.fov = C.fov; camS.back = 0; camS.y = P.y; camS.vy = 0; }
+  const slow = 1 - .82 * Math.min(1, camS.calm * 1.5), ease = (v, to, rate) => v.lerp(to, 1 - Math.exp(-rate * dt)).normalize();
+  if (loop) { camS.t.copy(dir); ease(camS.d, dir, 16); ease(camS.u, up, 14); } else { ease(camS.t, dir, 16 * slow); ease(camS.d, camS.t, 12 * slow); ease(camS.u, up, 5); }
+  const boost = car.boost > 0 ? 1 : 0; camS.back = lerp(camS.back, boost * .5 + clamp(sp * .011, 0, 1.2), 1 - Math.exp(-2.5 * dt)); camS.fov = lerp(camS.fov, C.fov + clamp(sp * .08, 0, 8) + boost * 2, 1 - Math.exp(-2.5 * dt));
+  // height: follows slopes and jumps without lag but irons out bumps, kerbs and landings
+  if (dt > 0) { const th = Math.exp(-(loop ? 60 : 11) * dt), e = P.y - (camS.y + camS.vy * dt); if (Math.abs(e) > 2) { camS.y = P.y; camS.vy = 0; } else { camS.y += camS.vy * dt + (1 - th * th) * e; camS.vy += (1 - th) * (1 - th) * e / dt; } }
+  const y = P.y + clamp(camS.y - P.y, -.45, .45);
+  if (C.d) { const D = C.d + camS.back; camS.p.set(P.x - camS.d.x * D + camS.u.x * C.h, y - camS.d.y * D + camS.u.y * C.h, P.z - camS.d.z * D + camS.u.z * C.h); const floor = land.h(camS.p.x, camS.p.z) + .5; if (camS.p.y < floor) camS.p.y = floor; cam.position.copy(camS.p); v1.set(P.x + camS.u.x * C.look + camS.d.x * 5, y + camS.u.y * C.look + camS.d.y * 5, P.z + camS.u.z * C.look + camS.d.z * 5); mL.lookAt(cam.position, v1, camS.u); cam.quaternion.setFromRotationMatrix(mL); }
+  else { cam.position.copy(P).addScaledVector(up, C.h).addScaledVector(v1.set(0, 0, -1).applyQuaternion(Q), -.15); camS.p.copy(cam.position); qa.copy(Q); if (cam.quaternion.dot(qa) < 0) qa.set(-qa.x, -qa.y, -qa.z, -qa.w); cam.quaternion.slerp(qa, 1 - Math.exp(-(loop ? 30 : 14) * dt)); }
   cam.fov = camS.fov; cam.updateProjectionMatrix();
 }
 
@@ -125,7 +133,7 @@ const PAGES = {
     { label: 'Steering', value: pct(cfg.sens), adj: d => { adj('sens', d, 50, 150, 10); input.sens = cfg.sens / 100; } },
     { label: 'Car colour', value: cfg.livery[0].toUpperCase() + cfg.livery.slice(1), adj: d => { const L = Object.keys(LIVERIES).filter(x => x !== 'ghost'); cfg.livery = L[(L.indexOf(cfg.livery) + d + L.length) % L.length]; save(); makeCarViews(); } },
     { label: 'Music', value: pct(cfg.music), adj: d => { adj('music', d, 0, 100, 5); snd.setVol('music', cfg.music / 100); } }, { label: 'Sound effects', value: pct(cfg.sfx), adj: d => { adj('sfx', d, 0, 100, 5); snd.setVol('sfx', cfg.sfx / 100); } },
-    ...(inVR() ? [{ label: 'Screen size', value: cfg.size.toFixed(1) + ' m', adj: d => { adj('size', d, 1.4, 7, .2); tv.size = cfg.size; tv.place(); } }, { label: 'Screen distance', value: cfg.dist.toFixed(1) + ' m', adj: d => { adj('dist', d, 1.2, 6, .2); tv.dist = cfg.dist; tv.place(); } }, { label: 'Centre screen on me', go: () => { g.recenter = true; } }] : []),
+    ...(inVR() ? [{ label: 'Vibration', value: cfg.haptic ? pct(cfg.haptic) : 'Off', adj: d => { adj('haptic', d, 0, 100, 25); input.haptic = cfg.haptic / 100; } }, { label: 'Screen size', value: cfg.size.toFixed(1) + ' m', adj: d => { adj('size', d, 1, 8, .2); tv.size = cfg.size; tv.place(); } }, { label: 'Screen distance', value: cfg.dist.toFixed(1) + ' m', adj: d => { adj('dist', d, .6, 9, .2); tv.dist = cfg.dist; tv.place(); } }, { label: 'Centre screen on me', go: () => { cfg.lift = tv.lift = 0; save(); g.recenter = true; } }] : []),
     { label: 'Back', go: () => { g.page = g.pausedPage || 'main'; g.menuSel = 0; } }],
   controls: () => [{ label: 'Back', go: () => { g.page = g.pausedPage || 'main'; g.menuSel = 0; } }],
   pause: () => [{ label: 'Resume', go: resume }, { label: 'Restart', go: () => { g.pausedPage = null; startRun(false); } }, { label: 'Settings', go: () => { g.page = 'settings'; g.menuSel = 0; } }, { label: 'Controls', go: () => { g.page = 'controls'; g.menuSel = 0; } }, { label: 'Quit to title', go: toTitle }],
@@ -135,9 +143,10 @@ function pause() { if (g.state !== 'race' && g.state !== 'count') return; g.resu
 function resume() { g.state = g.resumeTo; g.pausedPage = null; input.flush(); }
 function toTitle() { g.state = 'title'; g.page = 'main'; g.pausedPage = null; g.menuSel = 0; place(car, path.startI); syncPrev(); fx.clear(); ghostV.root.visible = false; g.t = 0; }
 async function switchTrack(d) { const i = (TRACKS.indexOf(cfg.track) + d + TRACKS.length) % TRACKS.length; g.loadP = 0; await load(TRACKS[i], p => { g.loadP = p; }); toTitle(); g.menuSel = 1; }
+const uiTick = k => { snd.ui(k); input.tap('tick'); };
 function menus() {
-  const L = PAGES[g.state === 'finish' ? 'finish' : g.page](), n = L.length; if (input.take('up')) { g.menuSel = (g.menuSel + n - 1) % n; snd.ui(0); } if (input.take('down')) { g.menuSel = (g.menuSel + 1) % n; snd.ui(0); } g.menuSel = clamp(g.menuSel, 0, n - 1); const it = L[g.menuSel], ok = input.take('ok') | input.take('trig'), lf = input.take('left'), rt = input.take('right');
-  if (it.adj && (lf || rt || ok)) { it.adj(lf ? -1 : 1); snd.ui(1); } else if (ok && it.go) { snd.ui(1); it.go(); } else if (input.take('back') | input.take('menu')) { if (g.state === 'pause' && g.page === 'pause') resume(); else if (g.page !== 'main' && g.state !== 'finish') { g.page = g.pausedPage || 'main'; g.menuSel = 0; } } input.take('restart'); input.take('respawn'); input.take('cam');
+  const L = PAGES[g.state === 'finish' ? 'finish' : g.page](), n = L.length; if (input.take('up')) { g.menuSel = (g.menuSel + n - 1) % n; uiTick(0); } if (input.take('down')) { g.menuSel = (g.menuSel + 1) % n; uiTick(0); } g.menuSel = clamp(g.menuSel, 0, n - 1); const it = L[g.menuSel], ok = input.take('ok') | input.take('trig'), lf = input.take('left'), rt = input.take('right');
+  if (it.adj && (lf || rt || ok)) { it.adj(lf ? -1 : 1); uiTick(1); } else if (ok && it.go) { uiTick(1); it.go(); } else if (input.take('back') | input.take('menu')) { if (g.state === 'pause' && g.page === 'pause') resume(); else if (g.page !== 'main' && g.state !== 'finish') { g.page = g.pausedPage || 'main'; g.menuSel = 0; } } input.take('restart'); input.take('respawn'); input.take('cam');
   return L;
 }
 // a mouse, a finger or a controller's pointer can press menu rows in the window
@@ -145,7 +154,7 @@ function point(e) {
   if (tv.session || !$('intro').hidden) return; const b = canvas.getBoundingClientRect(), k = Math.min(b.width / W, b.height / H), x = (e.clientX - b.left - (b.width - W * k) / 2) / k, y = (e.clientY - b.top - (b.height - H * k) / 2) / k;
   const i = menuAt(x, y); if (i >= 0) { g.menuSel = i; input.pressed.add('ok'); }
 }
-const HELP = () => inVR() ? [['Left stick', 'Steer'], ['Right stick up, or right trigger', 'Accelerate'], ['Right stick down, or left trigger', 'Brake'], ['Tap brake while turning', 'Drift, then keep steering to hold it'], ['A', 'Back to checkpoint. Press twice to start from standstill'], ['B', 'Restart the run'], ['X', 'Change camera'], ['Y', 'Pause']] : [['Left and right arrows', 'Steer'], ['Up arrow', 'Accelerate'], ['Down arrow or Shift', 'Brake'], ['Tap brake while turning', 'Drift, then keep steering to hold it'], ['R', 'Back to checkpoint. Press twice to start from standstill'], ['Backspace', 'Restart the run'], ['C', 'Change camera'], ['Escape', 'Pause']];
+const HELP = () => inVR() ? [['Left stick', 'Steer'], ['Right stick up, or right trigger', 'Accelerate'], ['Right stick down, or left trigger', 'Brake'], ['Tap brake while turning', 'Drift, then keep steering to hold it'], ['A', 'Back to checkpoint. Press twice to start from standstill'], ['B', 'Restart the run'], ['X', 'Change camera'], ['Y', 'Pause'], ['Hold a grip while paused', 'Move the screen. Stick: distance and size']] : [['Left and right arrows', 'Steer'], ['Up arrow', 'Accelerate'], ['Down arrow or Shift', 'Brake'], ['Tap brake while turning', 'Drift, then keep steering to hold it'], ['R', 'Back to checkpoint. Press twice to start from standstill'], ['Backspace', 'Restart the run'], ['C', 'Change camera'], ['Escape', 'Pause']];
 function drawUi() {
   const h = hud, P = PAL; h.begin(); clearMenu(); if (!tv.session && !$('intro').hidden) return; post.u.dim.value = lerp(post.u.dim.value, g.state === 'pause' || (g.state === 'title' && g.page !== 'main') ? .5 : 0, .2);
   if (g.state === 'load') { h.text('Building track', 960, 520, 72, { f: 0, al: 'c' }); h.rect(660, 560, 600, 12, P.white, .2, 6); h.rect(660, 560, Math.max(12, 600 * (g.loadP || 0)), 12, P.hot, 1, 6); return; }
@@ -154,9 +163,12 @@ function drawUi() {
     if (g.page === 'main') { h.text('DRIFTLINE', 110, 292, 210, { f: 0 }); h.rect(118, 320, 470, 12, P.hot, 1, 0, .2); h.text(def.name, 112, 402, 64, { f: 0 }); h.text(def.blurb, 114, 450, 40, { c: P.white, a: .92 }); menu(h, PAGES.main(), g.menuSel, 110, 520, 560); const y = 948; let x = 112; def.medals.map((m, i) => [m, i]).reverse().forEach(([m, i]) => { h.rect(x, y, 30, 30, MEDAL[i][1], 1, 15); x += 42; x += h.text(fmt(m), x, y + 28, 38, { mono: 1 }) + 34; }); if (g.best) h.text('Your best  ' + fmt(g.best), 112, 1030, 44, { f: 0, c: P.yel }); }
   }
   if ((g.state === 'title' || g.state === 'pause') && g.page !== 'main') {
-    const L = PAGES[g.page](), H = g.page === 'controls' ? 880 : 190 + L.length * 74, w = g.page === 'controls' ? 1600 : 860, x = 960 - w / 2, y = 540 - H / 2; panel(h, x, y, w, H); h.text({ settings: 'Settings', controls: 'Controls', pause: 'Paused' }[g.page], x + 54, y + 92, 84, { f: 0 }); if (g.page === 'controls') { HELP().forEach(([a, b], i) => { h.text(a, x + 56, y + 176 + i * 72, 42, { c: P.yel }); h.text(b, x + 610, y + 176 + i * 72, 42); }); menu(h, L, g.menuSel, x + 48, y + H - 100, 360); } else menu(h, L, g.menuSel, x + 48, y + 132, w - 106);
+    const L = PAGES[g.page](), H = g.page === 'controls' ? 304 + HELP().length * 72 : 190 + L.length * 74, w = g.page === 'controls' ? 1600 : 860, x = 960 - w / 2, y = 540 - H / 2; panel(h, x, y, w, H); h.text({ settings: 'Settings', controls: 'Controls', pause: 'Paused' }[g.page], x + 54, y + 92, 84, { f: 0 }); if (g.page === 'controls') { HELP().forEach(([a, b], i) => { h.text(a, x + 56, y + 176 + i * 72, 42, { c: P.yel }); h.text(b, x + 610, y + 176 + i * 72, 42); }); menu(h, L, g.menuSel, x + 48, y + H - 100, 360); } else menu(h, L, g.menuSel, x + 48, y + 132, w - 106);
   }
   if (g.state === 'finish' && g.finT > .7) { const R = g.result, x = 1080, y = 200, a = MEDAL[R.m]; panel(h, x, y, 740, 660); h.text('Finish', x + 54, y + 98, 90, { f: 0 }); h.text(fmt(R.t), x + 52, y + 236, 142, { f: 0, mono: 1 }); if (R.pb) h.text(R.d == null ? 'First time set' : 'New best  ' + fmt(R.d, 1), x + 56, y + 296, 46, { c: P.good }); else h.text(fmt(R.d, 1) + ' to your best', x + 56, y + 296, 46, { c: P.bad }); h.rect(x + 56, y + 328, 64, 64, a[1], 1, 32); h.rect(x + 66, y + 338, 44, 44, P.ink, .25, 22); h.text(R.m < 4 ? a[0] + ' medal' : 'No medal yet', x + 142, y + 378, 56, { f: 0 }); h.text(R.m > 0 ? `${MEDAL[R.m - 1][0]} is ${fmt(def.medals[R.m - 1])}` : `Top speed ${Math.round(R.v * 3.6)} km/h`, x + 56, y + 446, 42, { c: P.dim }); menu(h, PAGES.finish(), g.menuSel, x + 48, y + 486, 630); }
+  if (inVR() && (g.state === 'title' || g.state === 'pause' || (g.state === 'finish' && g.finT > .9)) && (tv.held || g.page === 'main' || g.page === 'pause' || g.state === 'finish')) {
+    const t = tv.held ? 'Stick up or down: distance.  Left or right: size.' : 'Hold a grip button to move this screen', wd = h.width(t, 40) + 56; h.rect(960 - wd / 2, 984, wd, 64, tv.held ? P.hot : P.ink, .8, 12); h.text(t, 960, 1029, 40, { al: 'c' });
+  }
 }
 
 // ---- frame ----
@@ -164,22 +176,22 @@ const perf = { last: 0, avg: 0, n: 0, good: 0 };
 function frame(now, xf) {
   let dt = clamp((now - (perf.last || now)) / 1000, 0, .1); perf.last = now; if (g.fixedDt) dt = g.fixedDt; g.t += dt; const raw = input.read();
   if (g.state !== 'load') {
-    ctl = raw; if (g.state === 'title' || g.state === 'pause' || (g.state === 'finish' && g.finT > .9)) menus();
+    ctl = raw; if (g.state === 'title' || g.state === 'pause' || (g.state === 'finish' && g.finT > .9)) { if (tv.held) input.settle(); menus(); }
     if (g.state === 'race' || g.state === 'count') { if (input.take('menu')) pause(); if (input.take('cam')) { cfg.cam = (cfg.cam + 1) % CAMS.length; save(); camS.init = false; } if (input.take('restart')) startRun(false); if (g.state === 'race' && input.take('respawn')) respawn(g.time - (g.lastResp ?? -9) < 1.2); if (g.bot) ctl = typeof g.bot === 'function' ? g.bot(car, pilot, g) : pilot.drive(car); }
     if (g.state !== 'race' && g.state !== 'count') input.flush(); else ['ok', 'back', 'trig', 'up', 'down', 'left', 'right', 'respawn'].forEach(k => input.take(k));
     if (g.state === 'finish') g.finT += dt; g.splitT -= dt; g.goT -= dt;
-    if (g.state === 'count') { g.count -= dt; const n = Math.ceil(g.count); if (n < g.lastBeep && n > 0) { snd.beep(false); g.lastBeep = n; } if (g.count <= 0) { g.count = null; g.state = 'race'; g.goT = .8; snd.beep(true); input.rumble(.7, 180); } else { car.gas = ctl.gas; car.rpm += (.2 + .75 * ctl.gas - car.rpm) * Math.min(1, dt * 9); car.throttle = ctl.gas; } }
+    if (g.state === 'count') { g.count -= dt; const n = Math.ceil(g.count); if (n < g.lastBeep && n > 0) { snd.beep(false); input.tap('count'); g.lastBeep = n; } if (g.count <= 0) { g.count = null; g.state = 'race'; g.goT = .8; snd.beep(true); input.tap('go'); } else { car.gas = ctl.gas; car.rpm += (.2 + .75 * ctl.gas - car.rpm) * Math.min(1, dt * 9); car.throttle = ctl.gas; } }
     const run = g.state === 'race' || g.state === 'title' || g.state === 'finish'; if (run) { acc += dt; let n = 0; while (acc >= DT && n++ < 24) { syncPrev(); step(); acc -= DT; } if (n >= 24) acc = 0; } if (g.state === 'race') { watchLost(dt); g.progress = frac(car.s); }
     else if (g.state === 'count') g.progress = 0;
     const al = run ? clamp(acc / DT, 0, 1) : 1, P = poseCar(run ? dt : 0, al); if (g.state === 'race' || g.state === 'count') showGhost(g.time); else if (g.state !== 'pause') ghostV.root.visible = false;
-    if (g.state !== 'pause') camera(dt, P, carV.root.quaternion); carV.root.visible = cfg.cam !== 2 || g.state === 'title' || g.state === 'finish'; if (run) { fx.drive(car, dt); if (g.state === 'race' && car.slipPow > .35 && ((g.rT = (g.rT || 0) + dt) > .06)) { input.rumble(.12 + .2 * car.slipPow, 70, 'right'); g.rT = 0; } } fx.update(run ? dt : 0, run ? car.boost : 0, car.boostK);
+    if (g.state !== 'pause') camera(dt, P, carV.root.quaternion); carV.root.visible = cfg.cam !== 2 || g.state === 'title' || g.state === 'finish'; if (run) { fx.drive(car, dt); if (g.state === 'race' && car.drift && !g.wasDrift) input.tap('drift'); g.wasDrift = car.drift; } fx.update(run ? dt : 0, run ? car.boost : 0, car.boostK);
     snd.car(car, g.state === 'race' || g.state === 'count' || g.state === 'finish'); snd.music(g.state === 'race' ? clamp(car.speed / 90, .15, 1) : .2); stepPace(g.state === 'title' ? 3 : g.state === 'count' ? 1.5 : .7);
     U.uTime.value = g.t; cam.updateMatrixWorld(); world.update(cam.position, g.t);
     r.info.reset(); const keep = scene.children.indexOf(carV.root); void keep; shC.fit(P, 4.2, 14); shScene.add(carV.root); carV.root.updateMatrixWorld(true); fx.flames.forEach(f => { f.userData.v = f.visible; f.visible = false; }); shC.render(r, shScene); fx.flames.forEach(f => { f.visible = f.userData.v; }); scene.add(carV.root);
-    const sp = clamp((car.speed - 55) / 70, 0, 1); post.u.blur.value = g.state === 'race' ? sp * .11 + (car.boost > 0 ? .06 : 0) : 0; post.begin(); r.render(scene, cam); post.end(out);
+    const sp = clamp((car.speed - 55) / 70, 0, 1); post.u.blur.value = g.state === 'race' ? sp * .07 + (car.boost > 0 ? .03 : 0) : 0; post.begin(); r.render(scene, cam); post.end(out);
   } else { r.setRenderTarget(out); r.clear(); }
   if (hud) { drawUi(); hud.draw(r, out); }
-  if (xf) { if (g.recenter) { tv.recenter(xf); g.recenter = false; } tv.present(xf, out); tune(dt); } else toCanvas();
+  if (xf) { if (g.recenter) { tv.recenter(xf); g.recenter = false; } const ev = tv.grab(xf, dt, g.state === 'title' || g.state === 'pause' || (g.state === 'finish' && g.finT > .9)); if (ev) { input.tap('grab'); input.settle(); if (ev === 'drop') { cfg.size = Math.round(tv.size * 100) / 100; cfg.dist = Math.round(tv.dist * 100) / 100; cfg.lift = tv.lift; save(); } } tv.present(xf, out); tune(dt); } else toCanvas();
 }
 function toCanvas() { const w = canvas.width, h = canvas.height, s = Math.min(w / W, h / H), x = (w - W * s) / 2, y = (h - H * s) / 2; r.setRenderTarget(null); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, r.properties.get(out).__webglFramebuffer); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.blitFramebuffer(0, 0, W, H, x, y, x + W * s, y + H * s, gl.COLOR_BUFFER_BIT, gl.LINEAR); r.resetState(); }
 // keep the headset at full rate: shrink the 3D picture a little when frames run long, grow it back when there is room
@@ -212,5 +224,5 @@ async function boot() {
   $('status').textContent = s.ar || s.vr ? '' : 'Open this page in the Meta Quest browser to play on the big screen with your controllers.';
   $('room').onclick = () => enter('immersive-ar'); $('dark').onclick = () => enter('immersive-vr'); $('flat').onclick = () => { snd.start(); $('intro').hidden = true; canvas.focus(); input.flush(); }; raf = requestAnimationFrame(loop); g.ready = true; report.log('ready');
 }
-Object.assign(g, { frame, input, cfg, store, api: { startRun, enter, pause, get car() { return car; }, post, tv, r, out, get path() { return path; } } });
+Object.assign(g, { frame, input, cfg, store, api: { cam, startRun, enter, pause, get car() { return car; }, post, tv, r, out, get path() { return path; } } });
 boot().catch(e => { console.error(e); report.log('ERROR while loading', e); showReport(); $('status').textContent = 'Something failed while loading: ' + e.message; });
