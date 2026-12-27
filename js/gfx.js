@@ -13,7 +13,8 @@ export const U = {
   uDetail: { value: null }, uCar: { value: new THREE.Vector3() }, uCarGlow: { value: new THREE.Vector3() },
   // weather, set by weather.js, all 0 to 1: how wet things are, rain in the air, snow lying on things, how much lamps matter, floodlights on, wind (1 is normal)
   uWet: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uLamps: { value: 0 }, uFlood: { value: 0 }, uWind: { value: 1 }, uMist: { value: new THREE.Vector2(0, 10) },
-  uCarF: { value: new THREE.Vector4(0, 0, -1, 0) }, // where the car points
+  uGate: { value: new THREE.Vector4() }, uGateF: { value: new THREE.Vector4(0, 1, 9, 0) }, uCarP: { value: new THREE.Vector3(.32, .022, .004) }, // the gate ahead and the paint, for wet roads: middle of its sign and half its width; its direction x z, its height, white or blue
+  uCarF: { value: new THREE.Vector4(0, 0, -1, 0) }, // where the car points, and its brake lights
   uLampT: { value: null }, uLampB: { value: new THREE.Vector4(0, 0, 1, 1) }, uLampCol: { value: new THREE.Vector3(1, .93, .8) }, // floodlight map, see world/lamps.js
 };
 

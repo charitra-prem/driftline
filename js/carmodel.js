@@ -26,6 +26,11 @@ void main(){float x=(vL.z-(${k.z0.toFixed(4)}))*${M(k.px, 0)};vec2 a=vec2(x,1.-(
  vec2 dx=vec2(length(vec2(dFdx(x),dFdy(x))),0.),dy=vec2(0.,dx.x);vec4 t=textureGrad(uLiv,abs(normalize(vO).x)>.60?b:a,dx,dy);vec3 c=t.rgb*t.rgb*(.3*t.rgb+.7);c=respray(c);
  float w1=distance(vL.yz,vec2(-.13,-1.42))-.441,w2=distance(vL.yz,vec2(-.13,1.30))-.451,wl=min(w1,w2);float bare=max(smoothstep(.45,.55,vB),smoothstep(.0015,-.0015,wl)*step(.57,abs(vL.x)));c=mix(c,vec3(.011,.012,.014),bare);t.a=mix(t.a,0.,bare);
  vec3 n=normalize(vN);float sh=shadowS(vW,n)*shadowC(vW+n*.03);c*=1.+uFlake*pow(sat(dot(n,normalize(cameraPosition-vW))),3.)*t.a;
+#ifndef LITE
+ // metal flakes: grains that each lean a little differently and flash when they face the sun, a lamp above or the camera. Only while a grain is bigger than a pixel
+ {vec3 q=vL*260.;float px=max(length(dFdx(q)),length(dFdy(q))),on=sat(1.5-px)*t.a;if(on>0.){vec3 i=floor(q);float a=hash1(i.xy+i.z*7.3),b=hash1(i.zy+i.x*3.7+11.);vec3 v=normalize(cameraPosition-vW),f=normalize(n+(vec3(a,b,fract(a*7.+b*3.))-.5)*.75);
+  float s=pow(sat(dot(f,normalize(v+uSun))),70.)*sh*2.2+pow(sat(dot(f,normalize(v+vec3(0.,1.,0.)))),50.)*.55;c+=(c*1.6+.02)*s*on*(.5+uFlake*3.);}}
+#endif
  gl_FragColor=vec4(enc(haze(coat(c,n,vL,mix(.45,.985,t.a),mix(.03,.055,t.a),vA,sh,0.),vW)),0.);}` }); };
 const trimMat = u => mat({ vertexColors: true, uniforms: { ...u }, vs: 'attribute vec3 aMat;varying vec3 vW,vN,vC,vM,vL;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=mat3(modelMatrix)*normal;vC=color;vM=aMat;vL=position;gl_Position=projectionMatrix*viewMatrix*w;}', fs: `uniform float uBrake;varying vec3 vW,vN,vC,vM,vL;${LACQUER}
 void main(){vec3 n=normalize(vN),c0=vC;float gl=vM.x,f0=vM.y,glow=vM.z,red=step(.2,vC.r-vC.g);if(glow<.03)c0=respray(vC);
@@ -40,7 +45,7 @@ export const ghostMaterial = () => mat({ transparent: true, vs: 'varying vec3 vW
 let parts = null, wait = null; export const loadCar = () => wait ??= carParts().then(p => { parts = p; }, e => { wait = null; throw e; });
 const SPOT = [[-.87, -1.42], [.87, -1.42], [-.91, 1.3], [.91, 1.3]], paint = { uPaint: { value: new THREE.Vector3() }, uFlake: { value: 0 } }, brake = { value: 0 }; let painted, trimmed;
 // every car on the picture shares one paint; this changes it at once
-export function repaint(livery) { const [c, flake] = LIVERIES[livery] || LIVERIES.ember; paint.uPaint.value.set(...c); paint.uFlake.value = flake; }
+export function repaint(livery) { const [c, flake] = LIVERIES[livery] || LIVERIES.ember; paint.uPaint.value.set(...c); U.uCarP.value.set(...c); paint.uFlake.value = flake; }
 // 'ghost' is one light shape without separate wheels. Call loadCar first. body holds everything that leans, wheels[i].h is moved and steered, wheels[i].m turns
 export function buildCar(livery = 'ember') {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body); let wheels;

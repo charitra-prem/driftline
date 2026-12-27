@@ -14,12 +14,17 @@ export function buildLand(path, def, th) {
   // how far below the road the ground lies: just a step, so a car that runs wide can drive back on, but deep under tall walls to leave room for their scaffolding
   { const want = S.map(o => o.loop ? 2.4 : o.lip ? L.hug || 2.4 : STEP_DOWN), R = 14; S.forEach((o, i) => { let a = 0; for (let d = -R; d <= R; d++) a += want[Math.max(0, Math.min(N - 1, i + d))]; o.dep = Math.max(want[i] === STEP_DOWN ? STEP_DOWN : 0, a / (2 * R + 1)); }); }
   const water = (def.water || []), sea = L.sea || [];
+  // mountains on the horizon: crests where the noise turns, with side ridges and gullies running down from them, finer the higher they are
+  const peaks = (x, z) => {
+    const wx = x + 260 * nz.fbm(x * .0011 + 3, z * .0011 + 8, 3), wz = z + 260 * nz.fbm(x * .0011 + 17, z * .0011 + 4, 3), big = Math.min(1, Math.max(0, .42 + 1.5 * nz.fbm(x * .00055 + 2, z * .00055 + 7, 3)));
+    let h = 0, a = 1, f = .00125, w = 1, sum = 0; for (let o = 0; o < 5; o++) { let r = 1 - Math.min(1, Math.abs(nz.fbm(wx * f + o * 9.1, wz * f + o * 3.7, 1)) * 2.1); r *= r; h += r * a * w; sum += a; w = Math.min(1, r * 1.5 + .12); a *= .48; f *= 2.07; } return 60 + 560 * big * h / sum;
+  };
   // the land before the road is laid into it; it goes on for ever, so the far hills use it too
   const wild = (x, z, hills = 1) => {
     let h = L.base + L.amp * (nz.fbm(x * L.scale, z * L.scale) * 1.1 + 0.12); const rd = nz.fbm(x * L.scale * 2.3 + 40, z * L.scale * 2.3, 4); h += Math.max(0, h - L.base) * rd * 1.6;
     let shore = 0; const wob = nz.fbm(x * 0.006 + 9, z * 0.006, 4) * 70; for (const [sx, sz, d] of sea) { const l = Math.hypot(sx, sz), q = ((x - cx) * sx + (z - cz) * sz) / l - d + wob; h = mix(h, -9, sst(-70, 30, q)); shore = Math.max(shore, sst(-420, 60, q)); if (q > -70) h = Math.min(h, 9 - (q + 70) * 0.12 + rd * 3); }
     // the far rim falls away into the sea so the world has an edge you believe
-    const rr = Math.hypot(x - cx, z - cz) + wob; if (th.look) { const far = hills * sst(half + 40, half + 620, rr), out = hills * sst(half + 500, half + 2600, rr); if (far > 0) h += (1 - shore) * (far * (16 + 74 * Math.max(0, nz.fbm(x * 0.0031 + 5, z * 0.0031, 4) + 0.3)) + out * (L.peaks ?? 1) * (110 + 620 * Math.abs(nz.fbm(x * 0.00095 + 2, z * 0.00095 + 7, 5)) ** 1.15)); } else h = mix(h, -10, sst(ext * 0.86, ext * 1.02, rr));
+    const rr = Math.hypot(x - cx, z - cz) + wob; if (th.look) { const far = hills * sst(half + 40, half + 620, rr), out = hills * sst(half + 500, half + 2600, rr); if (far > 0) h += (1 - shore) * (far * (16 + 74 * Math.max(0, nz.fbm(x * 0.0031 + 5, z * 0.0031, 4) + 0.3)) + out * (L.peaks ?? 1) * peaks(x, z)); } else h = mix(h, -10, sst(ext * 0.86, ext * 1.02, rr));
     for (const w of water) { let d = 1e9; for (let k = 0; k < w.pts.length - 1; k++) { const [ax, az] = w.pts[k], [qx, qz] = w.pts[k + 1], ex = qx - ax, ez = qz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez))); d = Math.min(d, Math.hypot(x - ax - ex * t, z - az - ez * t)); } d += wob * 0.12; h = mix(-7, h, sst(w.r * 0.55, w.r * 1.7, d)); }
     return h;
   };
