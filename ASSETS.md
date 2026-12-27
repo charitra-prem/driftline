@@ -10,6 +10,15 @@ Only put files here that are free to use without conditions (CC0) or that we mad
 | `assets/ground/rock*` | Poly Haven, [rock_face_03](https://polyhaven.com/a/rock_face_03) | CC0 |
 | `assets/ground/sand*` | Poly Haven, [coast_sand_01](https://polyhaven.com/a/coast_sand_01) | CC0 |
 | `assets/sky/afternoon.webp` | Poly Haven, [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), sun lowered | CC0 |
+| `assets/ground/wood*` | Poly Haven, [weathered_brown_planks](https://polyhaven.com/a/weathered_brown_planks) | CC0 |
+| `assets/ground/snow*` | Poly Haven, [snow_02](https://polyhaven.com/a/snow_02) | CC0 |
+| `assets/sky/sunset.webp` | Poly Haven, [belfast_sunset_puresky](https://polyhaven.com/a/belfast_sunset_puresky), sun moved | CC0 |
+| `assets/sky/clearing.webp` | Poly Haven, [table_mountain_1_puresky](https://polyhaven.com/a/table_mountain_1_puresky), sun moved | CC0 |
+| `assets/sky/rain.webp` | Poly Haven, [overcast_soil_puresky](https://polyhaven.com/a/overcast_soil_puresky), sun moved | CC0 |
+| `assets/sky/mist.webp` | Poly Haven, [kloofendal_misty_morning_puresky](https://polyhaven.com/a/kloofendal_misty_morning_puresky), sun moved | CC0 |
+| `assets/sky/night.webp` | Poly Haven, [qwantani_moonrise_puresky](https://polyhaven.com/a/qwantani_moonrise_puresky), sun moved | CC0 |
+| `assets/sky/snow.webp` | Poly Haven, [mud_road_puresky](https://polyhaven.com/a/mud_road_puresky), sun moved | CC0 |
+| `assets/ground/ice*` | ambientCG, [Ice003](https://ambientcg.com/view?id=Ice003) | CC0 |
 | `assets/trees/oak*` | Poly Haven, [island_tree_02](https://polyhaven.com/a/island_tree_02), reduced with `tools/blender/tree.py` | CC0 |
 | `assets/trees/ash*` | Poly Haven, [tree_small_02](https://polyhaven.com/a/tree_small_02), reduced with `tools/blender/tree.py` | CC0 |
 | `assets/car/*` | our own, made by `tools/blender/car.py` | ours |

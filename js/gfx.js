@@ -10,11 +10,15 @@ export const U = {
   uHaze: { value: new THREE.Vector3() }, uHazeSun: { value: new THREE.Vector3() }, uFog: { value: 0.0006 }, uTime: { value: 0 },
   uEnv: { value: null }, uSky: { value: null }, uShS: { value: null }, uShC: { value: null }, uMS: { value: new THREE.Matrix4() }, uMC: { value: new THREE.Matrix4() },
   uDetail: { value: null }, uCar: { value: new THREE.Vector3() }, uCarGlow: { value: new THREE.Vector3() },
+  // weather, set by weather.js, all 0 to 1: how wet things are, rain in the air, snow lying on things, how much lamps matter, floodlights on, wind (1 is normal)
+  uWet: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uLamps: { value: 0 }, uFlood: { value: 0 }, uWind: { value: 1 }, uMist: { value: new THREE.Vector2(0, 10) },
+  uCarF: { value: new THREE.Vector4(0, 0, -1, 0) }, // where the car points
+  uLampT: { value: null }, uLampB: { value: new THREE.Vector4(0, 0, 1, 1) }, uLampCol: { value: new THREE.Vector3(1, .93, .8) }, // floodlight map, see world/lamps.js
 };
 
 export const COMMON = /* glsl */`
 precision highp float; precision highp sampler2DShadow; precision highp sampler2DArray;
-uniform vec3 uSun,uSunCol,uAmb,uBounce,uHaze,uHazeSun,uCar,uCarGlow; uniform float uFog,uTime; uniform samplerCube uEnv; uniform sampler2DShadow uShS,uShC; uniform mat4 uMS,uMC;
+uniform vec3 uSun,uSunCol,uAmb,uBounce,uHaze,uHazeSun,uCar,uCarGlow; uniform float uFog,uTime; uniform samplerCube uEnv; uniform vec4 uCarF,uLampB; uniform float uWet,uRain,uSnow,uLamps,uFlood; uniform vec2 uMist; uniform vec3 uLampCol; uniform sampler2D uLampT; uniform sampler2DShadow uShS,uShC; uniform mat4 uMS,uMC;
 float sat(float x){return clamp(x,0.,1.);}
 float hash1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float shadowS(vec3 wp,vec3 n){
@@ -29,16 +33,30 @@ float shadowC(vec3 wp){
 vec3 tone(vec3 c){float x=min(c.r,min(c.g,c.b)),o=x<.08?x-6.25*x*x:.04;c-=o;float p=max(c.r,max(c.g,c.b));if(p<.76)return c;float d=.24,np=1.-d*d/(p+d-.76);c*=np/p;float g=1.-1./(.05*(p-np)+1.);return mix(c,vec3(np),g);}
 vec3 enc(vec3 c){c*=.84;float l=dot(c,vec3(.2126,.7152,.0722));c=max(mix(vec3(l),c,1.1),0.);return pow(max(tone(c),0.),vec3(1./2.2));}
 vec3 ambient(vec3 n){return mix(uBounce,uAmb,.5+.5*n.y);}
-vec3 haze(vec3 c,vec3 wp){vec3 v=wp-cameraPosition;float d=length(v);v/=d;float f=1.-exp(-pow(d*uFog,1.35)*(1.-.35*sat(v.y*3.)));vec3 h=mix(uHaze,uHazeSun,pow(sat(dot(v,uSun)*.5+.5),6.)*.85);return mix(c,h,f*.94);}
-// alb linear, gl gloss 0..1, f0 reflectance, ao, sh sun visibility
-vec3 lit(vec3 alb,vec3 n,vec3 wp,float gl,float f0,float ao,float sh){
+vec3 haze(vec3 c,vec3 wp){vec3 v=wp-cameraPosition;float d=length(v);v/=d;float t=pow(d*uFog,1.35)*(1.-.35*sat(v.y*3.));
+  if(uMist.x>0.){float y=v.y*d,k=y/uMist.y;t+=uMist.x*exp(-max(cameraPosition.y,0.)/uMist.y)*d*(abs(k)<.01?1.:(1.-exp(-clamp(k,-4.,30.)))/k);}float f=1.-exp(-t);vec3 h=mix(uHaze,uHazeSun,pow(sat(dot(v,uSun)*.5+.5),6.)*.85);return mix(c,h,f*.94);}
+// Light of the floodlights along the road. The map holds two layers, because roads cross above each other: brightness and height, twice.
+float lampAt(vec3 wp){vec2 q=(wp.xz-uLampB.xy)*uLampB.z;if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)return 0.;vec4 t=textureLod(uLampT,q,0.);vec2 h=abs(wp.y-t.yw*uLampB.w)-vec2(4.,4.);vec2 k=t.xz*t.xz*smoothstep(7.,0.,h);return max(k.x,k.y);}
+vec3 lampLight(vec3 wp,vec3 n){return uFlood>0.?uLampCol*(uFlood*lampAt(wp)*(.45+.55*sat(n.y))):vec3(0.);}
+// The car's own headlights: two beams close together, seen as one from a few metres on
+vec3 headLight(vec3 wp,vec3 n){if(uLamps<=0.)return vec3(0.);vec3 d=wp-uCar-uCarF.xyz*2.;float l=length(d)+.01;d/=l;float c=dot(d,uCarF.xyz);if(c<.6)return vec3(0.);
+  float b=smoothstep(.80,.985,c)+.25*smoothstep(.6,.9,c);return vec3(1.,.96,.88)*(uLamps*b*(.30+.70*sat(dot(n,-d)))*2.6/(1.+l*l*.0011)*smoothstep(0.,3.,l));}
+// alb linear, gl gloss 0..1, f0 reflectance, ao, sh sun visibility. lit() adds the weather first; use lit0() where a material does its own.
+vec3 lit0(vec3 alb,vec3 n,vec3 wp,float gl,float f0,float ao,float sh){
   vec3 v=normalize(cameraPosition-wp);float nl=sat(dot(n,uSun)),nv=sat(dot(n,v));
   vec3 c=alb*(uSunCol*nl*sh+ambient(n)*ao);
   float fr=f0+(max(gl,f0)-f0)*pow(1.-nv,5.);vec3 r=reflect(-v,n);
   c+=textureLod(uEnv,r,(1.-gl)*7.).rgb*fr*ao*mix(.55,1.,sh);
   vec3 h=normalize(uSun+v);float e=exp2(1.+gl*9.);c+=uSunCol*nl*sh*pow(sat(dot(n,h)),e)*(e+8.)*.04*fr*1.5;
+  c+=alb*(lampLight(wp,n)+headLight(wp,n));
   vec3 cd=wp-uCar;c+=alb*uCarGlow*(6./(4.+dot(cd,cd)));
   return c;
+}
+float snowOn(vec3 n,vec3 wp){return uSnow*smoothstep(.30,.72,n.y+.16*sin(wp.x*1.7+wp.y*2.3)*sin(wp.z*1.9));}
+vec3 lit(vec3 alb,vec3 n,vec3 wp,float gl,float f0,float ao,float sh){
+  if(uWet>0.){float w=uWet*(.45+.55*sat(n.y));alb*=1.-.36*w;gl=mix(gl,max(gl,.74),w*.75);f0=max(f0,.025);}
+  if(uSnow>0.){float s=snowOn(n,wp);alb=mix(alb,vec3(.80,.84,.90),s);gl=mix(gl,.25,s);}
+  return lit0(alb,n,wp,gl,f0,ao,sh);
 }
 `;
 export const NOISE = /* glsl */`
@@ -59,7 +77,7 @@ export function mat(o) {
 export const solidVS = /* glsl */`
 attribute vec3 aMat; varying vec3 vW,vN,vC,vM; varying vec3 vL;
 #if defined(SWAY)||defined(CROWD)
-uniform float uTime;
+uniform float uTime,uWind;
 #endif
 #ifdef CROWD
 // people: aMat.x says which part (0 shirt, 1 skin, 2 hair, 3 trousers, 4 shoes), aMat.y is -1 or 1 on the arms. Every person gets their own colours, pose and rhythm.
@@ -82,7 +100,7 @@ void main(){vec4 p=vec4(position,1.);vec3 n=normal;vC=color;vM=aMat;vL=position;
 #endif
 vec4 w=modelMatrix*p;
 #ifdef SWAY
-  float k=SWAY*position.y*position.y;w.x+=sin(uTime*1.3+w.x*.12+w.z*.1)*k;w.z+=cos(uTime*1.1+w.z*.13)*k*.7;
+  float k=SWAY*uWind*position.y*position.y;w.x+=sin(uTime*1.3+w.x*.12+w.z*.1)*k;w.z+=cos(uTime*1.1+w.z*.13)*k*.7;
 #endif
 vW=w.xyz;vN=mat3(modelMatrix)*n;gl_Position=projectionMatrix*viewMatrix*w;}`;
 export const solidFS = /* glsl */`
@@ -149,7 +167,7 @@ export function makeDetail(r) {
 
 // --- sky ------------------------------------------------------------------------
 const SKY_FS = COMMON.replace('precision highp float;', '') + NOISE + /* glsl */`
-uniform int uFace;uniform vec3 uZen,uMid,uHor,uHill;uniform float uCov;uniform float uLdr,uSnow,uStars;
+uniform int uFace;uniform vec3 uZen,uMid,uHor,uHill;uniform float uCov;uniform float uLdr,uWhite,uStars;
 float dens(vec3 p,int o){float h=p.y;float b=vn(p*vec3(.42,.0,.42)+vec3(3.1,0,8.7))*.6+vn(p*vec3(1.1,.4,1.1))*.4;float shp=smoothstep(0.,.18,h)*smoothstep(1.7,.25,h);float d=b-(1.-uCov*.86)+shp*.32-.18;if(o>0)d-=(1.-fbm(p*2.6))*.34*(1.-shp*.35);return sat(d*4.5)*step(0.,h);}
 void main(){vec2 st=vUv*2.-1.;vec3 d;
  if(uFace==0)d=vec3(1,-st.y,-st.x);else if(uFace==1)d=vec3(-1,-st.y,st.x);else if(uFace==2)d=vec3(st.x,1,st.y);else if(uFace==3)d=vec3(st.x,-1,-st.y);else if(uFace==4)d=vec3(st.x,-st.y,1);else d=vec3(-st.x,-st.y,-1);
@@ -164,11 +182,11 @@ void main(){vec2 st=vUv*2.-1.;vec3 d;
  // sun
  float sun=smoothstep(.99965,.99985,sd);float gl=sun*step(.02,d.y);c+=uSunCol*sun*(uLdr>.5?3.:16.);
  // far hills
- float az=atan(d.z,d.x);for(int i=0;i<3;i++){float f=float(i);float hh=.012+(.06-.016*f)*pow(fbm(vec3(az*(2.2+f*1.6)+f*9.,f*4.,1.)),1.6)*(1.+.3*f);float m=smoothstep(hh+.0016,hh-.0004,d.y);vec3 hc=mix(uHill,uHaze,.62-.2*f+sat(1.-d.y/hh)*.25);hc=mix(hc,vec3(1.),uSnow*.5*smoothstep(.5,1.,d.y/hh));c=mix(c,hc,m*smoothstep(-.02,.0,d.y));}
+ float az=atan(d.z,d.x);for(int i=0;i<3;i++){float f=float(i);float hh=.012+(.06-.016*f)*pow(fbm(vec3(az*(2.2+f*1.6)+f*9.,f*4.,1.)),1.6)*(1.+.3*f);float m=smoothstep(hh+.0016,hh-.0004,d.y);vec3 hc=mix(uHill,uHaze,.62-.2*f+sat(1.-d.y/hh)*.25);hc=mix(hc,vec3(1.),uWhite*.5*smoothstep(.5,1.,d.y/hh));c=mix(c,hc,m*smoothstep(-.02,.0,d.y));}
  if(d.y<0.)c=mix(uHaze,uBounce,sat(-d.y*2.5));
  gl_FragColor=uLdr>.5?vec4(enc(c),clamp(gl+.12*pow(sat(sd),40.),0.,1.)):vec4(c,1.);}`;
 export async function makeSky(r, th, tick) {
-  const uni = { ...U, uFace: { value: 0 }, uZen: { value: cv(th.zenith) }, uMid: { value: cv(th.mid) }, uHor: { value: cv(th.horizon) }, uHill: { value: cv(th.hills) }, uCov: { value: th.cloud }, uLdr: { value: 0 }, uSnow: { value: th.snow }, uStars: { value: th.stars || 0 } };
+  const uni = { ...U, uFace: { value: 0 }, uZen: { value: cv(th.zenith) }, uMid: { value: cv(th.mid) }, uHor: { value: cv(th.horizon) }, uHill: { value: cv(th.hills) }, uCov: { value: th.cloud }, uLdr: { value: 0 }, uWhite: { value: th.snow }, uStars: { value: th.stars || 0 } };
   const env = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false });
   const sky = new THREE.WebGLCubeRenderTarget(1024, { type: THREE.UnsignedByteType, depthBuffer: false });
   const p = new Pass(SKY_FS, uni); U.uEnv.value = null;

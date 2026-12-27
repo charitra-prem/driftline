@@ -37,8 +37,8 @@ export function buildLand(path, def, th) {
 
 export function landMeshes(land, th, group) {
   const { W, H, step, X0, Z0, near } = land, CH = 30, vs = /* glsl */`attribute float aN;varying vec3 vW,vN;varying float vR;void main(){vW=position;vN=normal;vR=aN;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`;
-  const m = mat({ vs, uniforms: { uG0: { value: cv(th.grass[0]) }, uG1: { value: cv(th.grass[1]) }, uG2: { value: cv(th.grass[2]) }, uC0: { value: cv(th.cliff[0]) }, uC1: { value: cv(th.cliff[1]) }, uSand: { value: cv(th.sand) }, uSnow: { value: th.snow } }, fs: NOISE + /* glsl */`
-    varying vec3 vW,vN;varying float vR;uniform highp sampler2DArray uDetail;uniform vec3 uG0,uG1,uG2,uC0,uC1,uSand;uniform float uSnow;
+  const m = mat({ vs, uniforms: { uG0: { value: cv(th.grass[0]) }, uG1: { value: cv(th.grass[1]) }, uG2: { value: cv(th.grass[2]) }, uC0: { value: cv(th.cliff[0]) }, uC1: { value: cv(th.cliff[1]) }, uSand: { value: cv(th.sand) }, uWhite: { value: th.snow } }, fs: NOISE + /* glsl */`
+    varying vec3 vW,vN;varying float vR;uniform highp sampler2DArray uDetail;uniform vec3 uG0,uG1,uG2,uC0,uC1,uSand;uniform float uWhite;
     void main(){vec3 n=normalize(vN);vec4 a=texture(uDetail,vec3(vW.xz*.11,3.)),b=texture(uDetail,vec3(vW.xz*.013,6.)),d=texture(uDetail,vec3(vW.xz*.0021,6.));
      float mac=b.r*2.-.86,big=sat((d.r-.42)*6.+.5);vec3 g=mix(mix(uG2,uG0,sat(mac*2.2+.4)),uG1,big*.75);g*=.55+.95*a.r;
      float dist=length(vW-cameraPosition);
@@ -47,7 +47,7 @@ export function landMeshes(land, th, group) {
      float s=smoothstep(3.1,1.7,vW.y+(b.r-.42)*4.)*(1.-w*.6);c=mix(c,uSand*(.82+.4*a.r),s);c*=mix(1.,.62,smoothstep(.4,-.6,vW.y));
      vec2 nn=(mix(a.ba,k.ba,w)-.5)*(.9-.7*sat(dist/160.));n=normalize(n+vec3(nn.x,0.,nn.y));
      float ao=mix(.62,1.,smoothstep(-6.,7.,vR));float sh=shadowS(vW,n);
-     vec3 o=lit(c,n,vW,mix(.12,.45,uSnow*(1.-w)),.02,ao,sh);
+     vec3 o=lit(c,n,vW,mix(.12,.45,uWhite*(1.-w)),.02,ao,sh);
      vec3 v=normalize(vW-cameraPosition);o+=g*uSunCol*(1.-w)*(1.-s)*sh*.16*pow(1.-sat(-v.y),6.)*sat(dot(v,uSun)*.5+.6);
      gl_FragColor=vec4(enc(haze(o,vW)),0.);}` });
   m.uniforms.uDetail = U.uDetail;

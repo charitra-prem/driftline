@@ -14,14 +14,14 @@ export function skyEnv(r, s) {
   U.uEnv.value = null; for (let i = 0; i < 6; i++) { p.u.uFace.value = i; p.render(r, env, i); } r.setRenderTarget(null); U.uEnv.value = env.texture; return env;
 }
 
-const SURF = /* glsl */`uniform highp sampler2DArray uSurf,uSurfN;uniform vec4 uCarF;
+const SURF = /* glsl */`uniform highp sampler2DArray uSurf,uSurfN;
 vec3 col(vec2 u,float l){vec3 c=texture(uSurf,vec3(u,l)).rgb;return c*c;}
 // soft shade under the car, which the sun's shadow map knows nothing about
 float under(vec3 p){vec3 d=p-uCar;vec2 q=vec2(dot(d.xz,vec2(-uCarF.z,uCarF.x)),dot(d.xz,uCarF.xz));q=max(abs(q)-vec2(.72,1.75),0.);return mix(1.,.12+.88*smoothstep(0.,.75,length(q)),smoothstep(1.5,.6,abs(d.y)));}
 `;
-export const carF = { value: new THREE.Vector4(0, 0, -1, 0) };
+export const carF = U.uCarF;
 // Tarmac with worn paint, kerbs in the bends and dirt gathering at the edges. aS: across, along, half width, how much of a bend.
-export const roadMat = s => mat({ uniforms: { ...s, uCarF: carF }, vs: 'attribute vec4 aS;varying vec3 vW,vN;varying vec4 vS;void main(){vW=position;vN=normal;vS=aS;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fs: SURF + /* glsl */`
+export const roadMat = s => mat({ uniforms: { ...s }, vs: 'attribute vec4 aS;varying vec3 vW,vN;varying vec4 vS;void main(){vW=position;vN=normal;vS=aS;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fs: SURF + /* glsl */`
 varying vec3 vW,vN;varying vec4 vS;
 float ln(float x,float c,float w){float f=fwidth(x)*.8+1e-4;return smoothstep(w+f,w-f,abs(x-c))*min(1.,w/f+.35);}
 void main(){float u=vS.x,s=vS.y,hw=vS.z,au=abs(u),edge=hw-au;vec3 n=normalize(vN);float dist=length(vW-cameraPosition);vec2 uv=vec2(u,s)/2.4;
@@ -42,7 +42,7 @@ void main(){float u=vS.x,s=vS.y,hw=vS.z,au=abs(u),edge=hw-au;vec3 n=normalize(vN
  n=normalize(n+R*nn.x+T*nn.y);float un=under(vW);vec3 o=lit(c,n,vW,gl,.036,un,shadowS(vW,normalize(vN))*shadowC(vW)*mix(.4,1.,un));gl_FragColor=vec4(enc(haze(o,vW)),0.);}` });
 
 // Land: grass that breaks up into dry earth, and rock where it gets steep. aG: height above the road's level near it, bareness.
-export const landMat = s => mat({ uniforms: { ...s, uCarF: carF }, vs: 'attribute float aG;varying float vG;varying vec3 vW,vN;void main(){vW=position;vN=normal;vG=aG;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fs: SURF + /* glsl */`
+export const landMat = s => mat({ uniforms: { ...s }, vs: 'attribute float aG;varying float vG;varying vec3 vW,vN;void main(){vW=position;vN=normal;vG=aG;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fs: SURF + /* glsl */`
 varying vec3 vW,vN;varying float vG;
 void main(){vec3 n=normalize(vN);float dist=length(vW-cameraPosition);vec2 p=vW.xz;float far=smoothstep(25.,140.,dist);
  vec3 g1=col(p*.31,1.),g2=col(p.yx*.043+.4,1.),d1=col(p*.27,2.),mac=texture(uSurf,vec3(p*.0061,1.)).rgb,mc2=texture(uSurf,vec3(p.yx*.0017+.2,3.)).rgb;

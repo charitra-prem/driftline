@@ -1,7 +1,11 @@
 // A theme is the place a track sits in: light, sky, palette, landscape shape and planting.
+// `look: 1` means the place is made in the new look (photographed ground, js/look.js, with weather, js/weather.js). It only counts when the address
+// has ?new in it, until the world, the trees and the car are all ready.
 // Colours are sRGB hex. A new track picks one by name; add a new look by adding an entry.
+export const NEW = typeof location !== 'undefined' && new URLSearchParams(location.search).has('new');
 export const THEMES = {
   coast: {
+    look: NEW && 1, weathers: ['afternoon', 'sunset', 'clearing', 'rain', 'mist', 'night'],
     sun: [-0.52, 0.5, 0.42], sunCol: '#ffdfae', sunPow: 3.5, amb: '#9cc4f2', ambPow: 0.95, bounce: '#86966a', bouncePow: 0.45,
     zenith: '#1766c8', mid: '#5fb2ee', horizon: '#d6ecf5', haze: '#b9d9ee', hazeSun: '#ffe2b4', fog: 0.00052, cloud: 0.5, hills: '#6f9fbd',
     grass: ['#4f9a34', '#7fb043', '#37792f'], cliff: ['#c9a274', '#94694a'], sand: '#f0d9a2', snow: 0, water: ['#0a5f86', '#27c4c0'], waterLevel: 0,
