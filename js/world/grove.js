@@ -1,12 +1,13 @@
 // Draws thousands of trees or rocks. Near ones are full shapes, far ones simple; the two fade into each other. Only what the camera can see is sent to be drawn.
 import { THREE } from '../gfx.js';
+import { LITE } from '../quality.js';
 import { M4, V3 } from './util.js';
 
 const _q = new THREE.Quaternion(), _y = new V3(0, 1, 0), _p = new V3(), _s = new V3(), BAND = 7;
 const view = { box: new THREE.Frustum(), m: new M4(), p: new M4(), sp: new THREE.Sphere(), pos: new V3(1e9, 0, 0), dir: new V3(), was: new V3() };
 export class Grove {
   // near and far: lists of { geo, mat, shadow } drawn for each one. cut: where near turns into far. max: beyond this nothing is drawn. name: for test/clip.mjs
-  constructor(name, near, far, cut, max, height) { Object.assign(this, { name, cut, max, height, parts: [near, far], items: [] }); }
+  constructor(name, near, far, cut, max, height) { if (LITE) { cut *= .6; max *= .55; } Object.assign(this, { name, cut, max, height, parts: [near, far], items: [] }); }
   add(x, y, z, turn, s, sy, col) { this.items.push({ x, y, z, h: this.height * sy, m: new M4().compose(_p.set(x, y, z), _q.setFromAxisAngle(_y, turn), _s.set(s, sy, s)).elements, c: col }); }
   build(group, order) {
     const n = this.items.length; this.sets = []; if (!n) return;

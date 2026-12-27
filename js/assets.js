@@ -1,13 +1,16 @@
 // Loading of pictures and shapes from assets/. Where each one came from is written in ASSETS.md.
 import { THREE, U } from './gfx.js';
+import { LITE } from './quality.js';
+// phones load half-size copies (tools/half.py); bark is small already
+const half = f => LITE && f.endsWith('.webp') && !f.endsWith('-bark.webp') ? 'half/' + f : f;
 const url = f => new URL('../assets/' + f, import.meta.url).href;
-const picture = async f => { const q = await fetch(url(f)); if (!q.ok) throw new Error('missing ' + f); return createImageBitmap(await q.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'flipY' }); };
-const finish = (t, o) => { t.generateMipmaps = o.mip !== false; t.minFilter = o.mip === false ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.wrapS = o.repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.wrapT = o.repeat === 'x' ? THREE.ClampToEdgeWrapping : t.wrapS; t.anisotropy = o.aniso ?? 4; t.flipY = false; t.needsUpdate = true; return t; };
+const picture = async f => { const q = await fetch(url(half(f))); if (!q.ok) throw new Error('missing ' + f); return createImageBitmap(await q.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'flipY' }); };
+const finish = (t, o) => { t.generateMipmaps = o.mip !== false; t.minFilter = o.mip === false ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.wrapS = o.repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.wrapT = o.repeat === 'x' ? THREE.ClampToEdgeWrapping : t.wrapS; t.anisotropy = LITE ? Math.min(4, o.aniso ?? 2) : o.aniso ?? 4; t.flipY = false; t.needsUpdate = true; return t; };
 export async function texture(f, o = {}) { return finish(new THREE.Texture(await picture(f)), o); }
 
 // The ground surfaces, one layer each, so one draw can mix them: colour in one stack, normal and roughness in the other.
 export const SURFACES = ['asphalt', 'grass', 'dirt', 'rock', 'sand', 'wood', 'snow', 'ice'];
-export async function surfaces(size = 1024) {
+export async function surfaces(size = LITE ? 512 : 1024) {
   const stack = async end => {
     const im = await Promise.all(SURFACES.map(n => picture(`ground/${n}${end}.webp`))), c = new OffscreenCanvas(size, size), x = c.getContext('2d', { willReadFrequently: true }), all = new Uint8Array(size * size * 4 * im.length);
     im.forEach((p, i) => { x.drawImage(p, 0, 0, size, size); all.set(x.getImageData(0, 0, size, size).data, size * size * 4 * i); p.close(); });

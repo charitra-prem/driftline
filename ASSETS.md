@@ -28,6 +28,7 @@ Only put files here that are free to use without conditions (CC0) or that we mad
 | `assets/trees/quiver*` | Poly Haven, [quiver_tree_01](https://polyhaven.com/a/quiver_tree_01), reduced with `tools/blender/tree.py` | CC0 |
 | `assets/rocks/*` | Poly Haven, [namaqualand_boulder_02](https://polyhaven.com/a/namaqualand_boulder_02), [_03](https://polyhaven.com/a/namaqualand_boulder_03) and [_04](https://polyhaven.com/a/namaqualand_boulder_04), reduced with `tools/blender/rocks.py` | CC0 |
 | `assets/car/*` | our own, made by `tools/blender/car.py` | ours |
+| `assets/half/*` | half-size copies of the pictures above for phones, made by `tools/half.py` | same as the original |
 
 ## Making them again
 

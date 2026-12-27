@@ -1,5 +1,6 @@
 // The new look's materials: photographed surfaces, scanned trees, lacquered car. Light, shadows and haze stay those of gfx.js.
 import { cv, mat, NOISE, Pass, THREE, U } from './gfx.js';
+import { LITE } from './quality.js';
 // the sky picture in use: weather.js swaps it
 export const PANO_U = { uPano: { value: null }, uPanoSun: { value: 0 }, uSunAz: { value: 0 }, uPanoPow: { value: 1 } };
 const PANO = /* glsl */`uniform sampler2D uPano;uniform float uPanoSun,uSunAz,uPanoPow;
@@ -12,7 +13,7 @@ export function skyDome(s) {
 // The same sky as a cube with blurred copies, which is what everything shiny reflects.
 let env;
 export function skyEnv(r, s) {
-  env ??= new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false });
+  env ??= new THREE.WebGLCubeRenderTarget(LITE ? 256 : 512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false });
   const p = new Pass('uniform int uFace;uniform vec3 uHaze,uBounce;\n' + PANO + 'void main(){vec2 st=vUv*2.-1.;vec3 d;if(uFace==0)d=vec3(1,-st.y,-st.x);else if(uFace==1)d=vec3(-1,-st.y,st.x);else if(uFace==2)d=vec3(st.x,1,st.y);else if(uFace==3)d=vec3(st.x,-1,-st.y);else if(uFace==4)d=vec3(st.x,-st.y,1);else d=vec3(-st.x,-st.y,-1);d=normalize(d);vec3 c=mix(uBounce*.45,min(pano(d),vec3(12.*uPanoPow)),smoothstep(-.02,.03,d.y));gl_FragColor=vec4(c,1.);}', { ...s, uFace: { value: 0 }, uHaze: U.uHaze, uBounce: U.uBounce });
   U.uEnv.value = null; for (let i = 0; i < 6; i++) { p.u.uFace.value = i; p.render(r, env, i); } r.setRenderTarget(null); U.uEnv.value = env.texture; return env;
 }
@@ -60,9 +61,15 @@ void main(){vec3 n=normalize(vN);float dist=length(vW-cameraPosition);vec2 p=vW.
 // Standing water: where it gathers, how the surface shines there, and rings from falling drops. Used by the road and the land.
 const WATER = /* glsl */`
 float puddle(vec3 p,vec3 n,float k){float a=texture(uSurf,vec3(p.xz*.017,2.)).g*1.5+texture(uSurf,vec3(p.zx*.0061+.37,3.)).g*.9;return uWet*smoothstep(.62-.16*k,.80-.16*k,a)*smoothstep(.955,.99,n.y);}
+
+#ifdef LITE
+vec2 rings(vec3 p,float dist){return vec2(0.);}
+vec3 streaks(vec3 p,vec3 r,float gl,float fr){return vec3(0.);}
+#else
 vec2 rings(vec3 p,float dist){if(uRain<=0.||dist>38.)return vec2(0.);vec2 g=vec2(0.);for(int i=0;i<2;i++){vec2 q=p.xz*(1.9+float(i)*.9)+float(i)*3.7,c=floor(q),f=fract(q)-.5;float h=hash1(c+float(i)*17.),t=fract(uTime*1.25+h*7.);vec2 o=f-(vec2(fract(h*31.),fract(h*57.))-.5)*.5;float r=length(o)+1e-4;g+=o/r*sin((r-t*.42)*46.)*smoothstep(.09,0.,abs(r-t*.42))*(1.-t);}return g*.30*uRain*smoothstep(38.,18.,dist);}
 // floodlights mirrored in a shiny surface: long streaks towards the viewer
 vec3 streaks(vec3 p,vec3 r,float gl,float fr){if(uFlood<=0.)return vec3(0.);if(r.y>.24||r.y<.05)return vec3(0.);float k=11./r.y;float a=lampAt(vec3(p.x+r.x*k,p.y,p.z+r.z*k));return uLampCol*uFlood*pow(a,9.)*fr*gl*gl*1.6*smoothstep(.24,.10,r.y);}
+#endif
 `;
 // The road in every surface: 0 tarmac, 1 dirt, 2 ice, 3 grass, 4 neon, 5 wood. aS: across, along, half width, surface. aK: how much of a bend. aL: how far up a tall wall, light of festive lamps.
 export const FRESH = { value: 0 }; // snow on the road itself, only while it snows
@@ -111,7 +118,13 @@ export const groundMat = (s, th) => { const g = th.ground || {}; return mat({ un
 varying vec3 vW,vN;varying float vR;uniform vec3 uT0,uT1,uRk,uEarth;uniform vec4 uCfg;
 void main(){vec3 gn=normalize(vN),n=gn;float dist=length(vW-cameraPosition);vec2 p=vW.xz;float far=smoothstep(25.,140.,dist),L=uCfg.x;
  vec3 g1=col(p*.31,L),g2=col(p.yx*.043+.4,L),d1=col(p*.27,2.),mac=texture(uSurf,vec3(p*.0061,1.)).rgb,mc2=texture(uSurf,vec3(p.yx*.0017+.2,3.)).rgb;
- vec3 cl=texture(uSurf,vec3(p.yx*.027+.13,2.)).rgb,cm=texture(uSurf,vec3(p*.083,3.)).rgb; // patches of some 10 m, clumps of some 3 m
+
+#ifdef LITE
+ vec3 cl=mc2,cm=mac;
+#else
+ vec3 cl=texture(uSurf,vec3(p.yx*.027+.13,2.)).rgb,cm=texture(uSurf,vec3(p*.083,3.)).rgb;
+#endif
+ // patches of some 10 m, clumps of some 3 m
  vec3 g=mix(g1,g2*1.02,.35+.45*far);float l=dot(g,vec3(.3,.55,.15));
  vec3 grass=l*mix(uT0,uT1,sat((mac.r-.42)*2.6+(mc2.g-.36)*1.6))*.80;grass*=.50+1.15*mac.g;
  if(L<1.5){float tall=smoothstep(3.5,8.,vR+(cm.r-.4)*9.),pt=sat((cl.g-.30)*3.4),kl=sat((cm.g-.30)*3.);grass*=mix(1.04,mix(.60,1.02,kl),tall)*(.72+1.25*l);grass=mix(grass,grass*vec3(.70,.86,.62),pt*.75);grass=mix(grass,vec3(dot(grass,vec3(.4,.5,.1)))*vec3(1.30,1.06,.56),sat((mc2.r-.40)*3.+(cl.r-.42)*2.4-.1)*.62);}
@@ -148,7 +161,7 @@ const LEAF = `// snow lies in clumps on the boughs, more towards the top, and th
 // the picture's alpha says how much of the pixel a leaf covers; what is written is 0, because alpha in the scene means glow
 const cutout = m => Object.assign(m, { alphaToCoverage: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor });
 export const leafMat = (t, defines = {}) => cutout(mat({ defines, uniforms: { uCards: { value: t.cards } }, side: THREE.DoubleSide, vs: TREE_VS, fs: /* glsl */`uniform sampler2D uCards;varying vec2 vU;varying vec3 vW,vN,vC;varying float vA,vF;${FADE}${LEAF}
-  void main(){vec4 t=texture2D(uCards,vU,-.6);vec2 dx=dFdx(vU)*2048.,dy=dFdy(vU)*2048.;float lod=max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy))));float a=t.a*(1.+lod*.20);a=sat((a-.42)/max(fwidth(a),.08)+.5)*thin();if(a<.04)discard;
+  void main(){vec4 t=texture2D(uCards,vU,-.6);vec2 dx=dFdx(vU)*${LITE ? '1024.' : '2048.'},dy=dFdy(vU)*${LITE ? '1024.' : '2048.'};float lod=max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy))));float a=t.a*(1.+lod*.20);a=sat((a-.42)/max(fwidth(a),.08)+.5)*thin();if(a<.04)discard;
    gl_FragColor=vec4(enc(haze(foliage(t.rgb,normalize(vN),vA,1.),vW)),a);}` }));
 // The whole tree as one picture that turns to the camera. It holds eight sides, and which way each spot faces, so sun and weather work on it as on a real one.
 export const farMat = (t, defines = {}) => cutout(mat({ defines, uniforms: { uCards: { value: t.cards }, uSides: { value: t.sides }, uStrip: { value: t.strip } }, side: THREE.DoubleSide, vs: /* glsl */`
@@ -157,7 +170,7 @@ export const farMat = (t, defines = {}) => cutout(mat({ defines, uniforms: { uCa
    vW=o+vR*position.x*s+vec3(0.,position.y*h,0.);vW+=vR*smoothstep(1.,9.,position.y)*uWind*.05*sin(uTime*1.1+o.x);vU=uv;SETTINT gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`, fs: /* glsl */`
   uniform sampler2D uCards;uniform float uSides,uStrip;varying vec2 vU,vS;varying vec3 vW,vR,vT,vC;varying float vM,vF;${FADE}${LEAF}
   void main(){vec2 u=clamp(vU,.004,.996),k=vec2(1./uSides,uStrip),dx=dFdx(vU)*k*.75,dy=dFdy(vU)*k*.75;vec2 p=(vec2(vS.x,1.)+u)*k,q=(vec2(vS.y,1.)+u)*k;vec4 A=textureGrad(uCards,p,dx,dy),B=textureGrad(uCards,q,dx,dy);float m=sat(vM*B.a/max(mix(A.a,B.a,vM),.02));
-   float al=mix(A.a,B.a,vM);vec2 g=dx*2048.;float lod=max(0.,log2(length(g)+1e-5));float a=sat((al*(1.+.22*lod)-.38)/max(fwidth(al),.10)+.5)*thin();if(a<.04)discard;
+   float al=mix(A.a,B.a,vM);vec2 g=dx*${LITE ? '1024.' : '2048.'};float lod=max(0.,log2(length(g)+1e-5));float a=sat((al*(1.+.22*lod)-.38)/max(fwidth(al),.10)+.5)*thin();if(a<.04)discard;
    vec3 w=mix(textureGrad(uCards,p-vec2(0.,k.y),dx,dy).rgb,textureGrad(uCards,q-vec2(0.,k.y),dx,dy).rgb,m);vec2 e=w.rg*2.-1.;vec3 n=normalize(vR*e.x+vec3(0.,1.,0.)*e.y+vT*sqrt(max(.04,1.-dot(e,e))));
    gl_FragColor=vec4(enc(haze(foliage(mix(A.rgb,B.rgb,m),n,w.b,1.),vW)),a);}` }));
 export const leafShadow = t => new THREE.ShaderMaterial({ uniforms: { uCards: { value: t.cards } }, side: THREE.DoubleSide, colorWrite: false, vertexShader: 'varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);}', fragmentShader: 'uniform sampler2D uCards;varying vec2 vU;void main(){if(texture2D(uCards,vU).a<.4)discard;gl_FragColor=vec4(1.);}' });
