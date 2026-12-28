@@ -17,6 +17,7 @@ import { NearShadows } from '../ultra.js';
 import { drawShowroom } from './showroom.js';
 
 export const near = g.near = ULTRA ? new NearShadows() : null; // the experiment's sharp shadows
+const pace = { n: 0, at: 0, fps: 0 }; // the near-real test shows its speed
 export const perf = { last: 0, avg: 0, n: 0, good: 0 };
 export function frame(now, xf) {
   shape(!!xf);
@@ -41,7 +42,8 @@ export function frame(now, xf) {
     const sp = clamp((car.speed - 55) / 70, 0, 1); post.u.blur.value = g.state === 'race' ? sp * .07 + (car.boost > 0 ? .03 : 0) : 0; if (!ULTRA) world.mirror?.(r, scene, cam); post.begin(cam); r.render(scene, cam); post.end(out, carV.root);
     }
   } else { wait(); if (tv.session || $('intro').hidden) { r.setRenderTarget(out); r.clear(); } } // the start page keeps the last picture while a track is built
-  if (hud) { drawUi(); hud.draw(r, out); }
+  if (ULTRA) { pace.n++; if (now - pace.at > 1000) { pace.fps = pace.at ? Math.round(pace.n * 1000 / (now - pace.at)) : 0; pace.n = 0; pace.at = now; } }
+  if (hud) { drawUi(); if (ULTRA && g.state !== 'load') hud.text(`Near-real test, ${pace.fps} pictures a second`, 44, 1052, 26, { a: .8 }); hud.draw(r, out); }
   if (xf && !tv.session) return; // a menu row just ended the headset view
   if (xf) { if (g.recenter) { tv.recenter(xf); g.recenter = false; } const ev = tv.grab(xf, dt, g.state === 'title' || g.state === 'pause' || (g.state === 'finish' && g.finT > .9)); if (ev) { input.tap('grab'); input.settle(); if (ev === 'drop') { cfg.size = Math.round(tv.size * 100) / 100; cfg.dist = Math.round(tv.dist * 100) / 100; cfg.lift = tv.lift; save(); } } tv.present(xf, out); tune(dt); } else { toCanvas(); if (isPhone && $('intro').hidden) tune(dt, 60); }
 }
