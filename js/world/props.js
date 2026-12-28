@@ -16,7 +16,10 @@ export function props(path, land, th, def, group, place, kit) {
     const o = S[i], F = [o.f[0], 0, o.f[2]], l = Math.hypot(F[0], F[2]); F[0] /= l; F[2] /= l; const R = [-F[2] * sd, 0, F[0] * sd], y0 = o.y + 1.6, base = o.w / 2 + 15, deep = rows * 1.5; const P = (a, b, h) => [o.x + F[0] * a + R[0] * b, y0 + h, o.z + F[2] * a + R[2] * b];
     let gy = 1e9; for (const a of [-len / 2, len / 2]) for (const b of [base, base + deep]) { const q = P(a, b, 0); gy = Math.min(gy, land.h(q[0], q[2])); } const hh = Math.max(2, y0 - gy + 2), seat = acc.map(v => v * 0.8), step = conc.map(v => v * 0.8), face = Math.atan2(-R[0], -R[2]), mid = P(0, base + deep / 2, 0);
     if (!place.tryBox(place.box('grandstand', mid[0], mid[2], F[0], F[2], len / 2 + 1, deep / 2 + 2.4, y0 - hh - 1, y0 + 12.6 + Math.max(0, rows - 7) * .75), { keep: 2 })) return false;
-    { const h0 = y0 - hh - 1, h1 = y0 + 11.6; place.solids.box([mid[0], (h0 + h1) / 2, mid[2]], F, [0, 1, 0], R, [len / 2 + .6, (h1 - h0) / 2, deep / 2 + 1.7], 'grandstand'); }
+    if (ULTRA && L) { // up to the boards on the roof, and from the wire fence in front, whose top leans over
+      const h0 = y0 - hh - 1, h1 = y0 + rows * .75 + 8, b0 = base - 3.5, b1 = base + deep + 1.7, m = P(0, (b0 + b1) / 2, 0), t = P(0, base - 3.8, 0);
+      place.solids.box([m[0], (h0 + h1) / 2, m[2]], F, [0, 1, 0], R, [len / 2 + 1.2, (h1 - h0) / 2, (b1 - b0) / 2], 'grandstand'); place.solids.box([t[0], y0 + 2.4, t[2]], F, [0, 1, 0], R, [len / 2, .4, .4], 'grandstand');
+    } else { const h0 = y0 - hh - 1, h1 = y0 + 11.6; place.solids.box([mid[0], (h0 + h1) / 2, mid[2]], F, [0, 1, 0], R, [len / 2 + .6, (h1 - h0) / 2, deep / 2 + 1.7], 'grandstand'); }
     if (L) return void (ULTRA ? stadium : terrace)(g, boards, P, F, R, sd, len, rows, base, hh, r, (q, r) => people.push([...q, r(), face + (r() - .5) * .7]));
     for (let k = 0; k < rows; k++) {
       const d = base + k * 1.5, h = k * 0.75; g.box(P(0, d, h - 0.6), len / 2, 0.6, 0.75, step, PL, F, R);
