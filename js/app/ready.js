@@ -22,6 +22,7 @@ export function getReady(ms) {
     if (!J.draw) { world.update(eye.position, g.t, eye); J.draw = leaves().filter(o => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; }); J.half = J.all / 2; J.n = J.draw.length || 1; }
     const S = post.scene; S.scissor.set(0, 0, 8, 8); S.scissorTest = true; eye.layers.set(5);
     while (J.draw.length && performance.now() < end) { const some = J.draw.splice(-6); const masks = some.map(o => o.layers.mask); some.forEach(o => o.layers.set(5)); r.setRenderTarget(S); r.render(scene, eye); some.forEach((o, i) => { o.layers.mask = masks[i]; }); J.done = J.half * (2 - J.draw.length / J.n); }
+    S.scissorTest = false; // or the race would only be drawn in that corner
     if (!J.draw.length) J.finished = true;
   }
   r.setRenderTarget(was); if (J.finished && next) { const f = next; next = null; f(); }

@@ -65,7 +65,7 @@ export class UltraPost {
     this.off = {}; this.was = new M4(); this.now = new M4(); this.cam = null; this.keep = [new M4(), new M4()];
   }
   begin(cam, car) {
-    const { r, scene } = this; this.n++; U.uFrame.value = this.n % 64; this.cam = cam; r.setRenderTarget(scene); r.clear(); if (!cam) return; if (car) { if (this.carM) U.uCarWas.value.copy(car.matrixWorld).invert().premultiply(this.carM); else U.uCarWas.value.identity(); }
+    const { r, scene } = this; this.n++; U.uFrame.value = this.n % 64; this.cam = cam; scene.scissorTest = false; r.setRenderTarget(scene); r.clear(); if (!cam) return; if (car) { if (this.carM) U.uCarWas.value.copy(car.matrixWorld).invert().premultiply(this.carM); else U.uCarWas.value.identity(); }
     this.now.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse.copy(cam.matrixWorld).invert()); this.keep[0].copy(cam.projectionMatrix); this.keep[1].copy(cam.projectionMatrixInverse);
     const i = this.n % 16 + 1, j = this.taP.u.jit.value.set(halton(i, 2) - .5, halton(i, 3) - .5); cam.projectionMatrix.elements[8] -= j.x * 2 / this.w; cam.projectionMatrix.elements[9] -= j.y * 2 / this.h; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
   }
