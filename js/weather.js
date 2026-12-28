@@ -15,6 +15,8 @@ export const WEATHER = {
   night: { name: 'Night', sky: 'night', at: .60071, h: 30, pow: .075, sun: ['#9fb9ff', .42], amb: ['#4a64a4', .30], bounce: ['#2c3550', .2], haze: '#1b2942', hazeSun: ['#31456b', 1], fog: .0009, wet: .5, lamps: 1, flood: 1.25, wind: .7, shafts: 1.4, grade: { dark: [.90, 1.01, 1.18], light: [1.07, 1.01, .90], sat: 1.16, con: .22, vig: .28 } },
   snownight: { name: 'Snowy night', sky: 'night', at: .60071, h: 30, pow: .09, sun: ['#9fb9ff', .6], amb: ['#5672b8', .44], bounce: ['#3a4a74', .3], haze: '#24365a', hazeSun: ['#3a5180', 1], fog: .0013, snow: .7, flakes: 1, lamps: 1, flood: 1.25, wind: .6, grade: { dark: [.86, .97, 1.16], light: [1.06, 1.01, .92], sat: 1.10, con: .20, vig: .28 } },
   snowfall: { name: 'Snowfall', sky: 'snow', at: .25696, h: 40, pow: 1.7, sun: ['#eef1f5', 1.3], amb: ['#c3d0e0', 1.15], bounce: ['#a9b4c2', .5], haze: '#d0d8e0', hazeSun: ['#e2e6ea', 1.05], fog: .0020, snow: 1, flakes: 1, lamps: .4, wind: 1.2, grade: { dark: [.93, 1, 1.09], light: [1, 1.005, 1.02], sat: 1.06, con: .24, vig: .22 } },
+  // only for places on other worlds: gas that glows behind the jungle, with a thin moon in it (tools/nebula.mjs)
+  nebula: { name: 'Nebula', sky: 'nebula', at: .5, h: 21, pow: .36, sun: ['#b4f1ee', 1.25], amb: ['#5fa9b4', .34], bounce: ['#2f5c5c', .20], haze: '#0a333c', hazeSun: ['#1f9da0', .62], fog: .0013, wet: .5, lamps: .6, wind: 1.1, shafts: 1.5, spores: 1, blur: 1.6, grade: { dark: [.84, 1.02, 1.08], light: [.98, 1.02, 1.0], sat: 1.05, con: .28, vig: .34 } },
 };
 export const RAIN = { value: 0 }, FLAKES = { value: 0 }; // what falls, read by world/air.js
 

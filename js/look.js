@@ -89,9 +89,20 @@ vec3 gateIn(vec3 p,vec3 r,float gl){if(uGate.w<=0.)return vec3(0.);float dn=r.x*
  float sign=smoothstep(w+.4*s,w-.4*s,x)*exp(-pow(q.y/(1.1*s),2.))/s,mast=exp(-pow((x-uGate.w-.4)/(.22+.10*s),2.))*smoothstep(-uGateF.z,2.5-uGateF.z,q.y)*smoothstep(1.,-2.,q.y);
  return mix(vec3(.10,.52,1.),vec3(.95,.97,1.),uGateF.w)*(sign*.55+mast*1.5)*smoothstep(150.,90.,t);}
 `;
-export const courseMat = (s, th) => mat({ uniforms: { ...s, ...POOL, uFresh: FRESH, uAcc: { value: cv(th.accent) }, uAcc2: { value: cv(th.accent2) }, uWood: { value: new THREE.Vector3(...(th.wood || [1.66, 1.5, 1.32])) }, uDirt: { value: new THREE.Vector3(...(th.dirt || [1.02, .94, .84])) }, uTint: { value: new THREE.Vector3(...(th.turf || [.46, .66, .30])) } },
+export const courseMat = (s, th) => mat({ defines: th.wild ? { WILD: 1 } : {}, uniforms: { ...s, ...POOL, uFresh: FRESH, uAcc: { value: cv(th.accent) }, uAcc2: { value: cv(th.accent2) }, uWood: { value: new THREE.Vector3(...(th.wood || [1.66, 1.5, 1.32])) }, uDirt: { value: new THREE.Vector3(...(th.dirt || [1.02, .94, .84])) }, uTint: { value: new THREE.Vector3(...(th.turf || [.46, .66, .30])) } },
   vs: 'attribute vec4 aS;attribute float aK;attribute vec2 aL;varying vec2 vL;varying vec3 vW,vN;varying vec4 vS;varying float vK;flat out int vF;void main(){vW=position;vN=normal;vS=aS;vK=aK;vL=aL;vF=int(aS.w+.5);gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fs: SURF + WATER + MIRROR + POOLS + /* glsl */`
+
+#ifdef WILD
+#define KERB vec3(.10,.17,.17),vec3(.012,.24,.25),ww
+#else
+#define KERB vec3(.60,.60,.585),vec3(.50,.022,.014),ww
+#endif
 varying vec2 vL;varying vec3 vW,vN;varying vec4 vS;varying float vK;flat in int vF;uniform vec3 uAcc,uAcc2,uWood,uDirt,uTint;uniform float uFresh;
+
+#ifdef WILD
+float fh(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);}
+float flowN(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(fh(i),fh(i+vec2(1.,0.)),f.x),mix(fh(i+vec2(0.,1.)),fh(i+1.),f.x),f.y);}
+#endif
 float ln(float x,float c,float w){float f=fwidth(x)*.8+1e-4;return smoothstep(w+f,w-f,abs(x-c))*min(1.,w/f+.35);}
 float ruts(float u,float s){float t=0.;for(int i=0;i<3;i++){float o=(float(i)-1.)*2.7+sin(s*.021+float(i)*2.)*1.3;t=max(t,max(exp(-pow((u-o-.86)/.36,2.)),exp(-pow((u-o+.86)/.36,2.))));}return t;}
 void main(){float u=vS.x,s=vS.y,hw=vS.z,au=abs(u),edge=hw-au;vec3 gn=normalize(vN),n=gn;float dist=length(vW-cameraPosition);
@@ -105,12 +116,27 @@ void main(){float u=vS.x,s=vS.y,hw=vS.z,au=abs(u),edge=hw-au;vec3 gn=normalize(v
   gl=.30+.28*(1.-q.b)+.10*rub;float wear=smoothstep(.10,.34,dot(a,vec3(1.))*2.+.10*m);
   if(vF==0){float w=1.05,pl=ln(edge,w+.16,.085);c=mix(c,vec3(.62,.62,.60)*(.75+.25*wear),pl*(.70+.28*wear));
    float gr=smoothstep(1.7,.3,edge+.55*(m-.8)+.3*(a.r*6.-.5))*(1.-ab);c=mix(c,col(uv*1.3,2.)*uDirt*.8,gr*.7);gl=mix(gl,.12,gr);
-   float kb=step(edge,w)*ab;if(kb>0.){float st=fract(s/3.),f=fwidth(s/3.)+1e-4,ww=smoothstep(0.,f,st)*smoothstep(.5+f,.5,st)+smoothstep(1.-f,1.,st);vec3 kc=mix(vec3(.60,.60,.585),vec3(.50,.022,.014),ww)*(.60+.55*m)*(.72+.45*wear);float rib=fract(s*3.2),rk=1./(1.+dist*.06);kc*=1.-.14*rk*(1.-smoothstep(0.,.25,rib));ny=(rib-.5)*.35*rk;c=mix(c,kc,kb);gl=mix(gl,.38,kb);}}
+   float kb=step(edge,w)*ab;if(kb>0.){float st=fract(s/3.),f=fwidth(s/3.)+1e-4,ww=smoothstep(0.,f,st)*smoothstep(.5+f,.5,st)+smoothstep(1.-f,1.,st);vec3 kc=mix(KERB)*(.60+.55*m)*(.72+.45*wear);float rib=fract(s*3.2),rk=1./(1.+dist*.06);kc*=1.-.14*rk*(1.-smoothstep(0.,.25,rib));ny=(rib-.5)*.35*rk;c=mix(c,kc,kb);gl=mix(gl,.38,kb);}
+#ifdef WILD
+   // dark stone with moss along the edge; what is painted elsewhere shines here
+   c*=vec3(.62,.80,.82);float ms=smoothstep(3.4,.4,edge+(m-.8)*4.)*(1.-ab*.7);c=mix(c,dot(col(uv*.9,1.),vec3(.35,.5,.15))*vec3(.20,.62,.44),ms*.75);gl=mix(gl,.12,ms);float pulse=.72+.28*sin(s*.045-uTime*2.2),lp=vL.x,on=step(lp,.001);em=vec3(.03,.80,.80)*(pl*on*(.34+.30*ab)+(ln(lp,.36,.010)*.35+ln(lp,.68,.012)*.35*step(.5,fract(s/8.))+ln(lp,.97,.022)*.9)*step(.001,lp))*pulse;glow=sat(dot(em,vec3(.35)));
+#endif
+  }
   else{ // night-club stretch: dark tarmac with light strips along the edge
    c*=vec3(.30,.32,.40);gl=max(gl,.58);f0=.045;vec3 a2=mix(uAcc,uAcc2,.5+.5*sin(s*.012));float e=ln(edge,.55,.10),e2=ln(edge,1.0,.03),ar=fract((s+au*.9)/18.-uTime*.9),fw=fwidth(s/18.)+.004,ch=smoothstep(0.,fw,ar)*smoothstep(.075+fw,.075,ar)*smoothstep(3.4,3.2,au);
    em=a2*(e*2.4+e2*1.3)+a2*.16*exp(-max(edge-.55,0.)*.9)+uAcc*ch*.75*exp(-au*.12);glow=sat(e*.7+e2*.3+ch*.25);}}
  else if(vF==1){vec2 uv=vec2(u,s)/2.9;vec3 a=col(uv,2.),b=col(uv.yx*.31+.2,4.);q=texture(uSurfN,vec3(uv,2.)).rgb;float l=dot(a,vec3(.4,.4,.2));c=mix(a*1.15,vec3(l)*vec3(1.35,1.02,.74),.45)*uDirt*(.62+.55*m);
   c=mix(c,b*uDirt*.62,.40*sat((m-.75)*2.));float loose=smoothstep(2.8,.4,edge+(m-.8)*3.);c*=1.-grip*.30*(1.-loose);c=mix(c,c*1.28+.012,loose*.6);gl=.10+.14*grip;bump=1.25;ny=(q.g-.5)*.4;f0=.025;}
+
+#ifdef WILD
+ else if(vF==2){ // a stream over smooth rock: the bed shows through, the current draws threads of foam along it. Slippery like ice
+  vec2 bd=vec2(u,s)*.13;vec3 bed=col(bd+(texture(uSurfN,vec3(vec2(u*.10,s*.03-uTime*.10),2.)).rg-.5)*.05,3.);float k=dot(bed,vec3(.33));c=k*vec3(.26,.62,.62)*1.25;float t=uTime*.30;
+  vec3 a=texture(uSurfN,vec3(vec2(u*.17+.06*sin(s*.11),s*.045-t),2.)).rgb,b=texture(uSurfN,vec3(vec2(u*.33+.4,s*.10-t*1.7),3.)).rgb;q=vec3((a.rg+b.rg)*.5,0.);
+  // long threads of foam that wander, split and join, and break up where the water is quiet
+  float calm=1./(1.+dist*.035);vec2 fp=vec2(u*.34,s*.030-t*.55);fp.x+=(flowN(vec2(u*.12,s*.021-t*.3))-.5)*2.6;float f1=flowN(fp),f2=flowN(vec2(u*1.5+f1*3.,s*.11-t*2.1)),f3=flowN(vec2(u*.16+7.,s*.016-t*.22)),e1=abs(f1-.5),e2=abs(flowN(fp*vec2(2.3,1.9)+9.)-.5),fz=fwidth(f1);
+  float fo=smoothstep(.055+fz,.0,e1)*smoothstep(.34,.62,f3)*(.45+.75*f2)+.45*smoothstep(.045+fz*2.,.0,e2)*smoothstep(.42,.70,f2)*calm;fo+=smoothstep(2.6,.3,edge+(f1-.5)*4.)*(.35+.65*f2)*.8;fo=sat(fo);
+  c=mix(c,vec3(.30,.62,.64)*(.55+.6*f2),fo*.80);em=vec3(.015,.21,.22)*(.16+.9*fo);glow=fo*.07;gl=mix(.90,.40,fo);f0=.03;bump=.80*calm+.10;soak=0.;float ms=smoothstep(1.5,.2,edge+(f1-.5)*3.);c=mix(c,bed*vec3(.30,.44,.44),ms);em*=1.-ms;}
+#endif
  else if(vF==2){vec2 uv=vec2(u,s)/6.5;vec3 a=col(uv,7.),b=col(uv*.37+.4,7.);q=texture(uSurfN,vec3(uv,7.)).rgb;float crack=sat(dot(a,vec3(1.1))-.10);c=mix(vec3(.10,.23,.31),vec3(.44,.60,.68),sat(crack*1.1+dot(b,vec3(.55))))*(.40+.17*m);
   float scr=texture(uSurf,vec3(vec2(u*.9,s*.021),6.)).r;c=mix(c,vec3(.44,.52,.57),.30*smoothstep(.60,.72,scr)*(.4+.6*grip));gl=.90-.25*smoothstep(.60,.72,scr);f0=.045;bump=.18;soak=0.;
   float sn=smoothstep(3.6,.8,edge+(m-.8)*3.5);vec3 w=col(vec2(u,s)/3.1,6.);c=mix(c,w*.66*vec3(.92,1.,1.10),sn);gl=mix(gl,.22,sn);bump=mix(bump,.7,sn);q=mix(q,texture(uSurfN,vec3(vec2(u,s)/3.1,6.)).rgb,sn);
@@ -129,7 +155,11 @@ void main(){float u=vS.x,s=vS.y,hw=vS.z,au=abs(u),edge=hw-au;vec3 gn=normalize(v
  float mk=0.;vec3 mc=vec3(0.);
  if(gl>.45){vec3 v=normalize(cameraPosition-vW),r=reflect(-v,normalize(mix(gn,n,.5)));float fr=f0+(1.-f0)*pow(1.-sat(dot(n,v)),5.);o+=streaks(vW,r,gl,fr);
 #ifndef LITE
-  vec4 cr=carIn(vW,r,gn);vec3 sky=textureLod(uEnv,r,(1.-gl)*7.).rgb*fr;
+  vec4 cr=carIn(vW,r,gn);
+#ifdef WILD
+  cr.rgb=min(cr.rgb,vec3(.16)); // the tail lamps would paint a red bar on road this dark
+#endif
+ vec3 sky=textureLod(uEnv,r,(1.-gl)*7.).rgb*fr;
   if(uPuds.z>0.&&wl.x>0.){float fit=smoothstep(1.3,.3,abs(dot(vW,uMirP.xyz)+uMirP.w));mk=fit*(1.-cr.a)*mix(.30*wl.x*wl.x,1.,wl.y)*sat(.24+fr*1.2);vec2 w=(texture(uSurfN,vec3(vW.xz*.11+uTime*.03,2.)).rg+texture(uSurfN,vec3(vW.zx*.17-uTime*.04,2.)).gr-1.)*.012;mc=mirror(vW,w+n.xz*.02*(1.-wl.y),mix(.030,.0016,wl.y));o=max(o-sky*fit*(1.-cr.a)*wl.x,0.);}
   if(cr.a>0.)o=mix(o,max(o-sky,o*.25)+cr.rgb*min(1.,fr*2.2+.05)*gl,cr.a);else if(mk<=0.)o+=gateIn(vW,r,gl)*fr*3.*gl*gl;
 #endif
@@ -141,7 +171,7 @@ export const MEADOW = /* glsl */`uniform vec3 uT0,uT1;
 vec3 meadow(vec2 p){vec3 a=TX(p*.0061,1.).rgb,b=TX(p.yx*.0017+.2,3.).rgb,h=TX(p*.0137+.3,10.).rgb,m=TX(p.yx*.047,1.).rgb;h*=h;float dry=sat((a.r-.50)*2.4+(b.g-.40)*2.+(m.r-.56)*1.1+.28);return mix(uT0,uT1,dry)*mix(.70,1.12,smoothstep(.36,.66,a.g))*mix(.74,1.16,smoothstep(.035,.13,h.g))*mix(.86,1.12,smoothstep(.40,.64,m.g));}
 `;
 // The land. aN: metres to the nearest road edge. A theme's `ground` sets the two tints of what grows there, which picture it is and how much bare earth shows.
-export const groundMat = (s, th) => { const g = th.ground || {}; return mat({ uniforms: { ...s, ...FOOT, uT0: { value: new THREE.Vector3(...(g.t0 || [.60, .80, .36])) }, uT1: { value: new THREE.Vector3(...(g.t1 || [1, .94, .50])) }, uRk: { value: new THREE.Vector3(...(g.rock || [.98, .95, .92])) }, uEarth: { value: new THREE.Vector3(...(g.earth || [1.05, .98, .86])) }, uCfg: { value: new THREE.Vector4(g.layer ?? 8, g.bare ?? 0, g.woods ?? .75, th.snow ? 1 : 0) } },
+export const groundMat = (s, th) => { const g = th.ground || {}; return mat({ defines: th.wild ? { WILD: 1 } : {}, uniforms: { ...s, ...FOOT, uT0: { value: new THREE.Vector3(...(g.t0 || [.60, .80, .36])) }, uT1: { value: new THREE.Vector3(...(g.t1 || [1, .94, .50])) }, uRk: { value: new THREE.Vector3(...(g.rock || [.98, .95, .92])) }, uEarth: { value: new THREE.Vector3(...(g.earth || [1.05, .98, .86])) }, uCfg: { value: new THREE.Vector4(g.layer ?? 8, g.bare ?? 0, g.woods ?? .75, th.snow ? 1 : 0) } },
   vs: 'attribute float aN;varying float vR;varying vec3 vW,vN;void main(){vW=position;vN=normal;vR=aN;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fs: SURF + WATER + '#define TX(u,l) texture(uSurf,vec3(u,l))\n' + MEADOW + /* glsl */`
 varying vec3 vW,vN;varying float vR;uniform vec3 uRk,uEarth,uFootB;uniform vec4 uCfg;uniform sampler2D uFoot;
 void main(){vec3 gn=normalize(vN),n=gn;float dist=length(vW-cameraPosition);vec2 p=vW.xz;float far=smoothstep(25.,140.,dist),L=uCfg.x;
@@ -161,6 +191,10 @@ void main(){vec3 gn=normalize(vN),n=gn;float dist=length(vW-cameraPosition);vec2
  float bare=sat(verge+uCfg.y+(mc2.r-.52)*1.5+(l-.22)*.9-.18);vec3 c=grass;if(bare>.2){vec3 d1=lush?mix(col(p*.42,9.)*vec3(.62,.60,.60),col(p*.27,2.)*uEarth,sat(uCfg.y*5.+.25)):col(p*.27,2.)*uEarth;c=mix(grass,d1,smoothstep(.25,.62,bare));}
  if(steep>0.){vec3 w=sw/(sw.x+sw.z+1e-3);vec3 r=w.x*col(vW.zy*.09,3.)+w.z*col(vW.xy*.09,3.);vec3 r2=w.x*col(vW.zy*.017,3.)+w.z*col(vW.xy*.017,3.);r=mix(r,r2*1.1,.35+.35*far);c=mix(c,r*uRk,steep);}
  float beach=smoothstep(3.3,1.7,vW.y+(mac.g-.45)*4.)*(1.-steep*.7);if(beach>0.){vec3 sd=mix(col(p*.23,4.),col(p.yx*.037,4.),.4*far+.2);c=mix(c,sd*vec3(1.12,1.32,1.46),beach);c*=mix(1.,.55,smoothstep(.75,.1,vW.y));}
+
+#ifdef WILD
+ c=mix(c,vec3(dot(c,vec3(.3,.5,.2)))*vec3(.60,1.10,1.06),.80);
+#endif
  float hill=smoothstep(330.,900.,dist);if(hill>0.){vec3 hn=mix(texture(uSurfN,vec3(p*.0031,3.)).rgb,texture(uSurfN,vec3(p.yx*.0093+.3,3.)).rgb,.4);float gu=smoothstep(.30,.62,mc2.g*.6+cl.g*.5);c=mix(c,mix(c*vec3(.55,.68,.50),mix(c,uRk*vec3(.30,.27,.23),smoothstep(.93,.72,gn.y+(gu-.5)*.2)),gu),hill);n=normalize(gn+vec3(hn.r-.5,0.,.5-hn.g)*hill*1.5);} // far hills: gullies, scree and woods in the folds
  vec2 q=mix(texture(uSurfN,vec3(p*(lush?.36:.31),L)).rg,texture(uSurfN,vec3(p*.09,3.)).rg,steep)-.5;q*=(1.-far)*1.5;float gl=.08,f0=.02,un=under(vW),ao=un*(.72+.5*sat(l*3.))*mix(.6,1.,smoothstep(-7.,1.,vR));
  vec2 fq=(p-uFootB.xy)*uFootB.z;float ft=max(abs(fq.x-.5),abs(fq.y-.5))<.5?texture(uFoot,fq).r:1.;ao*=ft;c*=mix(1.,ft,.45); // shade at the foot of trees, masts and stands

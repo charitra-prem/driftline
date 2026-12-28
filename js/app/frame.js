@@ -9,6 +9,7 @@ import { hideField, showGhost, stepPace } from './ghosts.js';
 import { car, frac, fx, land, pilot, scene, shC, world } from './load.js';
 import { drawUi, hud, menus, pause } from './pages.js';
 import { isPhone, watch } from './phone.js';
+import { WEATHER } from '../weather.js';
 import { watchInvite } from './invite.js';
 import { getReady, wait } from './ready.js';
 import { respawn, sim, startRun, step, syncPrev, watchLost } from './race.js';
@@ -35,7 +36,7 @@ export function frame(now, xf) {
     snd.car(C, shown ? !!film.show : g.state === 'race' || g.state === 'count' || g.state === 'finish'); snd.music(g.state === 'race' ? clamp(car.speed / 90, .15, 1) : .2); stepPace(g.state === 'title' ? 3 : g.state === 'count' ? 1.5 : .7);
     U.uTime.value = g.t; cam.updateMatrixWorld(); world.update(cam.position, g.t, cam);
     r.info.reset(); shC.fit(P, 4.2, 14); shScene.add(carV.root); carV.root.updateMatrixWorld(true); fx.flames.forEach(f => { f.userData.v = f.visible; f.visible = false; }); shC.render(r, shScene); fx.flames.forEach(f => { f.visible = f.userData.v; }); scene.add(carV.root);
-    const sp = clamp((car.speed - 55) / 70, 0, 1); post.u.blur.value = g.state === 'race' ? sp * .07 + (car.boost > 0 ? .03 : 0) : 0; world.mirror?.(r, scene, cam); post.begin(); r.render(scene, cam); post.end(out);
+    const sp = clamp((car.speed - 55) / 70, 0, 1); post.u.blur.value = g.state === 'race' ? (sp * .07 + (car.boost > 0 ? .03 : 0)) * (WEATHER[g.weather]?.blur || 1) : 0; world.mirror?.(r, scene, cam); post.begin(); r.render(scene, cam); post.end(out);
     }
   } else { wait(); if (tv.session || $('intro').hidden) { r.setRenderTarget(out); r.clear(); } } // the start page keeps the last picture while a track is built
   if (hud) { drawUi(); hud.draw(r, out); }

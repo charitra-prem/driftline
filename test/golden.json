@@ -68,5 +68,15 @@
   "hash": "2c85f95e",
   "end": null,
   "last": "-8.938,23.920,17.581 57.937"
+ },
+ "lagoon-nebula driver": {
+  "hash": "a0e3952e",
+  "end": 37.125,
+  "last": "-28.964,5.501,-392.313 107.425"
+ },
+ "lagoon-nebula script": {
+  "hash": "3c5e8b5c",
+  "end": null,
+  "last": "51.557,55.133,-57.657 52.364"
  }
 }
