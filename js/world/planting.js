@@ -55,7 +55,7 @@ function scanned(path, land, def, group, place, kit, firs = []) {
   // the woods on the hills behind, far enough from the road that nobody drives there
   if (w.hills) for (let n = 0, tries = 0; n < w.hills && tries < w.hills * 6; tries++) {
     const a = r() * 6.283, R = land.half * .4 + r() ** 1.35 * 1400, x = land.cx + Math.cos(a) * R, z = land.cz + Math.sin(a) * R, d = land.nearRoad(x, z); if (d < 34) continue; const h = land.h(x, z); if (h < 5 || steep(x, z, h) > 6) continue; if (land.nz.fbm(x * .0052 + 7, z * .0052, 4) < -.24 + r() * .14) continue;
-    const con = land.nz.fbm(x * .004 + 30, z * .004, 3) + (r() - .5) * .5 > -.08, k = con ? (r() < .7 ? 'spruce' : 'fir') : r() < .5 ? 'oak' : 'ash', s = con ? .8 + r() * .8 : .6 + r() * .55; groves[k].add(x, h - .3, z, r() * 6.283, s, s * (.85 + r() * .3), tint()); n++;
+    const con = land.nz.fbm(x * .004 + 30, z * .004, 3) + (r() - .5) * .5 > -.08, k = con ? (r() < .7 ? 'spruce' : 'fir') : r() < .5 ? 'oak' : 'ash', s = con ? .8 + r() * .8 : .6 + r() * .55; groves[k].add(x, h - .3, z, r() * 6.283, s, s * (.85 + r() * .3), tint().map(v => v * .72)); n++;
   }
   const stones = kit.rocks.map(t => new Grove('rock', [t.near, t.farther], [55], 700, t.height));
   for (let n = 0, tries = 0; n < 520 && tries < 24000; tries++) {

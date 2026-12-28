@@ -1,6 +1,6 @@
 // Grandstands for the camera-like picture (?ultra=1): every seat, a steel frame, a roof on trusses and the fence in front. Same call as stand() in venue.js.
 import { THREE, lin, mat } from '../gfx.js';
-import { PRINTS } from './skin.js';
+import { BRANDS } from './paddock.js';
 import { TONE, truss } from './venue.js';
 
 const ROUGH = [.22, .035, 0], METAL = [.50, .10, 0], PAINT = [.45, .05, 0], GREY = lin('#6f757a'), DARK = lin('#24282c'), SEATS = [lin('#2c3e57'), lin('#39424c'), lin('#7c8288')];
@@ -13,7 +13,7 @@ export function stadium(g, boards, P, F, R, sd, len, rows, base, hh, r, sit) {
     for (let a = -len / 2 + .5; a < len / 2 - .3; a += .56) { if (aisles.some(x => Math.abs(x - a) < .92)) continue; const c = SEATS[r() < .06 ? 2 : (Math.floor(a / 9 + 50) + (k > rows / 2 ? 1 : 0)) & 1]; box(a, d + .36, h + .42, .23, .025, .21, c, PAINT); box(a, d + .57, h + .66, .23, .22, .025, c, PAINT); if (r() < .55) sit(P(a + (r() - .5) * .12, d + .1, h), r); }
   }
   box(0, base - 1.25, -.7 - hh / 2, len / 2, hh / 2 + .75, .14, TONE.concrete); box(0, base - 1.0, -.62, len / 2, .10, .5, TONE.slab); // front wall and walkway
-  const n = Math.round(len / 7), w = len / n; for (let i = 0; i < n; i++) { const a = (i - (n - 1) / 2) * w, A = a - q * (w / 2 - .06), B = a + q * (w / 2 - .06), b = base - 1.42; boards.add(PRINTS[(i * 3 + 1) % PRINTS.length], P(A, b, -.42), P(B, b, -.42), P(B, b, .66), P(A, b, .66)); }
+  const n = Math.round(len / 7), w = len / n; for (let i = 0; i < n; i++) { const a = (i - (n - 1) / 2) * w, A = a - q * (w / 2 - .06), B = a + q * (w / 2 - .06), b = base - 1.42; boards.signs.put(BRANDS[(i * 5 + 1) % BRANDS.length], P(A, b, -.42), P(B, b, -.42), P(B, b, .66), P(A, b, .66)); }
   for (const h of [.5, .8, 1.1]) g.tube([P(-len / 2, base - 1.2, h), P(len / 2, base - 1.2, h)], .022, TONE.steel, METAL, 4);
   // steel under and behind the terrace, open to look through
   const rt = up + 4.2, tip = base - 1.6, roof = t => [back + 1.6 - t * (back + 1.6 - tip), rt + t * 1.9];
@@ -28,7 +28,7 @@ export function stadium(g, boards, P, F, R, sd, len, rows, base, hh, r, sit) {
     const e = q * l; g.quad(P(e, b1, h1), P(-e, b1, h1), P(-e, b0, h0), P(e, b0, h0), lin('#7d8283'), ROUGH); box(0, b1 - .05, h1 - .12, l, .30, .06, lin('#d5d5d0'), PAINT); box(0, b1 - .08, h1 - .34, l, .05, .07, TONE.red, PAINT);
     for (let i = 0; i < bays; i++) { const a = -len / 2 + (i + .5) * len / bays; g.tube([P(a, b1 + .8, h1 - .5), P(a, b1 + .8, h1 - 1.1)], .03, DARK, METAL, 4); box(a, b1 + .8, h1 - 1.2, .28, .16, .2, DARK, METAL); }
     // printed boards standing on the roof
-    const k = Math.round(len / 13); for (let i = 0; i < k; i++) { const a = (i - (k - 1) / 2) * len / k, W = 4.6, A = a - q * W, B = a + q * W, bb = b1 + 1.2, y = h1 + .5; boards.add(PRINTS[(i * 2 + 2) % PRINTS.length], P(A, bb, y), P(B, bb, y), P(B, bb, y + 1.15), P(A, bb, y + 1.15)); box(a, bb + .12, y + .57, W + .06, .62, .06, DARK, PAINT); for (const s of [-.7, .7]) g.tube([P(a + s * W, bb + .16, y + .9), P(a + s * W, bb + 1.6, h1 - .2)], .05, GREY, METAL, 4); } }
+    const k = Math.round(len / 13); for (let i = 0; i < k; i++) { const a = (i - (k - 1) / 2) * len / k, W = 4.6, A = a - q * W, B = a + q * W, bb = b1 + 1.2, y = h1 + .5; boards.signs.put(BRANDS[(i * 5 + 3) % BRANDS.length], P(A, bb, y), P(B, bb, y), P(B, bb, y + 1.15), P(A, bb, y + 1.15)); box(a, bb + .12, y + .57, W + .06, .62, .06, DARK, PAINT); for (const s of [-.7, .7]) g.tube([P(a + s * W, bb + .16, y + .9), P(a + s * W, bb + 1.6, h1 - .2)], .05, GREY, METAL, 4); } }
   // the fence between the seats and the track, leaning over at the top
   const fb = base - 3.4, m = Math.round(len / 3), y0 = -hh + .5; for (let i = 0; i <= m; i++) { const a = -len / 2 + i * len / m; g.tube([P(a, fb, y0 - 1.5), P(a, fb, 1.9), P(a, fb - .75, 2.7)], .055, GREY, METAL, 6); }
   for (const [b, h] of [[fb, .55], [fb, 1.25], [fb, 1.9], [fb - .75, 2.7]]) g.tube([P(-len / 2, b, h), P(len / 2, b, h)], .018, TONE.steel, METAL, 3); box(0, fb + .15, y0 - .55, len / 2, 1.0, .14, TONE.concrete);

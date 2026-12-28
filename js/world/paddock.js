@@ -5,7 +5,7 @@ import { Boards } from './skin.js';
 import { M4, V3 } from './util.js';
 import { TONE, truss } from './venue.js';
 
-const ROUGH = [.22, .035, 0], METAL = [.50, .10, 0], PAINT = [.45, .05, 0], GLASS = [.96, .09, 0], LIGHT = [.3, .04, 1], RUBBER = [.25, .04, 0];
+const ROUGH = [.22, .035, 0], METAL = [.50, .10, 0], PAINT = [.45, .05, 0], GLASS = [.96, .09, 0], LIGHT = [.3, .04, 1], RUBBER = [.25, .04, 0], WEAR = ['#4a5560', '#b9b5aa', '#2c3b52', '#7a2f28', '#5b6350', '#1f2225'].map(h => lin(h));
 const WALL = lin('#cfccc4'), PANEL = lin('#8e9396'), DARK = lin('#22262a'), PANE = lin('#1c262b'), BLACK = lin('#121315'), ORANGE = lin('#d65a14'), YELLOW = lin('#d9a81c'), TAR = lin('#6a6864'), LINE = lin('#d8d6cf');
 
 // ---- signs: one picture with everything that is printed here. Names are made up.
@@ -23,7 +23,8 @@ function print() {
     x.strokeStyle = '#eef3f5'; x.lineWidth = 12; x.lineJoin = 'round'; x.beginPath(); [[590, 470], [560, 330], [640, 250], [620, 150], [760, 130], [800, 220], [900, 170], [970, 260], [900, 350], [960, 450], [800, 500], [730, 400]].forEach(([u, v], i) => i ? x.lineTo(X + u, Y + v) : x.moveTo(X + u, Y + v)); x.closePath(); x.stroke(); x.fillStyle = '#c62d22'; x.beginPath(); x.arc(X + 800, Y + 220, 16, 0, 7); x.fill(); }
   pic = new THREE.CanvasTexture(c); pic.anisotropy = 8; pic.generateMipmaps = true; pic.minFilter = THREE.LinearMipmapLinearFilter; return pic;
 }
-class Signs extends Boards {
+export const BRANDS = ['NORTHLINE', 'KITE TYRES', 'MERIDIAN', 'HALDEN OIL', 'DRIFTLINE', 'ORBITAL'];
+export class Signs extends Boards {
   constructor() { super(); this.pic = print(); }
   // which: a name from SIGNS, a garage number, 'b150' ..., or 'screen'. Corners as in Boards.add
   put(which, a, b, c, d) { super.add(3, a, b, c, d); const i = SIGNS.findIndex(s => s[0] === String(which)), k = { b150: 0, b100: 1, b50: 2 }[which]; let R; if (which === 'screen') R = [1024, 1024, 1024, 576]; else if (k !== undefined) R = [1024 + k * 128, 256, 128, 256]; else if (i >= BIG) R = [1024 + (i - BIG) % 8 * 128, (i - BIG >> 3) * 128, 128, 128]; else R = [0, i * 128, 1024, 128];
@@ -51,21 +52,21 @@ function marks(list, group) {
   const o = new THREE.Mesh(g, mat({ transparent: true, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, vs: 'attribute vec4 aK;varying vec4 vK;varying vec3 vW;void main(){vK=aK;vW=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fs: `varying vec4 vK;varying vec3 vW;uniform highp sampler2DArray uDetail;void main(){vec3 n=vec3(0.,1.,0.);float g=texture(uDetail,vec3(vW.xz*.9,6.)).r,b=texture(uDetail,vec3(vW.xz*.11,6.)).r,s=texture(uDetail,vec3(vK.x*.37+vK.y*.003,vK.y*.013,6.)).r;vec3 c;float a,gl=.12;
     if(vK.z<.5){float e=smoothstep(0.,.22,vK.x)*smoothstep(1.,.78,vK.x);c=vec3(.016);a=vK.w*e*sat(.25+1.5*(s-.25))*(.55+.7*g);gl=.35;}
     else if(vK.z<1.5){c=vec3(.050,.050,.052)*(.6+.8*g);a=.42;float w=min(min(vK.x,1.-vK.x)*2.4,min(vK.y,vK.w-vK.y)),t=smoothstep(.07,.035,w+(b-.5)*.05);c=mix(c,vec3(.012),t);a=mix(a,.85,t);gl=mix(.12,.5,t);}
-    else{c=vec3(.52,.51,.48);a=.92*smoothstep(.10,.34,g*.7+b*.5);}
-    gl_FragColor=vec4(enc(haze(lit(c,n,vW,gl,.04,1.,shadowS(vW,n)),vW)),a);}`, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }));
+    else{c=vec3(.52,.51,.48);a=.85*smoothstep(.16,.52,g*.75+b*.5);}
+    gl_FragColor=vec4(enc(haze(lit(c,n,vW,gl,.04,1.,shadowS(vW,n)*shadowC(vW)),vW)),a);}`, defines: { CARSH: 1 }, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }));
   o.renderOrder = 30; o.frustumCulled = false; o.userData.noShadow = true; o.userData.solid = ''; group.add(o);
 }
 
-export function paddock({ g, path, land, place, kit, r, people, group }) {
+export function paddock({ g, path, land, place, kit, r, people, group, signs: S1 }) {
   const { S } = path, s0 = path.startI, O = S[s0], F = [O.f[0], 0, O.f[2]], l = Math.hypot(F[0], F[2]); F[0] /= l; F[2] /= l; const R = [-F[2], 0, F[0]], W = O.w / 2;
   // a: metres along the straight from the start line, b: metres to the right of the road's middle, h: metres above the road
   const P = (a, b, h) => [O.x + F[0] * a + R[0] * b, O.y + h, O.z + F[2] * a + R[2] * b], gy = (a, b) => { const p = P(a, b, 0); return land.h(p[0], p[2]) - O.y; };
-  const box = (a, b, h, x, y, z, c, m = ROUGH) => g.box(P(a, b, h), x, y, z, c, m, F, R), tube = (q, rr, c, m = METAL, n = 6) => g.tube(q.map(v => P(...v)), rr, c, m, n), T = new Things(kit.things), S1 = new Signs(), yaw = Math.atan2(-F[2], F[0]);
+  const box = (a, b, h, x, y, z, c, m = ROUGH) => g.box(P(a, b, h), x, y, z, c, m, F, R), tube = (q, rr, c, m = METAL, n = 6) => g.tube(q.map(v => P(...v)), rr, c, m, n), T = new Things(kit.things), yaw = Math.atan2(-F[2], F[0]);
   const put = (n, a, b, turn = 0, s = 1, far, col, h) => { const p = P(a, b, h ?? gy(a, b)); T.add(n, ...p, yaw + turn, s, col, far); };
   const hold = (name, a, b, x, z, h0, h1, solid = true) => { const p = P(a, b, 0); place.put(place.box(name, p[0], p[2], F[0], F[2], x, z, O.y + h0, O.y + h1)); if (solid) place.solids.box([p[0], O.y + (h0 + h1) / 2, p[2]], F, [0, 1, 0], R, [x, (h1 - h0) / 2, z], name); };
   // a sign that looks along the direction (da, db); sideways it is ordered so that the text reads the right way round
-  const sign = (t, a, b, h, w, hh, da, db) => { const u = [-db, da], k = -1; S1.put(t, P(a + u[0] * w * k, b + u[1] * w * k, h - hh), P(a - u[0] * w * k, b - u[1] * w * k, h - hh), P(a - u[0] * w * k, b - u[1] * w * k, h + hh), P(a + u[0] * w * k, b + u[1] * w * k, h + hh)); };
-  const man = (a, b, h, col, turn = r() * 6.28) => people.push([...P(a, b, h), r(), turn, col]);
+  const sign = (t, a, b, h, w, hh, da, db) => { const u = [-db, da], k = 1; S1.put(t, P(a + u[0] * w * k, b + u[1] * w * k, h - hh), P(a - u[0] * w * k, b - u[1] * w * k, h - hh), P(a - u[0] * w * k, b - u[1] * w * k, h + hh), P(a + u[0] * w * k, b + u[1] * w * k, h + hh)); };
+  const man = (a, b, h, col, turn = r() * 6.28) => people.push([...P(a, b, h), r(), turn, col || WEAR[(r() * WEAR.length) | 0], 1]);
 
   // ---- pit building on the left, facing the road
   const A0 = 34, BAY = 6, N = 10, A1 = A0 + BAY * N, B = -28.5, D = 11, f0 = -1.45, f1 = f0 + 4.7, f2 = f1 + 3.7;
@@ -82,7 +83,7 @@ export function paddock({ g, path, land, place, kit, r, people, group }) {
     const a = A0 + (i + .5) * BAY, c = TEAM[i % 5], w = BAY / 2 - .32, top = f0 + 3.5; box(a, B - .05, (top + f1) / 2, w, (f1 - top) / 2, .16, DARK, PAINT); S1.put(i + 1, P(a - 2.55, B + .13, top + .22), P(a - 1.75, B + .13, top + .22), P(a - 1.75, B + .13, top + 1.02), P(a - 2.55, B + .13, top + 1.02)); sign(SIGNS[(i * 3) % 5][0], a + .6, B + .13, top + .62, 1.85, .23, 0, 1); box(a, B + .3, top + .02, w, .05, .3, PANEL, METAL);
     const up = open[i] ? .5 : 3.5; for (let k = 0; k < up * 8; k++) box(a, B - .12 - (k & 1) * .02, top - (k + .5) / 8, w, .058, .03, PANEL.map(v => v * (k & 1 ? .82 : 1.05)), METAL); // roller door
     if (open[i]) { // a garage you can look into
-      box(a, B - D / 2, f0 + .01, w, .02, D / 2, lin('#a9aaa8'), [.6, .05, 0]); box(a, B - D + .35, f0 + 1.7, w, 1.7, .05, c, PAINT); box(a, B - D + .42, f0 + 2.2, 1.7, .5, .03, LINE, PAINT); sign('TIDEBREAKER CIRCUIT', a, B - D + .47, f0 + 2.2, 1.6, .2, 0, 1); for (const e of [-1, 1]) { box(a + e * (w - .05), B - D / 2, f0 + 1.5, .04, 1.5, D / 2 - .4, LINE, PAINT); box(a + e * 1.5, B - D / 2, f0 + 3.4, .09, .04, 3.4, lin('#fff6e4'), LIGHT); box(a + e * (w - .45), B - 4.4, f0 + .55, .3, .5, 1.6, c.map(v => v * .8), PAINT); box(a + e * (w - .45), B - 4.4, f0 + 1.08, .33, .03, 1.65, PANEL, METAL); for (let k = 0; k < 4; k++) box(a + e * (w - .74), B - 4.4, f0 + .2 + k * .23, .01, .09, 1.5, DARK, METAL); box(a + e * (w - .14), B - 7.5, f0 + 1.9, .06, .35, .6, BLACK, GLASS); }
+      box(a, B - D / 2, f0 + .01, w, .02, D / 2, lin('#a9aaa8'), [.6, .05, 0]); box(a, B - D + .35, f0 + 1.7, w, 1.7, .05, c, PAINT); box(a, B - D + .42, f0 + 2.2, 1.7, .5, .03, LINE, PAINT); sign('TIDEBREAKER CIRCUIT', a, B - D + .47, f0 + 2.2, 1.6, .2, 0, 1); for (const e of [-1, 1]) { const sd = a + e * (w - .05); box(sd, B - D / 2, f0 + 1.75, .04, 1.75, D / 2 - .4, WALL.map(v => v * .42), PAINT); box(sd - e * .03, B - D / 2, f0 + .65, .04, .65, D / 2 - .5, c.map(v => v * .55), PAINT); box(sd - e * .05, B - 1.6, f0 + 2.35, .03, .55, 1.0, BLACK, PAINT); S1.put('screen', P(sd - e * .09, B - 1.6 - e * .93, f0 + 1.85), P(sd - e * .09, B - 1.6 + e * .93, f0 + 1.85), P(sd - e * .09, B - 1.6 + e * .93, f0 + 2.85), P(sd - e * .09, B - 1.6 - e * .93, f0 + 2.85)); for (let k = 0; k < 6; k++) tube([[sd - e * .08, B - 3.2 - k * .32, f0 + 1.6], [sd - e * .08, B - 3.2 - k * .32, f0 + 2.1 + (k * 7 % 4) * .12]], .025, k % 3 ? PANEL : TONE.red, METAL, 5); for (let k = 0; k < 2; k++) { box(sd - e * .35, B - 1.6, f0 + .32 + k * .75, .3, .02, 1.1, PANEL, METAL); for (let q = 0; q < 5; q++) T.add('tyre', ...P(sd - e * .37, B - .75 - q * .42, f0 + .64 + k * .75), yaw + (r() - .5) * .04, .98, null, 140, [0, 0]); } box(a + e * 1.5, B - D / 2, f0 + 3.4, .09, .04, 3.4, lin('#fff6e4'), LIGHT); box(a + e * (w - .45), B - 4.4, f0 + .55, .3, .5, 1.6, c.map(v => v * .8), PAINT); box(a + e * (w - .45), B - 4.4, f0 + 1.08, .33, .03, 1.65, PANEL, METAL); for (let k = 0; k < 4; k++) box(a + e * (w - .74), B - 4.4, f0 + .2 + k * .23, .01, .09, 1.5, DARK, METAL); box(a + e * (w - .14), B - 7.5, f0 + 1.9, .06, .35, .6, BLACK, GLASS); }
       if (i % 3 !== 2) put('car', a, B - 5.2, Math.PI / 2, 1, 400, [[.75, .78, .85], [1.05, .55, .45], [.55, .7, 1]][i % 3], f0 + .02); for (let k = 0; k < 3; k++) for (let q = 0; q < 4; q++) T.add('tyre', ...P(a - w + .75 + k * .72, B - D + 1.0, f0 + .1 + q * .19), 0, 1, null, 140, [Math.PI / 2, 0]); for (let k = 0; k < 3; k++) man(a + (r() - .5) * 4, B + .9 + r() * 1.8, f0 + .02, k ? c.map(v => v * .9) : lin('#24272b'));
     }
     // first storey: glass from floor to ceiling behind a balcony
@@ -145,12 +146,11 @@ export function paddock({ g, path, land, place, kit, r, people, group }) {
   // ---- marks on the road
   { const L = [], y = .012, at = (a, b) => P(a, b, y); for (let i = 0; i < 26; i++) { const a0 = -14 + r() * 180, len = 14 + r() * 46, b0 = (r() - .5) * 11, d = (r() - .5) * 3.4, k = .20 + r() * .34; for (const e of [-.82, .82]) { const q = []; for (let t = 0; t <= 14; t++) q.push(at(a0 + len * t / 14, b0 + e + d * (t / 14) ** 2)); L.push({ pts: q, w: .30, k: 0, a: k }); } }
     for (const [a, b, len, w] of [[48, -7.6, 9, 2.4], [71, 6.2, 5, 3.0], [96, -3.6, 13, 2.2], [38, 4.6, 4, 1.6], [130, 5, 8, 3]]) L.push({ pts: [at(a, b), at(a + len, b)], w, k: 1, a: 1 });
-    for (let i = 0; i < 6; i++) { const a = -4 + i * 8, b = i & 1 ? 4.4 : -4.4; L.push({ pts: [at(a, b - 1.4), at(a, b + 1.4)], w: .16, k: 2, a: 1 }); for (const e of [-1, 1]) L.push({ pts: [at(a - 1.6, b + e * 1.4), at(a + .08, b + e * 1.4)], w: .14, k: 2, a: 1 }); }
+    for (let i = 0; i < 6; i++) { const a = -4 + i * 8, b = i & 1 ? 4.4 : -4.4; L.push({ pts: [at(a, b - 1.4), at(a, b + 1.4)], w: .12, k: 2, a: 1 }); for (const e of [-1, 1]) L.push({ pts: [at(a - 1.6, b + e * 1.4), at(a + .08, b + e * 1.4)], w: .11, k: 2, a: 1 }); }
     marks(L, group); }
 
   // ---- what grows and lies at the edge of the road, along the whole straight
-  const free = (a, b, R) => { const p = P(a, b, 0), y = O.y + gy(a, b); return !place.hits(place.make('', p[0], p[2], R, y, y + .6)).length; };
   const sow = (n, names, b0, b1, s0, s1, far, tone) => { for (let i = 0; i < n; i++) { const a = -20 + r() * 230, sd = r() < .5 ? -1 : 1, o = S[Math.max(0, Math.min(path.N - 1, s0i(a)))], q = (o.w / 2 + b0 + (b1 - b0) * r() ** 1.5) * sd, x = o.x + o.r[0] * q, z = o.z + o.r[2] * q, h = land.h(x, z); if (Math.abs(land.h(x + .7, z) - h) + Math.abs(land.h(x, z + .7) - h) > 1.6) continue; if (place.hits(place.make('', x, z, .2, h, h + .6)).some(q => !/tree|bush/.test(q.name)) || !place.offRoad(x, z, .15, h, h + .4)) continue; const k = .75 + r() * .4; T.add(names[(r() * names.length) | 0], x, h - .02, z, r() * 6.28, s0 + r() * (s1 - s0), tone.map(v => v * k), far, [(r() - .5) * .2, (r() - .5) * .2]); } }, s0i = a => s0 + Math.round(a / path.DS);
   sow(5200, ['tuft1', 'tuft2', 'tuft3', 'tuft3', 'tuft4', 'tuft4'], .55, 9, .55, 1.0, 34, [1.05, 1.05, .8]); sow(1500, ['tuft1', 'tuft2', 'tuft3'], 5, 24, .8, 1.35, 60, [1.0, 1.0, .75]); sow(900, ['weed1', 'weed2', 'daisy'], .4, 5, .7, 1.2, 30, [1, 1, .85]); sow(500, ['fern1', 'fern2', 'fern3', 'shrub1', 'shrub2', 'nettle'], 7, 24, .8, 1.4, 85, [.95, .95, .8]); sow(900, ['rock1', 'rock2', 'rock3'], .35, 7, .05, .16, 38, [1.1, 1.05, 1]); sow(120, ['rock1', 'rock2', 'rock3'], 6, 24, .3, .9, 260, [1.1, 1.05, 1]);
-  T.build(group); S1.build(group, 'sign'); void free; return T;
+  T.build(group); return T;
 }

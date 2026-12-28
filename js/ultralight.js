@@ -34,6 +34,7 @@ float shadowS(vec3 wp,vec3 n){
 `;
 export const ULTRA_LIGHT = /* glsl */`
 // rgb: light thrown back by what stands around, a: how open this spot is, ct: shade from small things towards the sun
+vec4 gMir=vec4(0.); // set before lit0: what a shiny surface mirrors instead of the sky, and how surely
 vec4 around(vec3 wp,out float ct){ct=1.;if(uGIon<.5)return vec4(0.,0.,0.,1.);vec4 q=uPVP*vec4(wp,1.);vec2 u=q.xy/q.w*.5+.5;if(q.w<.1||u.x<0.||u.y<0.||u.x>1.||u.y>1.)return vec4(0.,0.,0.,1.);
   vec2 z=textureLod(uGIz,u,0.).xy;float k=smoothstep(.10,.03,abs(z.x/q.w-1.));ct=mix(1.,z.y,k);return mix(vec4(0.,0.,0.,1.),textureLod(uGI,u,0.),k);}
 #ifndef IN_VS
@@ -48,7 +49,7 @@ vec3 lit0(vec3 alb,vec3 n,vec3 wp,float gl,float f0,float ao,float sh){
   vec3 a3=max(vec3(o),((o*(2.0404*alb-.3324)+(-4.7951*alb+.6417))*o+(2.7552*alb+.6903))*o); // light that reaches a corner by way of its own walls takes on their colour
   vec3 c=alb*(uSunCol*nl*sh+skyLight(n)*a3+g.rgb);
   float ro=clamp(1.-gl,.04,1.),a=ro*ro;vec3 r=reflect(-v,n);vec4 r4=ro*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04);float a4=min(r4.x*r4.x,exp2(-9.28*nv))*r4.x+r4.y;vec2 ab=vec2(-1.04,1.04)*a4+r4.zw;
-  c+=textureLod(uEnv,r,ro*(1.7-.7*ro)*7.).rgb*max(f0*ab.x+ab.y,0.)*sat(pow(nv+o,exp2(-16.*a-1.))-1.+o);
+  vec3 en=mix(textureLod(uEnv,r,ro*(1.7-.7*ro)*7.).rgb,gMir.rgb,gMir.a);c+=en*max(f0*ab.x+ab.y,0.)*sat(pow(nv+o,exp2(-16.*a-1.))-1.+o);
   vec3 h=normalize(uSun+v);float nh=sat(dot(n,h)),d=nh*nh*(a*a-1.)+1.,D=a*a/(d*d+1e-6),V=.25/mix(nl*nv+.001,1.,a),F=f0+(1.-f0)*pow(1.-sat(dot(v,h)),5.);c+=uSunCol*nl*sh*min(D*V*F,40.);
   c+=alb*(lampLight(wp,n)+headLight(wp,n));vec3 cd=wp-uCar;c+=alb*uCarGlow*(6./(4.+dot(cd,cd)));
   return c;

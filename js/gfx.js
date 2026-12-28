@@ -111,8 +111,17 @@ void main(){vec4 p=vec4(position,1.);vec3 n=normal;vC=color;vM=aMat;vL=position;
   float part=aMat.x;vec3 cs=pick(p2,vec3(.72,.44,.30),vec3(.50,.27,.16),vec3(.25,.12,.07),vec3(.80,.55,.42)),ch=pick(p3,vec3(.02,.014,.01),vec3(.06,.03,.015),vec3(.30,.17,.06),vec3(.015)),ct=pick(ph,vec3(.03,.05,.12),vec3(.04),vec3(.22,.17,.11),vec3(.08,.11,.17));
   vC=color*(part<.5?instanceColor:part<1.5?cs:part<2.5?ch:part<3.5?ct:vec3(.5));vM=vec3(part>1.5&&part<2.5?.35:.12,.03,0.);
   // arms turn at the shoulder: some hang, some wave, some are held up
-  if(aMat.y!=0.){float up=p3<.5?.12:p3<.78?(aMat.y>0.?2.5+.35*sin(beat*1.6):.15):2.7+.22*sin(beat+aMat.y*.6);float ca=cos(up*aMat.y),sa=sin(up*aMat.y);vec2 c=vec2(aMat.y*.2,1.42),q=p.xy-c;p.xy=c+vec2(q.x*ca-q.y*sa,q.x*sa+q.y*ca);n.xy=vec2(n.x*ca-n.y*sa,n.x*sa+n.y*ca);}
+  if(aMat.y!=0.){float up=
+#ifdef CALM
+   p3<.35?.10+.03*sin(beat*.2):p3<.7?(aMat.y>0.?.75:.12):.3;
+#else
+   p3<.5?.12:p3<.78?(aMat.y>0.?2.5+.35*sin(beat*1.6):.15):2.7+.22*sin(beat+aMat.y*.6);
+#endif
+   float ca=cos(up*aMat.y),sa=sin(up*aMat.y);vec2 c=vec2(aMat.y*.2,1.42),q=p.xy-c;p.xy=c+vec2(q.x*ca-q.y*sa,q.x*sa+q.y*ca);n.xy=vec2(n.x*ca-n.y*sa,n.x*sa+n.y*ca);}
+  
+#ifndef CALM
   p.x+=sin(beat*.5)*.035*p.y;if(p3>.78)p.y+=.10*abs(sin(beat));
+#endif
 #endif
 #ifdef USE_INSTANCING
   p=instanceMatrix*p;n=mat3(instanceMatrix)*n;

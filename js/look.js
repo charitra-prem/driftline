@@ -133,6 +133,10 @@ void main(){float u=vS.x,s=vS.y,hw=vS.z,au=abs(u),edge=hw-au;vec3 gn=normalize(v
  vec2 wl=vec2(0.);if(uPuds.x>0.&&(vF==0||vF==4)){wl=pool(vW,gn,mid.g*.9+big.g*1.1)*(1.-uFresh);c*=1.-.34*wl.x*(1.-uWet);gl=mix(gl,max(gl,.55),wl.x);nn*=1.-.6*wl.x;c*=1.-.35*wl.y;gl=mix(gl,.97,wl.y);f0=mix(f0,.03,wl.y);nn=mix(nn,rings(vW,dist),wl.y);}
  if(uFresh>0.&&vF!=2){float lay=uFresh*sat(smoothstep(4.2,.4,edge+(m-.8)*4.)+.62*sat((m-.62)*2.2)*(1.-.75*grip))*smoothstep(.55,.85,gn.y);if(vF>=4)lay*=.5;vec3 w=col(vec2(u,s)/3.1,6.)*1.3*vec3(.94,1.,1.08);c=mix(c,w,lay);gl=mix(gl,.22,lay);em*=1.-lay;}
  n=normalize(n+R*nn.x+T*nn.y);float un=under(vW),ao=vF==4||vF==2?1.:mix(.78,1.,smoothstep(0.,1.2,edge));
+#ifdef ULTRA
+ // wet tarmac mirrors what stands around, smeared as far as it is rough: three rays, averaged
+ if(gl>.45){vec3 v=normalize(vW-cameraPosition);float ro=1.-gl,j=grain();vec4 sum=vec4(0.);for(int i=0;i<3;i++){float a=6.2832*fract(j+float(i)*.618),k=sqrt(fract(j*7.31+(float(i)+.5)/3.))*ro*ro*1.6;vec3 h=normalize(mix(gn,n,.45)+R*cos(a)*k*.5+T*sin(a)*k);vec4 m=screenMirror(vW+gn*.03,reflect(v,h),ro);sum+=vec4(m.rgb*m.a,m.a);}gMir=vec4(sum.rgb/max(sum.a,.001),sum.a/3.*smoothstep(.45,.7,gl));}
+#endif
  vec3 o=lit0(c,n,vW,gl,f0,un*ao,shadowS(vW,gn)*shadowC(vW)*mix(.4,1.,un))+em+c*vec3(1.5,.92,.42)*vL.y*.30*uLamps;
  float mk=0.;vec3 mc=vec3(0.);
  if(gl>.45){vec3 v=normalize(cameraPosition-vW),r=reflect(-v,normalize(mix(gn,n,.5)));float fr=f0+(1.-f0)*pow(1.-sat(dot(n,v)),5.);o+=streaks(vW,r,gl,fr);
@@ -140,7 +144,7 @@ void main(){float u=vS.x,s=vS.y,hw=vS.z,au=abs(u),edge=hw-au;vec3 gn=normalize(v
   vec4 cr=carIn(vW,r,gn);vec3 sky=textureLod(uEnv,r,(1.-gl)*7.).rgb*fr;
   if(uPuds.z>0.&&wl.x>0.){float fit=smoothstep(1.3,.3,abs(dot(vW,uMirP.xyz)+uMirP.w));mk=fit*(1.-cr.a)*mix(.30*wl.x*wl.x,1.,wl.y)*sat(.24+fr*1.2);vec2 w=(texture(uSurfN,vec3(vW.xz*.11+uTime*.03,2.)).rg+texture(uSurfN,vec3(vW.zx*.17-uTime*.04,2.)).gr-1.)*.012;mc=mirror(vW,w+n.xz*.02*(1.-wl.y),mix(.030,.0016,wl.y));o=max(o-sky*fit*(1.-cr.a)*wl.x,0.);}
 #ifdef ULTRA
-  mk=0.;{vec3 r2=reflect(-v,normalize(mix(gn,n,.35)));vec4 m=screenMirror(vW+gn*.03,r2,1.-gl);vec3 sk=textureLod(uEnv,r2,(1.-gl)*(1.7-.7*(1.-gl))*7.).rgb;o+=(m.rgb-sk)*m.a*fr*smoothstep(.45,.9,gl);}
+  mk=0.;
 #else
   if(cr.a>0.)o=mix(o,max(o-sky,o*.25)+cr.rgb*min(1.,fr*2.2+.05)*gl,cr.a);else if(mk<=0.)o+=gateIn(vW,r,gl)*fr*3.*gl*gl;
 #endif
