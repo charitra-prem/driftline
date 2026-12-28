@@ -19,7 +19,8 @@ function calling() {
   if (!state.invite) return state.error && !state.board ? state.error : ''; const h = state.host, by = net.inviter()?.name; if (!h) return state.error || 'A friend invited you'; if (by) return `${by} invited you`; const M = h.members.map(m => m.name); return M.length ? `You are invited by ${list(M.length > 3 ? [...M.slice(0, 2), `${M.length - 2} others`] : M)}` : `You are invited to ${h.name}`;
 }
 const say = () => el('p', { className: 'say', role: 'status' }), title = textContent => el('h2', { id: 'wh', textContent }), help = () => el('button', { type: 'button', className: 'quiet small', textContent: 'How to play', onclick: () => dialog('drive') });
-const later = text => el('button', { type: 'button', className: 'link', textContent: text, onclick: () => D.close() });
+const later = text => el('button', { type: 'button', className: 'link', textContent: text, onclick: () => { skipped(); D.close(); } }); // the note comes first: the browser tells about the closing later, and by then the page may be gone
+const skipped = () => { if (!state.invite) store.set('welcomed', 1); };
 async function doing(b, s, go) { const t = b.textContent; b.disabled = true; b.textContent = 'One moment'; s.textContent = ''; try { await go(); } catch (e) { s.textContent = e.message; b.disabled = false; b.textContent = t; } }
 
 let typed = '';
@@ -46,6 +47,6 @@ const STEPS = {
 };
 function go(to) { step = to; clearInterval(timer); called = calling(); D.classList.toggle('plain', to === 'name' || to === 'join'); D.classList.toggle('high', to === 'name'); box.replaceChildren(...[called ? el('p', { className: 'call', textContent: called }) : null, ...STEPS[to]()].filter(Boolean)); D.scrollTop = 0; if (to === 'car') box.querySelector('[aria-pressed=true]')?.focus(); else if (to === 'ready') box.querySelector('.foot button')?.focus(); }
 export function drawWelcome() { document.body.classList.add('welcoming'); go(state.invite && my.name ? 'join' : my.name ? 'ready' : 'name'); }
-D.addEventListener('close', () => { clearInterval(timer); step = ''; document.body.classList.remove('welcoming'); if (!state.invite) store.set('welcomed', 1); });
+D.addEventListener('close', () => { clearInterval(timer); step = ''; document.body.classList.remove('welcoming'); skipped(); });
 // news about the group while a step is open: redrawn, except where the player may be typing, there only the line above changes
 net.onChange(() => { if (!step) return; if (step === 'name') { const t = calling(), c = box.querySelector('.call'); if (t !== called) { called = t; if (c) c.textContent = t; else if (t) box.prepend(el('p', { className: 'call', textContent: t })); } } else if (step === 'ready' || (step === 'join' && !box.querySelector(':disabled'))) go(step); });
