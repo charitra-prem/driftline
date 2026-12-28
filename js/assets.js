@@ -54,8 +54,8 @@ export async function things() {
 }
 
 // The car from tools/blender/car.py: only its right half is stored, and mirrored here.
-export async function carParts() {
-  const [buf, livery] = await Promise.all([fetch(url('car/car.bin')).then(q => q.arrayBuffer()), texture('car/car.webp', { aniso: 8 })]), b = new Uint8Array(buf), cut = b.indexOf(10), head = JSON.parse(new TextDecoder().decode(b.subarray(0, cut))), at = cut + 1;
+export async function carParts(dir = 'car/') {
+  const [buf, livery] = await Promise.all([fetch(url(dir + 'car.bin')).then(q => q.arrayBuffer()), texture(dir + 'car.webp', { aniso: 8 })]), b = new Uint8Array(buf), cut = b.indexOf(10), head = JSON.parse(new TextDecoder().decode(b.subarray(0, cut))), at = cut + 1;
   const T = { int16: Int16Array, uint16: Uint16Array, int8: Int8Array, uint8: Uint8Array }, out = { livery, map: head.livery };
   for (const q of head.parts) {
     const get = k => q[k] && new T[q[k][2]](buf, at + q[k][0], q[k][1]); let p = Float32Array.from(get('p'), v => v * head.scale), n = Float32Array.from(get('n'), v => v / 127), i = get('i'), ao = get('ao'), bare = get('b'); const g = new THREE.BufferGeometry();

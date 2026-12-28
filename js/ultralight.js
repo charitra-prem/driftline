@@ -6,10 +6,10 @@ const M4 = THREE.Matrix4, V4 = THREE.Vector4;
 export const ULTRA_U = {
   uSH: { value: Array.from({ length: 9 }, () => new THREE.Vector3(.4, .4, .4)) }, // light of the sky by direction, as nine numbers per colour
   uShN0: { value: null }, uShN1: { value: null }, uMN0: { value: new M4() }, uMN1: { value: new M4() }, uNear: { value: new V4(1, 1, 0, 0) }, // sharp shadow maps around the camera: metres across, twice; depth range; ready or not
-  uGI: { value: null }, uGIz: { value: null }, uPrev: { value: null }, uPVP: { value: new M4() }, uGIon: { value: 0 }, uFrame: { value: 0 }, // shade in corners and light thrown back by lit surfaces, taken from the picture before
+  uGI: { value: null }, uGIz: { value: null }, uPrev: { value: null }, uPVP: { value: new M4() }, uGIon: { value: 0 }, uFrame: { value: 0 }, uCarWas: { value: new M4() }, // shade in corners and light thrown back by lit surfaces, taken from the picture before. uCarWas: from where a spot of the car is to where it was then
 };
 export const ULTRA_SHADOW = /* glsl */`
-uniform vec3 uSH[9];uniform highp sampler2D uShN0,uShN1,uGI,uGIz,uPrev;uniform mat4 uMN0,uMN1,uPVP;uniform vec4 uNear;uniform float uGIon,uFrame;
+uniform vec3 uSH[9];uniform highp sampler2D uShN0,uShN1,uGI,uGIz,uPrev;uniform mat4 uMN0,uMN1,uPVP,uCarWas;uniform vec4 uNear;uniform float uGIon,uFrame;
 vec3 skyLight(vec3 n){return max(uSH[0]+uSH[1]*n.y+uSH[2]*n.z+uSH[3]*n.x+uSH[4]*(n.x*n.y)+uSH[5]*(n.y*n.z)+uSH[6]*(3.*n.z*n.z-1.)+uSH[7]*(n.x*n.z)+uSH[8]*(n.x*n.x-n.y*n.y),0.);}
 #ifdef IN_VS
 float grain(){return .5;}
@@ -45,8 +45,10 @@ float shadowS(vec3 wp,vec3 n){
 export const ULTRA_LIGHT = /* glsl */`
 // rgb: light thrown back by what stands around, a: how open this spot is, ct: shade from small things towards the sun
 vec4 gMir=vec4(0.); // set before lit0: what a shiny surface mirrors instead of the sky, and how surely
-vec4 around(vec3 wp,out float ct){ct=1.;if(uGIon<.5)return vec4(0.,0.,0.,1.);vec4 q=uPVP*vec4(wp,1.);vec2 u=q.xy/q.w*.5+.5;if(q.w<.1||u.x<0.||u.y<0.||u.x>1.||u.y>1.)return vec4(0.,0.,0.,1.);
-  vec2 z=textureLod(uGIz,u,0.).xy;float k=smoothstep(.10,.03,abs(z.x/q.w-1.));vec4 g=textureLod(uGI,u,0.);if(k>.99){ct=z.y;return g;}
+// the car takes its shade along: on and near it, what counts is where the car was in the picture before, not where the ground was
+vec3 before(vec3 p){vec3 d=p-uCar;vec2 q=max(abs(vec2(dot(d.xz,vec2(-uCarF.z,uCarF.x)),dot(d.xz,uCarF.xz)))-vec2(1.3,2.9),0.);float k=smoothstep(1.6,0.,length(q))*smoothstep(3.,1.5,abs(d.y));return k>0.?mix(p,(uCarWas*vec4(p,1.)).xyz,k):p;}
+vec4 around(vec3 wp,out float ct){ct=1.;wp=before(wp);if(uGIon<.5)return vec4(0.,0.,0.,1.);vec4 q=uPVP*vec4(wp,1.);vec2 u=q.xy/q.w*.5+.5;if(q.w<.1||u.x<0.||u.y<0.||u.x>1.||u.y>1.)return vec4(0.,0.,0.,1.);
+  vec2 z=textureLod(uGIz,u,0.).xy;float tl=.012+.0012*q.w,k=smoothstep(3.*tl,tl,abs(z.x/q.w-1.));vec4 g=textureLod(uGI,u,0.);if(k>.99){ct=z.y;return g;}
   // something stood in front of this spot a moment ago, usually the car: take the light of the nearest spots that were seen
   vec4 s=g*k;float w=k,c=z.y*k;for(int i=0;i<12;i++){float r=.010+.0045*float(i),h=float(i)*2.4+grain()*6.28;vec2 e=u+r*vec2(cos(h)*.6,sin(h));vec2 y=textureLod(uGIz,e,0.).xy;float t=smoothstep(.12,.05,abs(y.x/q.w-1.))*(1.-k)/(r*r);s+=textureLod(uGI,e,0.)*t;c+=y.y*t;w+=t;}
   if(w<.02)return vec4(0.,0.,0.,1.);ct=c/w;return s/w;}

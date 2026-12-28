@@ -21,26 +21,27 @@ async function read() {
   return out;
 }
 
-const SKIN = /* glsl */`uniform vec3 uPaint;varying vec3 vW,vN,vL,vO;varying mat3 vR;uniform mat4 uWas; // uWas: from where a spot of the car is to where it was in the picture before
-#define vP (uWas*vec4(vW,1.)).xyz
+const SKIN = /* glsl */`uniform vec3 uPaint;varying vec3 vW,vN,vL,vO;varying mat3 vR;
 vec3 respray(vec3 c){const vec3 p=vec3(${RED});float k=sat((c.r-max(c.g,c.b))/(p.r-p.g));return max(c-k*p,0.)+k*uPaint;}
 float vn(vec3 p){vec3 i=floor(p),f=fract(p);f*=f*(3.-2.*f);vec2 k=i.xy+i.z*37.;vec4 a=vec4(hash1(k*.013+.1),hash1((k+vec2(1,0))*.013+.1),hash1((k+vec2(0,1))*.013+.1),hash1((k+vec2(1,1))*.013+.1)),b;k+=37.;b=vec4(hash1(k*.013+.1),hash1((k+vec2(1,0))*.013+.1),hash1((k+vec2(0,1))*.013+.1),hash1((k+vec2(1,1))*.013+.1));vec4 m=mix(a,b,f.z);vec2 e=mix(m.xz,m.yw,f.x);return mix(e.x,e.y,f.y);}
 // woven carbon: two sets of threads, each with its own shine. x: how light, y: which way it runs
 vec2 twill(vec3 p,vec3 g){vec3 a=abs(g);vec2 q=(a.y>.6?p.xz:a.x>.6?p.zy:p.xy)*160.;float far=sat(1.3-2.6*max(fwidth(q.x),fwidth(q.y)));vec2 i=floor(q),f=fract(q)-.5;float over=step(2.,mod(i.x+i.y,4.));float t=over>.5?f.x:f.y;return vec2(1.+far*(.9*(1.-4.*t*t)-.6)*(over>.5?1.25:.75),(over-.5)*far);}
 // drops on the panels: a push for the normal and how much of a drop is there
 vec3 drop(vec2 p){vec2 i=floor(p),f=fract(p)-.5;float a=hash1(i+3.1),b=hash1(i+17.7);vec2 d=f-(vec2(a,b)-.5)*.5;float r=.10+.26*a*b,k=smoothstep(r,r*.55,length(d));return vec3(d/r*k*step(.35,b),k*step(.35,b));}
-vec3 wetN(vec3 n,vec3 p,inout float gl){if(uWet<=0.)return n;float near=sat(1.6-length(cameraPosition-vW)*.09);vec3 an=abs(n);vec2 q=an.y>.6?p.xz:an.x>an.z?p.zy:p.xy;float run=uTime*uRain;vec3 a=drop(q*70.),b=drop(q*vec2(110.,44.)+vec2(0.,an.y>.6?-run*5.:run*4.)),d=a*.8+b*uRain;float k=near*uWet*smoothstep(-.35,.1,n.y);gl=mix(gl,max(gl,.90),uWet*.7);
+vec3 wetN(vec3 n,vec3 p,inout float gl){if(uWet<=0.)return n;float near=sat(1.6-length(cameraPosition-vW)*.09);vec3 an=abs(n);vec2 q=an.y>.6?p.xz:an.x>an.z?p.zy:p.xy;float run=uTime*uRain;vec3 a=drop(q*52.),b=drop(q*vec2(110.,44.)+vec2(0.,an.y>.6?-run*5.:run*4.)),d=a*.8+b*uRain;float k=near*uWet*smoothstep(-.35,.1,n.y);gl=mix(gl,max(gl,.90),uWet*.7);
  vec3 t=an.y>.6?vec3(d.x,0.,d.y):an.x>an.z?vec3(0.,d.y,d.x):vec3(d.xy,0.);return normalize(n+t*.5*k);}
+// a drop is a small lens: dark on the side of the light, bright on the other
+float beads(vec3 a,vec3 b){vec3 d=b-a;return uWet<=0.?1.:clamp(1.-2.6*d.y-1.4*dot(d,normalize(vec3(uSun.x,0.,uSun.z)))+1.1*dot(d,normalize(cameraPosition-vW)),.45,1.9);}
 // Paint under a clear coat. cl: how whole the coat is
 vec3 coated(vec3 alb,vec3 n,vec3 nb,float gl,float cl,float ao,float sh){vec3 v=normalize(cameraPosition-vW);float nl=sat(dot(nb,uSun)),nv=max(dot(n,v),.02);
 #ifdef ULTRA
- float ct;vec4 g=around(vP,ct);sh*=ct;float o=min(ao,g.a);vec3 sky=skyLight(nb)*o+g.rgb;
+ float ct;vec4 g=around(vW,ct);sh*=ct;float o=min(ao,g.a);vec3 sky=skyLight(nb)*o+g.rgb;
 #else
  float o=ao;vec3 sky=ambient(nb)*o;
 #endif
  vec3 r=reflect(-v,n);float fr=(.04+.96*pow(1.-nv,5.))*cl,ro=1.-gl;vec3 e=textureLod(uEnv,r,ro*(1.7-.7*ro)*7.).rgb;
 #ifdef ULTRA
- vec4 m=screenMirror(vP+n*.05,r,ro);e=mix(e,m.rgb,m.a*.8*smoothstep(.12,-.10,r.y));
+ vec4 m=screenMirror(before(vW)+n*.05,r,ro);e=mix(e,m.rgb,m.a*.8*smoothstep(.12,-.10,r.y));
 #endif
  // the coat; below it a base that is itself a little shiny
  vec3 c=alb*(uSunCol*nl*sh+sky+lampLight(vW,nb))*(1.-fr);vec3 h=normalize(uSun+v);float nh=sat(dot(n,h)),nb2=sat(dot(nb,h)),a=max(ro,.045);a*=a;float d=nh*nh*(a*a-1.)+1.;
@@ -53,12 +54,12 @@ void main(){float x=(vL.z-(${k.z0.toFixed(4)}))*${M(k.px, 0)};vec2 a=vec2(x,1.-(
  vec3 o=normalize(vO);bool sd=o.x*sign(vL.x)>.60&&(abs(vL.x)>.5||vL.z<.7);vec2 dx=vec2(length(vec2(dFdx(x),dFdy(x))),0.),dy=vec2(0.,dx.x);dx*=.7;dy*=.7;vec4 t=textureGrad(uLiv,sd?b:a,dx,dy);vec3 rl=textureGrad(uRel,sd?b:a,dx,dy).rgb;vec3 c=respray(t.rgb*t.rgb*(.3*t.rgb+.7));float cl=t.a;
  // wheel arches, inside and below: bare carbon
  float w1=distance(vL.yz,vec2(-.13,-1.42))-.438,w2=distance(vL.yz,vec2(-.13,1.30))-.448,bare=max(smoothstep(.45,.55,vB),smoothstep(.0015,-.0015,min(w1,w2))*step(.57,abs(vL.x)));{float e=vL.z-(2.185-.11*vL.x*vL.x-.10*max(vL.y-.16,0.))+.052,f=fwidth(e);bare=max(bare,smoothstep(-f,f,e));}vec2 tw=twill(vL,normalize(cross(dFdx(vL),dFdy(vL))));
- float dirt=sat(rl.b*(1.-.4*uWet));c=mix(c,vec3(.020,.021,.023)*tw.x,bare);cl=mix(cl,.35,bare);
+ float dirt=sat(rl.b*(1.-.75*uWet));c=mix(c,vec3(.020,.021,.023)*tw.x,bare);cl=mix(cl,.35,bare);
  // relief of gaps, bolts and rivets; the clear coat is never quite flat
  vec2 s=(rl.rg-.502)*2.;vec3 lp=sd?vec3(0.,s.y,-s.x):vec3(-s.y,0.,-s.x);vec3 wob=vec3(vn(vL*95.),vn(vL*95.+7.),vn(vL*95.+13.))-.5,big=vec3(vn(vL*9.),vn(vL*9.+7.),vn(vL*9.+13.))-.5;
  mat3 R=vR;vec3 nb=normalize(vN+R*lp*1.5*(1.-bare)),n=normalize(nb+R*(wob*.010+big*.022));
  // dust dulls the coat and lies on the colour
- float smear=.75+.5*vn(vL*vec3(14.,30.,4.)),du=sat(dirt*smear);vec3 dust=vec3(.105,.090,.074);c=mix(c,dust,du*du*.50*(1.-.5*bare));cl*=1.-.55*du;float gl=mix(.955,.55,sat(du*1.25));gl=mix(gl,.55+tw.y*.12,bare);n=wetN(n,vL,gl);c*=1.-.2*uWet;
+ float smear=.75+.5*vn(vL*vec3(14.,30.,4.)),du=sat(dirt*smear);vec3 dust=vec3(.105,.090,.074);c=mix(c,dust,du*du*.50*(1.-.5*bare));cl*=1.-.55*du;float gl=mix(.955,.55,sat(du*1.25));gl=mix(gl,.55+tw.y*.12,bare);vec3 n0=n;n=wetN(n,vL,gl);c*=(1.-.2*uWet)*beads(n0,n);
  float sh=shadowS(vW,nb)*shadowC(vW+nb*.03);float fl=pow(sat(dot(nb,normalize(cameraPosition-vW))),3.);c*=1.+uFlake*.6*fl;
  gl_FragColor=vec4(enc(haze(coated(c,n,nb,gl,cl,vA,sh),vW)),0.);}` }); };
 const trimMat = u => mat({ vertexColors: true, uniforms: { ...u }, vs: 'attribute vec3 aMat;varying vec3 vC,vM;' + VS.replace('SET', 'vC=color;vM=aMat;'), fs: /* glsl */`uniform float uBrake;varying vec3 vC,vM;${SKIN}
@@ -68,12 +69,12 @@ void main(){vec3 n=normalize(vN),c=vC;float gl=vM.x,f0=vM.y,glow=vM.z,red=step(.
  if(f0>.2){ // metal: colour is what it mirrors. Dull film, streaks, fingerprints
    vec3 v=normalize(cameraPosition-vW);gl*=.82+.25*d;float ro=1.-gl;n=wetN(n,vL,gl);vec3 r=reflect(-v,n),h=normalize(uSun+v);float nl=sat(dot(n,uSun)),nh=sat(dot(n,h)),a=max(ro*ro,.02),q=nh*nh*(a*a-1.)+1.;vec3 f=c*1.7+(1.-c*1.7)*pow(1.-sat(dot(n,v)),5.)*.6;float oc=ao;
 #ifdef ULTRA
-   float ct;vec4 ar=around(vP,ct);oc=ar.a;sh*=ct;vec4 m=screenMirror(vP+n*.04,r,ro);vec3 en=mix(textureLod(uEnv,r,ro*(1.7-.7*ro)*7.).rgb,m.rgb,m.a*.8);o=ar.rgb*c;
+   float ct;vec4 ar=around(vW,ct);oc=ar.a;sh*=ct;vec4 m=screenMirror(before(vW)+n*.04,r,ro);vec3 en=mix(textureLod(uEnv,r,ro*(1.7-.7*ro)*7.).rgb,m.rgb,m.a*.8);o=ar.rgb*c;
 #else
    vec3 en=textureLod(uEnv,r,ro*7.).rgb;o=vec3(0.);
 #endif
    o+=en*f*oc+f*uSunCol*nl*sh*min(a*a/(q*q)*.25,12.)+c*.35*(skyL(n)*oc+uSunCol*nl*sh);o=mix(o,o*.55+vec3(.02,.017,.013)*oc,.35*e);}
- else if(painted>.5){vec3 nn=normalize(n+(vec3(vn(vL*95.),vn(vL*95.+7.),vn(vL*95.+13.))-.5)*.01);float du=.18+.25*e;float g2=mix(.95,.6,du);nn=wetN(nn,vL,g2);o=coated(mix(c,vec3(.105,.09,.074),du*du*.6),nn,n,g2,1.-.5*du,ao,sh);}
+ else if(painted>.5){vec3 nn=normalize(n+(vec3(vn(vL*95.),vn(vL*95.+7.),vn(vL*95.+13.))-.5)*.01);float du=.18+.25*e;float g2=mix(.95,.6,du);vec3 n0=nn;nn=wetN(nn,vL,g2);o=coated(mix(c,vec3(.105,.09,.074),du*du*.6)*beads(n0,nn),nn,n,g2,1.-.5*du,ao,sh);}
  else{ // carbon, plastic, rubber
    if(f0>.043&&f0<.049&&gl>.5&&gl<.6){vec2 w=twill(vL,g);c=vec3(.019,.020,.022)*w.x;gl=.60+w.y*.16-.22*e;f0=.05;c=mix(c,vec3(.085,.075,.062),.10+.16*d*e);
     n=wetN(n,vL,gl);o=coated(c,n,normalize(n+R3()*g*w.y*.02),gl,.75-.35*e,ao,sh);}
@@ -87,12 +88,11 @@ void main(){vec3 n=normalize(vN),c=vC;float gl=vM.x,f0=vM.y,glow=vM.z,red=step(.
 vec3 skyL(vec3 n){return ambient(n);}
 void main()`) });
 
-const SPOT = [[-.87, -1.42], [.87, -1.42], [-.91, 1.3], [.91, 1.3]], paint = { uPaint: { value: new THREE.Vector3() }, uFlake: { value: 0 } }, brake = { value: 0 }, was = { value: new THREE.Matrix4() }, now = new THREE.Matrix4(), last = new THREE.Matrix4(); let seen = -1;
+const SPOT = [[-.87, -1.42], [.87, -1.42], [-.91, 1.3], [.91, 1.3]], paint = { uPaint: { value: new THREE.Vector3() }, uFlake: { value: 0 } }, brake = { value: 0 };
 // the film curve at the end lifts colours, so the paint starts out darker and a little less pure
 export function repaint(livery) { const [c, flake] = PAINTS[livery] || PAINTS.ember; const l = .21 * c[0] + .72 * c[1] + .07 * c[2]; paint.uPaint.value.set(...c.map(q => (q * .93 + l * .07) * .70)); U.uCarP.value.set(...c); paint.uFlake.value = flake; }
 export function buildCar(livery = 'ember') {
-  const root = new THREE.Group(), body = new THREE.Group(); root.add(body); repaint(livery); painted ??= paintMat(parts, { ...paint, uWas: was }); trimmed ??= trimMat({ ...paint, uBrake: brake, uWas: was }); body.add(new THREE.Mesh(parts.body, painted), new THREE.Mesh(parts.trim, trimmed));
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body); repaint(livery); painted ??= paintMat(parts, { ...paint }); trimmed ??= trimMat({ ...paint, uBrake: brake }); body.add(new THREE.Mesh(parts.body, painted), new THREE.Mesh(parts.trim, trimmed));
   const wheels = SPOT.map(([x, z]) => { const h = new THREE.Group(), side = new THREE.Group(), m = new THREE.Mesh(parts.wheel, trimmed); if (x < 0) side.rotation.y = Math.PI; if (z > 0) side.scale.set(1.08, 1.04, 1.04); h.position.set(x, -.13, z); side.add(m); h.add(side); root.add(h); return { h, m, k: x < 0 ? -1 : 1 }; });
-  body.children[0].onBeforeRender = () => { const n = U.uFrame?.value; if (n === seen) return; last.copy(seen < 0 ? root.matrixWorld : now); now.copy(root.matrixWorld); seen = n; was.value.copy(now).invert().premultiply(last); };
   root.traverse(o => { o.frustumCulled = false; o.renderOrder = 1; }); return { root, wheels, body, brake };
 }

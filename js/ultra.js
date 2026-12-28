@@ -64,8 +64,8 @@ export class UltraPost {
        float l=dot(c,vec3(.3,.59,.11));c*=mix(mix(vec3(1.),gs,.5),mix(vec3(1.),gh,.7),smoothstep(.04,.72,l));c+=(hsh(gl_FragCoord.xy)+hsh(gl_FragCoord.xy+7.)-1.)*.016*grn*(1.-.6*l);c=mix(c,vec3(.02,.03,.06),dim)+flash;gl_FragColor=vec4(c+(hsh(gl_FragCoord.yx)-.5)/255.,1.);}`, this.u);
     this.off = {}; this.was = new M4(); this.now = new M4(); this.cam = null; this.keep = [new M4(), new M4()];
   }
-  begin(cam) {
-    const { r, scene } = this; this.n++; U.uFrame.value = this.n % 64; this.cam = cam; r.setRenderTarget(scene); r.clear(); if (!cam) return;
+  begin(cam, car) {
+    const { r, scene } = this; this.n++; U.uFrame.value = this.n % 64; this.cam = cam; r.setRenderTarget(scene); r.clear(); if (!cam) return; if (car) { if (this.carM) U.uCarWas.value.copy(car.matrixWorld).invert().premultiply(this.carM); else U.uCarWas.value.identity(); }
     this.now.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse.copy(cam.matrixWorld).invert()); this.keep[0].copy(cam.projectionMatrix); this.keep[1].copy(cam.projectionMatrixInverse);
     const i = this.n % 16 + 1, j = this.taP.u.jit.value.set(halton(i, 2) - .5, halton(i, 3) - .5); cam.projectionMatrix.elements[8] -= j.x * 2 / this.w; cam.projectionMatrix.elements[9] -= j.y * 2 / this.h; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
   }

@@ -5,7 +5,8 @@ import { ULTRA } from './quality.js';
 import { PAINTS } from './paints.js';
 
 export { PAINTS as LIVERIES };
-const near = ULTRA || typeof location !== 'undefined' && /[?&]near\b/.test(location.search) ? await import('./near/car.js') : null; // the car of the camera-like picture: other shape and materials, same functions
+const near = ULTRA ? await import('./near/car.js') : null; // the car of the camera-like picture: other shape and materials, same functions
+const light = !ULTRA && typeof location !== 'undefined' && /[?&]near\b/.test(location.search); // ?near: its shape made light for the Quest and phones, drawn with the materials below
 const RED = '.50,.040,.006'; // PAINT in car.py. Whatever has this colour in the files is repainted
 
 const LACQUER = /* glsl */`uniform vec3 uPaint;
@@ -37,7 +38,7 @@ void main(){float x=(vL.z-(${k.z0.toFixed(4)}))*${M(k.px, 0)};vec2 a=vec2(x,1.-(
  // the picture is looked up from above, or from the side where the panel faces outwards
  vec2 dx=vec2(length(vec2(dFdx(x),dFdy(x))),0.),dy=vec2(0.,dx.x);vec4 t=textureGrad(uLiv,normalize(vO).x*sign(vL.x)>.60&&(abs(vL.x)>.5||vL.z<.7)?b:a,dx,dy);vec3 c=t.rgb*t.rgb*(.3*t.rgb+.7);c=respray(c);
 ${ULTRA ? 'c*=mix(vec3(1.),vec3(.66,.42,.5),step(.2,c.r-c.g));' : ''}
- float w1=distance(vL.yz,vec2(-.13,-1.42))-.441,w2=distance(vL.yz,vec2(-.13,1.30))-.451,wl=min(w1,w2);float bare=max(smoothstep(.45,.55,vB),smoothstep(.0015,-.0015,wl)*step(.57,abs(vL.x)));vec2 wv=weave(vL);c=mix(c,vec3(.013,.014,.016)*wv.x,bare);t.a=mix(t.a,.2+wv.y,bare);
+ float w1=distance(vL.yz,vec2(-.13,-1.42))-.441,w2=distance(vL.yz,vec2(-.13,1.30))-.451,wl=min(w1,w2);float bare=max(smoothstep(.45,.55,vB),smoothstep(.0015,-.0015,wl)*step(.57,abs(vL.x)));vec2 wv=weave(vL);${k.tail ? 'float ed=vL.z-(2.133-.11*vL.x*vL.x-.10*max(vL.y-.16,0.)),ew=fwidth(ed);bare=max(bare,smoothstep(-ew,ew,ed));' : ''}c=mix(c,vec3(.013,.014,.016)*wv.x,bare);t.a=mix(t.a,.2+wv.y,bare);
  vec3 n=normalize(vN);float sh=shadowS(vW,n)*shadowC(vW+n*.03);c*=1.+uFlake*pow(sat(dot(n,normalize(cameraPosition-vW))),3.)*t.a;
 #ifndef LITE
  // metal flakes: grains that each lean a little differently and flash when they face the sun, a lamp above or the camera. Only while a grain is bigger than a pixel
@@ -58,7 +59,7 @@ void main(){vec3 n=normalize(vN),c0=vC;float gl=vM.x,f0=vM.y,glow=vM.z,red=step(
 export const ghostMaterial = () => mat({ transparent: true, vs: 'varying vec3 vW,vN;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}', uniforms: { uFade: { value: 1 }, uTint: { value: new THREE.Vector3(.42, .68, .95) }, uSolid: { value: .08 } }, fs: 'varying vec3 vW,vN;uniform float uFade,uSolid;uniform vec3 uTint;void main(){vec3 n=normalize(vN),v=normalize(cameraPosition-vW);float f=pow(1.-abs(dot(n,v)),2.);gl_FragColor=vec4(enc(mix(uTint*(.75+.45*n.y),mix(uTint*1.3,vec3(1.),.35),f)),(uSolid+(.63-uSolid)*f)*uFade);}' });
 export function tintGhost(m, livery) { const [c] = PAINTS[livery] || PAINTS.ember, k = .62 / Math.max(.25, ...c); m.uniforms.uTint.value.set(...c).multiplyScalar(k); m.uniforms.uSolid.value = .34; }
 
-let parts = null, wait = null; export const loadCar = () => wait ??= Promise.all([carParts(), near?.loadCar()]).then(p => p[0]).then(p => { parts = p; }, e => { wait = null; throw e; });
+let parts = null, wait = null; export const loadCar = () => wait ??= Promise.all([carParts(light ? 'near/light/' : 'car/'), near?.loadCar()]).then(p => p[0]).then(p => { parts = p; }, e => { wait = null; throw e; });
 const SPOT = [[-.87, -1.42], [.87, -1.42], [-.91, 1.3], [.91, 1.3]], paint = { uPaint: { value: new THREE.Vector3() }, uFlake: { value: 0 } }, brake = { value: 0 }; let painted, trimmed;
 // every car on the picture shares one paint; this changes it at once
 export function repaint(livery) { if (near) { near.repaint(livery); return; } const [c, flake] = PAINTS[livery] || PAINTS.ember; paint.uPaint.value.set(...c); U.uCarP.value.set(...c); paint.uFlake.value = flake; }

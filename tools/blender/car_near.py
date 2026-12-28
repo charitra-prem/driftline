@@ -1,12 +1,14 @@
 """The car for the camera-like picture (?ultra=1): the outline of car.py, but the bodywork is a thin skin that is open at the back, with wheels, suspension, gearbox and exhausts inside it.
 The car's shape, written as smooth solids that melt into each other (signed distances), then turned into triangles.
   python car_near.py <out folder> [body triangles]
+With LIGHT=1: the same car for the Quest and phones, with far fewer triangles and one picture. It is made in the way of assets/car, so js/carmodel.js can draw it with its own materials.
 Writes car.bin: a line of JSON (parts and their array sizes), then the arrays. x is right, y up, the nose points to -z, metres.
 Wheel positions must stay where js/physics.js and js/carmodel.js put them. Needs: pip install bpy scikit-image."""
 import bpy, sys, json, os, numpy as np
 from skimage.measure import marching_cubes
 
-out = sys.argv[1]; TRIS = int(sys.argv[2]) if len(sys.argv) > 2 else 64000
+out = sys.argv[1]; TRIS = int(sys.argv[2]) if len(sys.argv) > 2 else 0
+LIGHT = bool(os.environ.get('LIGHT')); TRIS = TRIS or (15000 if LIGHT else 64000); few = lambda n, least=5: max(least, round(n * .42)) if LIGHT else n
 FW, RW = (.87, -.13, -1.42), (.91, -.13, 1.30)  # wheel centres, right side
 smin = lambda a, b, k: np.minimum(a, b) - np.maximum(k - np.abs(a - b), 0) ** 2 / (4 * k)
 smax = lambda a, b, k: -smin(-a, -b, k)
@@ -103,7 +105,7 @@ def put(name, **arr):
     global blob; e = {'name': name}
     for k, a in arr.items(): a = np.asarray(a); e[k] = [len(blob), a.size, a.dtype.name]; blob += a.tobytes(); blob += b'\0' * (-len(blob) % 4)
     parts.append(e)
-put('body', p=np.round(v * 8000).astype(np.int16), n=np.round(n * 127).astype(np.int8), ao=np.round(ao * 255).astype(np.uint8), b=(bare * 255).astype(np.uint8), i=f.astype(np.uint32))
+put('body', p=np.round(v * 8000).astype(np.int16), n=np.round(n * 127).astype(np.int8), ao=np.round(ao * 255).astype(np.uint8), b=(bare * 255).astype(np.uint8), i=f.astype(np.uint16 if LIGHT else np.uint32))
 # --- the parts bolted on: hard edged, so built from plain shapes. Colour, then (gloss, reflectance, glow)
 class Trim:
     def __init__(s): s.p, s.n, s.c, s.m, s.i = [], [], [], [], []
@@ -123,6 +125,7 @@ class Trim:
         for (z0, y0), (z1, y1) in zip(pts, pts[1:] + pts[:1]): s.poly([(x0, y0, z0), (x0, y1, z1), (x1, y1, z1), (x1, y0, z0)], col, mat)
     def sheet(s, pts, x0, x1, col, mat, r=.02, edge=None, seg=5):
         """Like plate, with its corners rounded off and a fine bevel along the rim, which is what catches the light."""
+        seg = 3 if LIGHT else seg
         q = [np.array(a, float) for a in pts]; out = []
         for a, b, c in zip(q[-1:] + q[:-1], q, q[1:] + q[:1]):
             u, w = a - b, c - b; k = min(r, np.linalg.norm(u) * .45, np.linalg.norm(w) * .45); u = b + u / np.linalg.norm(u) * k; w = b + w / np.linalg.norm(w) * k
@@ -134,7 +137,8 @@ class Trim:
         s.grid([r_ + r_[:1] for r_ in R], [r_ + r_[:1] for r_ in M], ce, me)
     def bar(s, a, b, r, col, mat, flat=1, seg=10):
         """A rod between two points, thicker at the joints: a ball and a nut at each end."""
-        a, b = np.array(a, float), np.array(b, float); d_ = b - a; s.tube([a, a + d_ * .04, a + d_ * .10, a + d_ * .9, a + d_ * .96, b], (r * .7, r * .8, r, r, r * .8, r * .7), col, mat, seg, flat)
+        a, b = np.array(a, float), np.array(b, float); d_ = b - a; s.tube([a, a + d_ * .04, a + d_ * .10, a + d_ * .9, a + d_ * .96, b], (r * .7, r * .8, r, r, r * .8, r * .7), col, mat, seg, flat) if not LIGHT else s.tube([a, b], r, col, mat, 6, flat)
+        if LIGHT: return
         for e, w in ((a, d_), (b, -d_)): w = w / np.linalg.norm(w); s.tube([e - w * .012, e + w * .002, e + w * .016], (r * .5, r * .95, r * .55), (.34, .34, .35), (.76, .5, 0), 8)
     def lathe(s, prof, seg, cx=0):
         """Profile (x, radius, colour, material) turned about the x axis."""
@@ -154,7 +158,7 @@ class Trim:
             for j in range(n_ if wrap else n_ - 1): a, b = k + i * n_ + j, k + i * n_ + (j + 1) % n_; s.i += [[a, b, a + n_], [b, b + n_, a + n_]]
     def tube(s, pts, r, col, mat, seg=8, flat=1):
         """A pipe through the points; r is one radius or one for each point, flat squashes it upwards."""
-        pts = np.array(pts, float); r = np.broadcast_to(r, len(pts)); T = np.gradient(pts, axis=0); out = []
+        seg = few(seg, 4); pts = np.array(pts, float); r = np.broadcast_to(r, len(pts)); T = np.gradient(pts, axis=0); out = []
         for p, t, q in zip(pts, T, r):
             t = t / np.linalg.norm(t); up = np.array((0, 1, 0)) if abs(t[1]) < .9 else np.array((0, 0, 1)); u = np.cross(up, t); u /= np.linalg.norm(u); v = np.cross(t, u); out.append([p + (u * np.cos(a) + v * np.sin(a) * flat) * q for a in np.arange(seg) / seg * 2 * np.pi])
         s.skin(out, col, mat)
@@ -166,11 +170,13 @@ class Trim:
         s.i += [t_ for i in range(m - 1) for j in range(n_ - 1) for a in (k + i * n_ + j,) for t_ in ([a, a + 1, a + n_], [a + 1, a + n_ + 1, a + n_])]
     def word(s, text, size, where, col, mat, res=2):
         """Letters laid on something: where(u, v) gives a point and its normal."""
-        q, tri = glyphs(text, size, res); k = len(s.p)
+        if LIGHT and size < .1: return
+        q, tri = glyphs(text, size, 1 if LIGHT else res); k = len(s.p)
         for u, v_ in q: a, b = where(u, v_); s.p.append(np.array(a)); s.n.append(np.array(b)); s.c.append(col); s.m.append(mat)
         s.i += [[a + k, b + k, c + k] for a, b, c in tri]
     def disc(s, c, m, r, col, mat, seg=8):
         """A small flat round, such as a bolt."""
+        if LIGHT and r < .01: return
         m = np.array(m) / np.linalg.norm(m); u = np.cross(m, (0, 0, 1) if abs(m[2]) < .9 else (1, 0, 0)); u /= np.linalg.norm(u); w = np.cross(m, u); s.poly([np.array(c) + (u * np.cos(a) + w * np.sin(a)) * r for a in np.arange(seg) / seg * 2 * np.pi], col, mat, [m] * seg)
     def save(s, name):
         P, N, I = np.array(s.p), np.array(s.n), np.array(s.i); g = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]); fl = (g * N[I].mean(1)).sum(1) < 0; I[fl] = I[fl][:, ::-1]; print(name, len(I), 'triangles')
@@ -209,8 +215,8 @@ for sx in (1, -1):
     t.sheet([(1.735, .803), (2.275, .885), (2.272, .735), (1.835, .690)], *X(.9445, .9462), PAINT, mP, .03)
     t.sheet([(1.60, .15), (1.92, .15), (1.99, .30), (2.02, .52), (2.075, .70), (2.125, .775), (2.10, .815), (1.99, .845), (1.88, .835), (1.875, .80), (1.99, .775), (1.955, .66), (1.88, .48), (1.76, .30)], *X(.302, .313), CARB, mC, .05)       # swan necks: they reach over the wing and hold it from above
     # mirrors: a rounded pod, open at the back, on a flat blade
-    def ring(z, k, h=1.): return [(sx * .735 + .088 * k * np.sign(np.cos(a)) * abs(np.cos(a)) ** .72, .392 + .046 * k * h * np.sign(np.sin(a)) * abs(np.sin(a)) ** .72, z) for a in np.arange(32) / 32 * 2 * np.pi]
-    t.skin([ring(-.630 + .125 * u, (1 - (1 - u) ** 2.3) ** .5 * .999 + .001) for u in (0, .03, .1, .22, .4, .65, 1)], PAINT, mP); t.skin([ring(-.505, 1), ring(-.497, .985), ring(-.497, .92), ring(-.507, .89)], (.015, .015, .018), (.62, .04, 0), face=(0, 0, 1)); t.poly(ring(-.506, .90), (.62, .66, .70), (1, .75, 0), [(sx * -.25 + (x - sx * .735) * 1.6, (y - .392) * 1.6, .95) for x, y, z in ring(-.506, .90)])
+    def ring(z, k, h=1.): return [(sx * .735 + .088 * k * np.sign(np.cos(a)) * abs(np.cos(a)) ** .72, .392 + .046 * k * h * np.sign(np.sin(a)) * abs(np.sin(a)) ** .72, z) for a in np.arange(few(32)) / few(32) * 2 * np.pi]
+    t.skin([ring(-.630 + .125 * u, (1 - (1 - u) ** 2.3) ** .5 * .999 + .001) for u in ((0, .1, .4, 1) if LIGHT else (0, .03, .1, .22, .4, .65, 1))], PAINT, mP); t.skin([ring(-.505, 1), ring(-.497, .985), ring(-.497, .92), ring(-.507, .89)], (.015, .015, .018), (.62, .04, 0), face=(0, 0, 1)); t.poly(ring(-.506, .90), (.62, .66, .70), (1, .75, 0), [(sx * -.25 + (x - sx * .735) * 1.6, (y - .392) * 1.6, .95) for x, y, z in ring(-.506, .90)])
     t.tube([(sx * .455, .262, -.60), (sx * .53, .292, -.585), (sx * .60, .325, -.57), (sx * .665, .368, -.56)], (.026, .022, .020, .024), CARB, mC, 8, .32)
     for k, y in enumerate((-.225, -.135)): t.tube([(sx * (.965 + .02 * k), y - .03, -2.17 + .05 * k), (sx * (1.0 + .02 * k), y + .005, -2.02 + .05 * k), (sx * (1.01 + .02 * k), y + .055, -1.90 + .05 * k)], (.055, .060, .045), CARB, mC, 8, .10)  # dive planes
     # front suspension, seen through the gap beside the nose
@@ -250,12 +256,12 @@ for sx in (1, -1):
         for a, b in zip(xs_, xs_[1:]): led(a + .0022, b - .0022, y - .0095, y + .0095)
     for y in (.1915, .1485): led(.940, .956, y - .0105, y + .0105)
     # exhaust: a wide pipe, blued by the heat, in a ring of its own, with a second wall inside
-    ex = sx * .205; P = lambda r, z: [(ex + r * np.cos(a), -.030 + r * np.sin(a), z) for a in np.arange(40) / 40 * 2 * np.pi]
+    ex = sx * .205; P = lambda r, z: [(ex + r * np.cos(a), -.030 + r * np.sin(a), z) for a in np.arange(few(40)) / few(40) * 2 * np.pi]
     t.skin([P(.066, 1.52), P(.074, 1.72), P(.079, 2.05)], (.20, .15, .11), (.62, .45, 0))
     for (r0, z0), (r1, z1), col in (((.080, 2.05), (.084, 2.13), (.30, .25, .17)), ((.084, 2.13), (.086, 2.175), (.34, .20, .10)), ((.086, 2.175), (.087, 2.205), (.20, .12, .26)), ((.087, 2.205), (.088, 2.230), (.12, .18, .36)), ((.088, 2.230), (.088, 2.248), (.32, .36, .42))): t.skin([P(r0, z0), P(r1, z1)], col, (.80, .55, 0))
     t.skin([P(.088, 2.248), P(.085, 2.254), P(.079, 2.250)], (.50, .48, .46), (.88, .65, 0), face=(0, 0, 1)); t.skin([P(.079, 2.250), P(.076, 2.12)], (.10, .075, .06), (.5, .3, 0), face=-1)
     t.skin([P(.058, 2.115), P(.056, 2.165), P(.050, 2.165)], (.24, .20, .17), (.7, .5, 0)); t.poly(P(.077, 2.12), (.010, .009, .009), (.2, .03, 0)); t.poly(P(.050, 2.150), (.05, .013, .005), (.2, .03, .02))
-    for z in (1.70, 1.96): t.skin([P(.083, z), P(.088, z + .004), P(.088, z + .016), P(.083, z + .020)], (.40, .40, .41), (.78, .5, 0)); t.box((ex + sx * .092, -.030, z + .010), (.012, .010, .010), MET, mM)   # clamps
+    for z in (1.70, 1.96) if not LIGHT else (): t.skin([P(.083, z), P(.088, z + .004), P(.088, z + .016), P(.083, z + .020)], (.40, .40, .41), (.78, .5, 0)); t.box((ex + sx * .092, -.030, z + .010), (.012, .010, .010), MET, mM)   # clamps
     for k in range(7): a = k * np.pi * 2 / 7; t.disc((ex + .068 * np.cos(a), -.030 + .068 * np.sin(a), 2.19), (0, 0, 1), .0035, MET, mM, 6)
     # wing: slots high in the end plate, a foot and bolts where the necks hold it
     for k in range(5): t.box((sx * .9465, .655 - k * .026, 2.150 - .010 * k), (.0022, .006, .075), BLK, mB)
@@ -270,7 +276,7 @@ q, m = on(-.66, .92, .003); t.disc(q, m, .052, MET, mM, 20); t.disc(q + m * .002
 t.box((0, .1785, 2.170), (.70, .0045, .003), REDL, mL)
 # --- inside: gearbox, crash box, suspension, drive shafts, brakes. Aluminium, steel and carbon, all a little dirty
 ALU, STL, CST, HOSE = (.36, .36, .37), (.30, .29, .285), (.155, .155, .16), (.018, .018, .020); mA, mS_, mK_, mH = (.55, .42, 0), (.72, .5, 0), (.34, .22, 0), (.42, .04, 0)
-sq = lambda w_, h_, y, z, p_=.45, n_=20: [(w_ * np.sign(np.cos(a)) * abs(np.cos(a)) ** p_, y + h_ * np.sign(np.sin(a)) * abs(np.sin(a)) ** p_, z) for a in (np.arange(n_) + .5) / n_ * 2 * np.pi]
+sq = lambda w_, h_, y, z, p_=.45, n_=20: [(w_ * np.sign(np.cos(a)) * abs(np.cos(a)) ** p_, y + h_ * np.sign(np.sin(a)) * abs(np.sin(a)) ** p_, z) for a in (np.arange(few(n_, 8)) + .5) / few(n_, 8) * 2 * np.pi]
 t.skin([sq(.27, .20, -.12, 1.04), sq(.265, .195, -.12, 1.16), sq(.20, .165, -.125, 1.20), sq(.165, .150, -.125, 1.32), sq(.135, .135, -.13, 1.62), sq(.120, .125, -.13, 1.86), sq(.118, .122, -.13, 1.90)], CST, mK_); t.poly(sq(.118, .122, -.13, 1.90), CST, mK_)
 for z, w_, h_, y in ((1.20, .215, .178, -.125), (1.60, .150, .150, -.13), (1.885, .132, .136, -.13)):   # flanges with their bolts
     t.skin([sq(w_, h_, y, z - .009), sq(w_ + .004, h_ + .004, y, z - .006), sq(w_ + .004, h_ + .004, y, z + .006), sq(w_, h_, y, z + .009)], ALU, mA); t.poly(sq(w_, h_, y, z + .009), ALU, mA)
@@ -287,18 +293,19 @@ for sx in (1, -1):
     q = lambda x, y, z: (sx * x, y, z)
     # upright, brake duct and the drum around the brake, just inside the wheel
     t.sheet([(1.18, .06), (1.27, .13), (1.35, .13), (1.42, .05), (1.44, -.20), (1.38, -.36), (1.24, -.36), (1.17, -.22)], *sorted((sx * .640, sx * .668)), ALU, mA, .03)
-    k = len(t.p); t.lathe([(.655, .185, CARB, mC), (.660, .205, CARB, mC), (.735, .212, CARB, mC), (.742, .205, CARB, mC)], 32)
+    k = len(t.p); t.lathe([(.655, .185, CARB, mC), (.660, .205, CARB, mC), (.735, .212, CARB, mC), (.742, .205, CARB, mC)], few(32))
     for j in range(k, len(t.p)): t.p[j] = (sx * t.p[j][0], t.p[j][1] - .13, t.p[j][2] + 1.30); t.n[j] = (sx * t.n[j][0], *t.n[j][1:])
     t.tube([q(.50, .17, 1.10), q(.58, .15, 1.18), q(.645, .08, 1.24)], (.045, .05, .055), CARB, mC, 14, .7)
     # arms: upper and lower pair, the rod to the damper, the track rod, the shaft
     for a, b, r_, c_, m_, fl in (((.150, .010, 1.22), (.655, .085, 1.300), .017, CARB, mC, .45), ((.130, .010, 1.66), (.655, .080, 1.325), .017, CARB, mC, .45), ((.170, -.250, 1.24), (.655, -.330, 1.290), .019, CARB, mC, .45), ((.130, -.245, 1.74), (.655, -.330, 1.330), .019, CARB, mC, .45), ((.120, -.070, 1.80), (.655, -.095, 1.420), .013, STL, mS_, 1), ((.150, .040, 1.42), (.640, -.260, 1.345), .013, ALU, mA, 1)): t.bar(q(*a), q(*b), r_, c_, m_, fl)
     t.tube([q(.13, -.125, 1.345), q(.19, -.125, 1.342), q(.20, -.126, 1.341), q(.58, -.130, 1.305), q(.59, -.130, 1.304), q(.66, -.130, 1.30)], (.046, .046, .021, .021, .046, .046), STL, mS_, 16)
-    for j in range(5): a_z = 1.342 - j * .0008; t.tube([q(.20 + j * .013, -.1258, a_z), q(.206 + j * .013, -.1258, a_z), q(.212 + j * .013, -.1258, a_z)], (.034 - j * .002, .042 - j * .0025, .034 - j * .002), HOSE, mH, 14)   # rubber boot
+    for j in range(0 if LIGHT else 5): a_z = 1.342 - j * .0008; t.tube([q(.20 + j * .013, -.1258, a_z), q(.206 + j * .013, -.1258, a_z), q(.212 + j * .013, -.1258, a_z)], (.034 - j * .002, .042 - j * .0025, .034 - j * .002), HOSE, mH, 14)   # rubber boot
     t.tube([q(.21, -.01, 1.15), q(.36, .03, 1.30), q(.52, .03, 1.30), q(.65, .00, 1.27)], .006, HOSE, mH, 6)                  # brake line
     # damper with its spring, lying on the gearbox
-    t.tube([q(.115, .075, 1.22), q(.115, .068, 1.42)], .019, (.28, .20, .04), (.7, .45, 0), 12); t.tube([(sx * .115 + .030 * np.cos(a), .072 + .030 * np.sin(a), 1.235 + a / 44 * .16) for a in np.arange(0, 44, .5)], .0045, (.34, .035, .02), (.6, .05, 0), 5)
+    t.tube([q(.115, .075, 1.22), q(.115, .068, 1.42)], .019, (.28, .20, .04), (.7, .45, 0), 12)
+    if not LIGHT: t.tube([(sx * .115 + .030 * np.cos(a), .072 + .030 * np.sin(a), 1.235 + a / 44 * .16) for a in np.arange(0, 44, .5)], .0045, (.34, .035, .02), (.6, .05, 0), 5)
     # cooler behind the wheel's inner side: a core of thin fins in a frame, standing at an angle
-    for k in range(16): t.box(q(.40 + k * .0135, .015 - k * .001, 1.075 + k * .001), (.0012, .075, .012), ALU, mA)
+    for k in range(0, 16, 4 if LIGHT else 1): t.box(q(.40 + k * .0135, .015 - k * .001, 1.075 + k * .001), (.0012 if not LIGHT else .02, .075, .012), ALU, mA)
     t.box(q(.50, .095, 1.08), (.115, .006, .018), STL, mS_); t.box(q(.50, -.063, 1.08), (.115, .006, .018), STL, mS_)
     # inner lining of the tail and stays that hold the lamp beam
     for x in (.40, .66): t.bar(q(x * .5, -.04, 1.88), q(x, .10, 2.10), .008, STL, mS_)
@@ -322,15 +329,16 @@ top = [(z, .597 + .145 * u - .03 * np.sin(u * 3.14159)) for u, z in zip(np.linsp
 t.sheet(top + [(1.99, .70), (2.06, .40), (2.09, .19), (1.60, .30), (1.2, .42), (.8, .52)], -.005, .005, PAINT, mP, .03)               # fin, running from the roof to the tail
 t.save('trim')
 # one wheel, outside towards +x
-def wheel(w, seg=72):
+def wheel(w, seg=36 if LIGHT else 72):
     T, S, RIM, DK = (.010, .010, .011), (.014, .014, .015), (.46, .45, .43), (.030, .031, .035); mT, mS, mR, mD = (.16, .035, 0), (.36, .04, 0), (.78, .62, 0), (.6, .05, 0)
     a_ = np.linspace(0, np.pi / 2, 7); sh = [(.112 + .058 * np.sin(q), .327 + .058 * np.cos(q)) for q in a_]   # shoulder, a wide soft curve
     prof = [(-.150, .245, S, mS), (-.166, .258, S, mS), (-.1745, .285, S, mS)] + [(-x, r, S if x > .150 else T, mS if x > .150 else mT) for x, r in sh[::-1]] + [(x, .3853, T, mT) for x in (-.07, 0, .07)] + [(x, r, S if x > .150 else T, mS if x > .150 else mT) for x, r in sh] + [(.1745, .312, S, mS), (.1755, .296, S, mS), (.1745, .285, S, mS), (.166, .262, S, mS), (.152, .257, S, mS)]
+    if LIGHT: prof = prof[:3:2] + prof[4:10:2] + [prof[11]] + prof[13:20:2] + prof[21:]
     w.lathe(prof, seg)
     w.lathe([(.150, .2615, PAINT, mP), (.158, .2575, PAINT, mP), (.158, .2515, PAINT, mP), (.150, .2475, PAINT, mP)], seg)                                        # painted lip
     w.lathe([(.150, .2480, RIM, mR), (.138, .2440, RIM, mR), (.118, .2300, DK, mD), (.060, .2220, DK, mD), (-.145, .2250, DK, mD)], seg)                              # barrel
-    w.lathe([(.016, .188, (.16, .155, .15), (.72, .5, 0)), (.0165, .108, (.16, .155, .15), (.72, .5, 0)), (.015, .104, DK, mD), (.030, .070, DK, mD), (.030, .02, DK, mD)], 32)  # brake disc
-    w.lathe([(.086, .070, RIM, mR), (.104, .064, RIM, mR), (.106, .046, DK, mD), (.112, .042, PAINT, mP), (.136, .036, PAINT, mP), (.140, .028, PAINT, mP), (.128, .020, DK, mD), (.128, .001, DK, mD)], 18)      # hub and nut
+    w.lathe([(.016, .188, (.16, .155, .15), (.72, .5, 0)), (.0165, .108, (.16, .155, .15), (.72, .5, 0)), (.015, .104, DK, mD), (.030, .070, DK, mD), (.030, .02, DK, mD)], few(32))  # brake disc
+    w.lathe([(.086, .070, RIM, mR), (.104, .064, RIM, mR), (.106, .046, DK, mD), (.112, .042, PAINT, mP), (.136, .036, PAINT, mP), (.140, .028, PAINT, mP), (.128, .020, DK, mD), (.128, .001, DK, mD)], few(18, 9))      # hub and nut
     for k in range(14):                                                                                                                                              # lettering on the tyre, as two broken bands
         if k % 7 > 2: continue
         q = [(.1742, r_ * np.cos(a), r_ * np.sin(a)) for a0 in (k * .165 + (k // 7) * 1.99,) for r_, a in ((.293, a0), (.293, a0 + .135), (.309, a0 + .135), (.309, a0))]; w.poly(q, (.55, .55, .53), (.3, .04, 0), [(1, 0, 0)] * 4)
@@ -347,6 +355,14 @@ def wheel(w, seg=72):
                 for i in range(5):
                     q = np.array([A[i], A[i + 1], B[i + 1], B[i]]); nn = np.cross(q[1] - q[0], q[2] - q[0]); q = q if nn @ (q.mean(0) - mid) > 0 else q[::-1]; w.poly(q, RIM if i in (1, 2, 3) else DK, mR if i in (1, 2, 3) else mD)
 w = Trim(); wheel(w); w.save('wheel')
+if LIGHT:   # the see-through car stays as it is; the picture is the large one made small, with the dust painted in
+    from PIL import Image
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../assets/'); b_ = open(here + 'car/car.bin', 'rb').read(); c_ = b_.index(b'\n') + 1; h_ = json.loads(b_[:c_]); g_ = next(q for q in h_['parts'] if q['name'] == 'ghost')
+    put('ghost', **{k: np.frombuffer(b_, q[2], q[1], c_ + q[0]) for k, q in g_.items() if k != 'name'})
+    im = np.asarray(Image.open(here + 'near/car.webp').convert('RGBA'), np.float32) / 255; du = np.asarray(Image.open(here + 'near/car-n.webp').convert('RGB'), np.float32)[..., 2:] / 255
+    c = im[..., :3] ** 2.2; k = du ** 2 * .5; c = c * (1 - k) + np.array((.105, .090, .074), np.float32) * k; im = np.dstack([c ** (1 / 2.2), im[..., 3:] * (1 - .45 * du)]); im = im.reshape(2048, 2, 2048, 2, 4).mean((1, 3)); im[..., 3] = np.round(im[..., 3] * 24) / 24
+    Image.fromarray((im * 255 + .5).astype(np.uint8), 'RGBA').save(os.path.join(out, 'car.webp'), quality=80, alpha_quality=40, exact=True, method=5)
+    h = json.dumps({'scale': 1 / 8000, 'livery': {'z0': -2.40, 'px': 2048 / 4.65, 'top': 1000, 'side': 512, 'size': [2048, 2048], 'y1': .68, 'tail': 1}, 'parts': parts}).encode(); h += b' ' * (-(len(h) + 1) % 4) + b'\n'; open(os.path.join(out, 'car.bin'), 'wb').write(h + blob); print('bytes', len(h) + len(blob)); sys.exit()
 
 if ONLY == 'shape':
     h = json.dumps({'scale': 1 / 8000, 'livery': {'z0': -2.40, 'px': 4096 / 4.65, 'top': 2000, 'side': 1024, 'size': [4096, 4096], 'y1': .68}, 'parts': parts}).encode(); h += b' ' * (-(len(h) + 1) % 4) + b'\n'; open(os.path.join(out, 'car.bin'), 'wb').write(h + blob); sys.exit()
@@ -421,7 +437,7 @@ def words(img, right):
         fo = ImageFont.truetype(f_, int(size * PX)); bb = fo.getbbox(t_); L = Image.new('L', (bb[2] + 8, bb[3] + 8)); ImageDraw.Draw(L).text((4, 4), t_, font=fo, fill=255)
         if right: L = L.transpose(Image.FLIP_LEFT_RIGHT)
         im.paste((*col, 255), (int((z - Z0) * PX - L.width / 2), int((.68 - y) * PX - L.height / 2)), L)
-    put_('DRIFTLINE', .06, -.225, .15, (232, 232, 229)); put_('27', 1.955, .205, .17, (232, 232, 229)); put_('HOLD THE LINE', -.02, .115, .060, (232, 232, 229)); put_('FULL SEND', 1.93, .045, .050, (232, 232, 229)); put_('LIFT IS FOR WINGS', .02, -.315, .034, (170, 170, 168)); put_('27', -.70, .075, .13, (232, 232, 229)); put_('OPEN', .97, .206, .026, (40, 40, 42)); return im
+    put_('DRIFTLINE', .06, -.225, .15, (232, 232, 229)); put_('27', 1.955, .205, .17, (232, 232, 229)); put_('HOLD THE LINE', -.02, .115, .060, (232, 232, 229)); put_('FULL SEND', 1.905, .045, .042, (232, 232, 229)); put_('LIFT IS FOR WINGS', .02, -.315, .034, (170, 170, 168)); put_('27', -.70, .075, .13, (232, 232, 229)); put_('OPEN', .97, .206, .026, (40, 40, 42)); return im
 sheet = Image.new('RGBA', (LW, 4096)); sheet.paste(Image.fromarray((srgb(top) * 255 + .5).astype(np.uint8), 'RGBA'), (0, 0)); sd = srgb(side); sheet.paste(words(sd, True), (0, TH)); sheet.paste(words(sd, False), (0, TH + SH))
 sheet.save(os.path.join(out, 'car.webp'), quality=90, alpha_quality=80, exact=True, method=5); sheet.convert('RGB').resize((2048, 2048)).save('/tmp/livery.jpg')
 # relief as slopes along z and across, and dirt
