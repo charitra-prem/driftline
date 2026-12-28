@@ -50,3 +50,12 @@ THEMES.mela = {
   land: { amp: 22, base: 8, scale: 0.0044, sea: [[-0.7, 0.7, 440]], hug: 6 }, decor: 'mela',
   trees: { leaf: ['#5f7a34', '#7d8f3c', '#496a30'], n: 700, kinds: [0.8, 0.2] }, accent: '#e0287a', accent2: '#ff9a1f', structure: '#fff3df',
 };
+// Another world: jungle by a dark sea under a glowing gas cloud. No people have been here: `wild` leaves out stands, flags, floodlights and boards, and js/world/jungle.js puts up what belongs there.
+THEMES.otherworld = {
+  look: NEW && 1, wild: 1, dust: [.22, .40, .42], weathers: ['nebula'], ground: { t0: [.18, .56, .44], t1: [.26, .68, .52], rock: [.40, .56, .56], earth: [.20, .52, .86], bare: .04, woods: .9 }, dirt: [.30, .66, 1.05], turf: [.30, .62, .44],
+  sun: [-0.62, 0.36, -0.78], sunCol: '#8ff5f0', sunPow: 2, amb: '#2f8f98', ambPow: .6, bounce: '#12383c', bouncePow: .4,
+  zenith: '#03141c', mid: '#0a4a55', horizon: '#27c7c4', haze: '#0f5f68', hazeSun: '#35d6d0', fog: .0008, cloud: .5, hills: '#0c3a42', stars: 1,
+  grass: ['#1c5a48', '#2b7257', '#174a3e'], cliff: ['#2c4a4c', '#182c30'], sand: '#5a7a7a', snow: 0, water: ['#021a22', '#0b5a60'], waterLevel: 0,
+  land: { amp: 34, base: 12, scale: .0046, sea: [[-.22, -1, 338]], peaks: .7 },
+  trees: { leaf: ['#1c5a48', '#2b7257', '#174a3e'], n: 1200, kinds: [1, 0] }, accent: '#25e6df', accent2: '#0aa7b8', structure: '#2a4043',
+};

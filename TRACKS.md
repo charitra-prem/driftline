@@ -13,7 +13,7 @@ export default {
   id: 'my-track',            // same as the file name
   name: 'My Track',
   weather: 'sunset',         // the weather it starts with, one of the theme's `weathers`
-  theme: 'coast',            // coast, redisland, whiteshore, christmas, snowday or mela (see js/themes.js)
+  theme: 'coast',            // coast, redisland, whiteshore, christmas, snowday, mela or otherworld (see js/themes.js)
   seed: 5,                   // a different number gives different hills and trees
   blurb: 'One line for the menu',
   medals: [30, 32, 36, 45],  // seconds: author, gold, silver, bronze
@@ -90,6 +90,13 @@ Node.js is enough for the first four. Run them from the main folder of the proje
 ## A new look
 
 Add an entry to `js/themes.js`. It holds the sun, sky, haze, ground colours, sea, hills and trees. Use its name as `theme`. `ground` tints the land, `dirt`, `turf` and `wood` the road. `decor: 'christmas'` or `'mela'` adds the festive scenery from `js/decor.js`, and `land.hug` keeps the ground that many metres below the road.
+
+`wild: 1` in a theme makes it a place on another world, like `otherworld` in Lagoon Nebula: `js/world/jungle.js` builds cliffs, palms, ferns, waterfalls and floating islands, the road's edges glow, `ice` is drawn as a stream (same grip), gates are stone, and there are no stands, lamps or corner boards. Such a track can also have:
+
+- `hills: [[x, z, radius, height]]`: raises the land, so that the road does not stand on stilts.
+- `isles: [[x, y, z, size, falls]]`: floating islands at fixed places. More are scattered in the distance.
+- `pools: [{ x, z, y, r, from }]`: a pool, with a waterfall from an island at height `from`.
+- `streams: [[from, to, side, off, wide]]`: water beside the road between two distances in metres; `side` is -1 or 1.
 
 ## Weather
 

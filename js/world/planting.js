@@ -36,7 +36,7 @@ function grass(path, land, group, place, w) {
   lawn.build(group, 15); return lawn;
 }
 // The new look: scanned trees, bushes, boulders and thin grass
-function scanned(path, land, def, group, place, kit, firs = []) {
+function scanned(path, land, def, group, place, kit, firs = [], extra = []) {
   const r = rng((def.seed || 7) * 31), { S, N } = path, E = land.ext * 0.9, w = kit.woods, out = [], [t0, t1] = w.tint, steep = (x, z, h) => Math.abs(land.h(x + 3, z) - h) + Math.abs(land.h(x, z + 3) - h);
   const tint = () => { const t = r(), b = .82 + r() * .36; return t0.map((v, i) => mix(v, t1[i], t) * b); }, groves = {}; for (const [k, t] of Object.entries(kit.trees)) groves[k] = new Grove(k === 'bush' ? 'bush' : 'tree', t.real ? [t.real, t.near, t.farther] : [t.near, t.farther], t.real ? [48, 170] : [k === 'bush' ? 45 : ULTRA ? 130 : 66], k === 'bush' ? 420 : 1700, t.height);
   // solid for the car: the trunk, and the whole crown where its branches start low
@@ -45,8 +45,9 @@ function scanned(path, land, def, group, place, kit, firs = []) {
   const plant = (k, x, z, h, s) => { const t = kit.trees[k], R = t.wide * s, sy = s * (.9 + r() * .22); if (!place.try(k === 'bush' ? 'bush' : 'tree', x, z, R, h - .5, h + t.height * sy, { soft: R * (k === 'bush' ? .55 : .62), keep: k === 'bush' ? 1.5 : 2.5 })) return false; trunk(k, x, z, h, s, sy); groves[k].add(x, h - .12 * s, z, r() * 6.283, s, sy, tint()); return true; };
   const pick = x => { let a = x; for (const [k, v] of Object.entries(w.trees)) if ((a -= v[0]) < 0) return k; return Object.keys(w.trees)[0]; };
   for (const [x, y, z, turn, s] of firs) { trunk('fir', x, z, y, s, s); groves.fir.add(x, y, z, turn, s, s, [.44, .68, .60]); } // the decorated ones; js/decor.js found their places and hangs the lights
+  for (const [k, x, y, z, turn, s] of extra) groves[k].add(x, y, z, turn, s, s, tint()); // on the floating islands of js/world/jungle.js
   for (let n = 0, tries = 0; n < w.n && tries < (ULTRA ? 90000 : 40000); tries++) {
-    const by = r() < .45, o = S[(r() * N) | 0], q = (o.w / 2 + 10 + r() ** 1.3 * 110) * (r() < .5 ? -1 : 1), x = by ? o.x + o.r[0] * q : land.cx + (r() * 2 - 1) * E, z = by ? o.z + o.r[2] * q : land.cz + (r() * 2 - 1) * E, d = land.nearRoad(x, z), h = land.h(x, z); if (d < 9 || h < 2.6 || steep(x, z, h) > (ULTRA ? 5 : 2.6)) continue;
+    const by = r() < (w.close || .45), o = S[(r() * N) | 0], q = (o.w / 2 + 10 + r() ** (w.close ? 2 : 1.3) * 110) * (r() < .5 ? -1 : 1), x = by ? o.x + o.r[0] * q : land.cx + (r() * 2 - 1) * E, z = by ? o.z + o.r[2] * q : land.cz + (r() * 2 - 1) * E, d = land.nearRoad(x, z), h = land.h(x, z); if (d < 9 || h < 2.6 || steep(x, z, h) > (ULTRA ? 5 : 2.6)) continue;
     if (land.nz.fbm(x * 0.012, z * 0.012, 3) < -(ULTRA ? .20 : .02) + r() * 0.12 - (d < 40 ? 0.10 : 0)) continue; const k = pick((r() + Math.max(0, Math.min(1, .5 + land.nz.n(x * .009 + 50, z * .009) * 1.6))) / 2), [, a, b] = w.trees[k]; if (plant(k, x, z, h, a + r() ** 1.4 * (b - a))) n++; // woods of one kind that run into each other
   }
   for (const [k, [want, a, b]] of Object.entries(w.under)) for (let n = 0, tries = 0; n < want && tries < 30000; tries++) {
@@ -66,8 +67,8 @@ function scanned(path, land, def, group, place, kit, firs = []) {
   if (def.tufts !== false && w.grass) out.push(grass(path, land, group, place, w));
   return out;
 }
-export function planting(path, land, th, def, group, place, kit, firs) {
-  if (kit) return scanned(path, land, def, group, place, kit, firs);
+export function planting(path, land, th, def, group, place, kit, firs, extra) {
+  if (kit) return scanned(path, land, def, group, place, kit, firs, extra);
   const r = rng((def.seed || 7) * 31), { S, N } = path, scat = [], leaf = th.trees.leaf.map(h => lin(h));
   const lm = mat({ vs: solidVS, fs: solidFS, vertexColors: true, defines: { SWAY: '.0022', LEAF: 1 } }), near = treeGeos(0), far = treeGeos(1);
   const kinds = [0, 1].map(i => new Scatter([near[i], far[i]], lm, 150, 165, 1500)); let n = 0, tries = 0; const E = land.ext * 0.9;

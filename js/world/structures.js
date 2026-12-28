@@ -4,11 +4,12 @@ import { SURF } from '../track.js';
 import { ULTRA } from '../quality.js';
 import { girders } from './arena.js';
 import { Boards, skin } from './skin.js';
+import { stoneGate } from './jungle.js';
 import { mix } from './util.js';
 import { TONE, chevrons, gate as truss } from './venue.js';
 
 export function structures(path, road, land, th, group, place) {
-  const { S, N } = path, { pos, nor, C } = road, LAT = C - 1, L = th.look, wht = L ? TONE.concrete : lin(th.structure), acc = L ? TONE.slab : lin(th.accent), red = L ? TONE.red : lin(th.accent2), dark = L ? TONE.dark : lin('#2a2f3a'), steel = lin('#7d8794'), conc = L ? TONE.slab : lin('#b9bcc0'), boards = new Boards(), gates = [];
+  const { S, N } = path, { pos, nor, C } = road, LAT = C - 1, L = th.look, wht = th.wild ? lin('#2f4345') : L ? TONE.concrete : lin(th.structure), acc = th.wild ? lin('#223436') : L ? TONE.slab : lin(th.accent), red = th.wild ? lin('#1fbdb8') : L ? TONE.red : lin(th.accent2), dark = L ? TONE.dark : lin('#2a2f3a'), steel = lin('#7d8794'), conc = L ? TONE.slab : lin('#b9bcc0'), boards = new Boards(), gates = [];
   // Gates stand where the track says, so they claim their feet first. The masts keep well away from the road, outside a tall wall and above it;
   // where another road leaves no room they come closer, and at the last resort they hang beside their own road.
   const sizes = new Map(), wallOf = (o, q, f) => { const l = o.lip?.[q]; return l ? f(l) : 0; };
@@ -21,14 +22,14 @@ export function structures(path, road, land, th, group, place) {
     }
     place.solids.box([0, 1, 2].map(k => [o.x, o.y, o.z][k] + o.r[k] * (hw[1] - hw[-1]) / 2 + o.u[k] * (H + 1)), o.r, o.u, o.f, [(hw[1] + hw[-1]) / 2 + 1, 1.35, 1], 'gate'); sizes.set(i, { o, hw, H, foot });
   }
-  const wood = lin('#a5703f'), wood2 = lin('#7b4e2a'), ice = lin('#bfe6f7'), snow = lin('#f4f9ff'), dirtA = lin('#d8d3c8'), nd = lin('#1a1d2b');
+  const wood = lin(th.wild ? '#2c4042' : '#a5703f'), wood2 = lin(th.wild ? '#1b2b2e' : '#7b4e2a'), ice = lin('#bfe6f7'), snow = lin('#f4f9ff'), dirtA = lin('#d8d3c8'), nd = lin('#1a1d2b');
   const sm = L ? skin({ car: 1 }) : mat({ vs: solidVS, fs: solidFS, vertexColors: true, defines: { CARSH: 1 } }); const CH = 120, PL = [0.3, 0.04, 0];
   const E = (i, side, out, up) => { const o = S[i], k = (i * C + (side < 0 ? 0 : LAT)) * 3; if (o.lip?.[side]) { const m = k - side * 3, t = [0, 1, 2].map(a => pos[k + a] - pos[m + a]), l = Math.hypot(...t); return [0, 1, 2].map(a => pos[k + a] + t[a] / l * out + nor[k + a] * up); } return [0, 1, 2].map(a => pos[k + a] + o.r[a] * side * out + o.u[a] * up); };
   for (let a = 0; a < N - 1; a += CH) {
     const g = place.solids.from(new Geo(), 'wall support');
     for (let i = a; i < Math.min(N - 1, a + CH); i++) {
       const o = S[i]; if (o.gap) continue; const j = i + 1, sf = o.surf, corner = Math.abs(o.bank) > 0.1, alt = (i >> 1) & 1, th2 = sf === SURF.wood ? 0.7 : 1.25;
-      const side = sf === SURF.wood ? wood2 : L && sf !== SURF.neon ? (sf === SURF.ice ? TONE.concrete : TONE.slab) : sf === SURF.dirt ? lin('#8a5a34') : sf === SURF.ice ? ice : sf === SURF.neon ? nd : sf === SURF.grass ? lin('#7a5b38') : wht;
+      const side = sf === SURF.wood ? wood2 : th.wild ? acc : L && sf !== SURF.neon ? (sf === SURF.ice ? TONE.concrete : TONE.slab) : sf === SURF.dirt ? lin('#8a5a34') : sf === SURF.ice ? ice : sf === SURF.neon ? nd : sf === SURF.grass ? lin('#7a5b38') : wht;
       for (const sd of [-1, 1]) {
         const wall = sd < 0 ? o.wl : o.wr, q = (p1, p2, col, m) => sd < 0 ? g.quad(E(i, sd, ...p1), E(j, sd, ...p1), E(j, sd, ...p2), E(i, sd, ...p2), col, m) : g.quad(E(j, sd, ...p1), E(i, sd, ...p1), E(i, sd, ...p2), E(j, sd, ...p2), col, m);
         let outer = 0.35;
@@ -57,7 +58,7 @@ export function structures(path, road, land, th, group, place) {
       }
       // underside
       const A = E(i, -1, -0.5, -th2), B = E(i, 1, -0.5, -th2), D = E(j, -1, -0.5, -th2), F = E(j, 1, -0.5, -th2); const f = o.edge; for (const [v, w] of [[A, i], [B, i], [D, j], [F, j]]) for (let k = 0; k < 3; k++) v[k] -= S[w].u[k] * f * 0.9;
-      g.quad(A, D, F, B, sf === SURF.wood ? wood2 : L ? TONE.slab : dark.map(x => x * 1.6), PL);
+      g.quad(A, D, F, B, sf === SURF.wood ? wood2 : th.wild ? acc : L ? TONE.slab : dark.map(x => x * 1.6), PL);
       // ends at gaps
       if (S[i + 1].gap || (i > 0 && S[i - 1].gap)) { const e = S[i + 1].gap ? j : i, a0 = E(e, -1, 0.35, 0.02), b0 = E(e, 1, 0.35, 0.02), a1 = E(e, -1, -0.5, -th2), b1 = E(e, 1, -0.5, -th2); S[i + 1].gap ? g.quad(a1, b1, b0, a0, red, [0.3, 0.04, 0.25]) : g.quad(b1, a1, a0, b0, red, [0.3, 0.04, 0.25]); }
     }
@@ -93,7 +94,7 @@ export function structures(path, road, land, th, group, place) {
   const scr = mat({ uniforms: { uT: { value: lt } }, side: THREE.DoubleSide, vs: 'attribute vec2 aUv;varying vec2 vT;varying vec3 vW;void main(){vT=aUv;vW=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fs: 'varying vec2 vT;varying vec3 vW;uniform sampler2D uT;void main(){vec3 c=texture2D(uT,vT).rgb;c=pow(c,vec3(2.2))*1.5+vec3(.004);float g=max(c.r,max(c.g,c.b));gl_FragColor=vec4(enc(haze(c,vW)),sat(g*.35));}' });
   const sp = [], suv = [], six = []; const gg = new Geo();
   const gate = (i, row) => {
-    const { o, hw: sides, H, foot } = sizes.get(i), hw = sides[1]; if (L) { const y = H + 1; gates.push({ p: [0, 1, 2].map(k => [o.x, o.y, o.z][k] + o.u[k] * y), w: (sides[1] + sides[-1]) / 2, h: H, f: o.f, white: row !== 1 }); return truss(gg, boards, o, sides, foot, H, row); } const
+    const { o, hw: sides, H, foot } = sizes.get(i), hw = sides[1]; if (L) { const y = H + 1; gates.push({ p: [0, 1, 2].map(k => [o.x, o.y, o.z][k] + o.u[k] * y), w: (sides[1] + sides[-1]) / 2, h: H, f: o.f, white: row !== 1 }); return th.wild ? stoneGate(gg, o, sides, foot, H, row) : truss(gg, boards, o, sides, foot, H, row); } const
       base = (u, h, d = 0) => [0, 1, 2].map(k => [o.x, o.y, o.z][k] + o.r[k] * u + o.u[k] * h + o.f[k] * d), col = row === 1 ? lin('#39cfff') : lin('#ffffff'), body = row === 1 ? lin('#e9eef2') : wht, R = o.r, F = o.f, Up = o.u;
     for (const sd of [-1, 1]) { gg.box(base(sd * (hw + 0.5), H / 2 - 1), 0.7, H / 2 + 1, 1.0, body, [0.55, 0.05, 0], R, F, 1, Up); gg.box(base(sd * (hw - 0.24), H / 2 - 0.2), 0.06, H / 2 - 0.6, 0.28, row === 1 ? lin('#22b8ff') : row === 2 ? red : acc, [0.3, 0.04, 1], R, F, 1, Up); }
     gg.box(base(0, H + 0.95), hw + 1.6, 1.25, 1.05, dark, [0.55, 0.05, 0], R, F, 1, Up); gg.box(base(0, H + 2.35), hw + 1.6, 0.16, 1.12, col, [0.3, 0.04, row === 1 ? 1 : 0.3], R, F, 1, Up); gg.box(base(0, H - 0.4), hw + 1.2, 0.1, 0.3, col, [0.3, 0.04, 0.9], R, F, 1, Up);
@@ -103,7 +104,7 @@ export function structures(path, road, land, th, group, place) {
   if (six.length) { const sge = new THREE.BufferGeometry(); sge.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sge.setAttribute('aUv', new THREE.Float32BufferAttribute(suv, 2)); sge.setIndex(six); const sme = new THREE.Mesh(sge, scr); sme.renderOrder = 7; group.add(sme); }
   // corner boards: arrows on the outside of tight bends
   const bp = [], bu = [], bix = []; let last = -99;
-  for (let i = 8; i < N - 8; i++) {
+  for (let i = 8; !th.wild && i < N - 8; i++) {
     const o = S[i]; if (o.gap || o.loop || Math.abs(o.k) < 1 / 78 || i - last < 13 || o.lip?.[-Math.sign(o.k)]) continue; const sd = -Math.sign(o.k), spot = d => { const x = o.x + o.r[0] * sd * d, z = o.z + o.r[2] * sd * d; return [x, Math.max(o.y - 1.5, Math.min(o.y + 3.5, land.h(x, z))), z]; }; let c, f = [-(o.r[0] * sd * 0.75 + o.f[0] * 0.66), 0, -(o.r[2] * sd * 0.75 + o.f[2] * 0.66)]; const l = Math.hypot(f[0], f[2]); f = f.map(v => v / l); const r = [f[2], 0, -f[0]], W = 3.1, y0 = 1.1, y1 = 3.96; // face normal f; big, because they stand far enough out that a car running wide misses them
     if (![11, 9, 13].some(d => { c = spot(o.w / 2 + d); return land.nearRoad(c[0], c[2]) > 6 && place.tryBox(place.box('corner board', c[0], c[2], r[0], r[2], W + .2, .3, Math.min(c[1] - 1, land.h(c[0], c[2]) - .5), c[1] + y1 + .2)); })) continue; last = i; const legs = Math.max(0, c[1] - land.h(c[0], c[2])); place.solids.box([c[0], c[1] + y1 / 2 - .1, c[2]], r, [0, 1, 0], f, [W + .1, y1 / 2 + .1, .2], 'corner board'); // the next sample is tried instead
     const P = (a, y, e = 0) => [c[0] + r[0] * a + f[0] * e, c[1] + y, c[2] + r[2] * a + f[2] * e]; if (L) { chevrons(gg, boards, P, W, y0, y1, Math.sign(o.k), r, f, legs, place.solids); continue; } const k = bp.length / 3; bp.push(...P(-W, y0, 0.14), ...P(W, y0, 0.14), ...P(W, y1, 0.14), ...P(-W, y1, 0.14)); const s = Math.sign(o.k); bu.push(0, 0, s, 1, 0, s, 1, 1, s, 0, 1, s); bix.push(k, k + 1, k + 2, k, k + 2, k + 3);

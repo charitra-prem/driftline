@@ -23,6 +23,7 @@ export function buildLand(path, def, th) {
   // the land before the road is laid into it; it goes on for ever, so the far hills use it too
   const wild = (x, z, hills = 1) => {
     let h = L.base + L.amp * (nz.fbm(x * L.scale, z * L.scale) * 1.1 + 0.12); const rd = nz.fbm(x * L.scale * 2.3 + 40, z * L.scale * 2.3, 4); h += Math.max(0, h - L.base) * rd * 1.6;
+    for (const [hx, hz, R, up] of def.hills || []) h += up * Math.max(0, 1 - ((x - hx) ** 2 + (z - hz) ** 2) / (R * R));
     let shore = 0; const wob = nz.fbm(x * 0.006 + 9, z * 0.006, 4) * 70; for (const [sx, sz, d] of sea) { const l = Math.hypot(sx, sz), q = ((x - cx) * sx + (z - cz) * sz) / l - d + wob; h = mix(h, -9, sst(-70, 30, q)); shore = Math.max(shore, sst(-420, 60, q)); if (q > -70) h = Math.min(h, 9 - (q + 70) * 0.12 + rd * 3); }
     // the far rim falls away into the sea so the world has an edge you believe
     const rr = Math.hypot(x - cx, z - cz) + wob; if (th.look) { const far = hills * sst(half + 40, half + 620, rr), out = hills * sst(half + 500, half + 2600, rr); if (far > 0) h += (1 - (ULTRA ? shore * .5 : shore)) * (far * (ULTRA ? 3 : 1) * (16 + 74 * Math.max(0, nz.fbm(x * 0.0031 + 5, z * 0.0031, 4) + 0.3)) + out * (L.peaks ?? 1) * peaks(x, z)); } else h = mix(h, -10, sst(ext * 0.86, ext * 1.02, rr));
