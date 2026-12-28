@@ -4,7 +4,8 @@ import { Scatter } from './scatter.js';
 import { Boards, skin } from './skin.js';
 import { ULTRA } from '../quality.js';
 import { stadium, wire } from './arena.js';
-import { Signs, paddock } from './paddock.js';
+import { Signs, Things, paddock } from './paddock.js';
+import { bends, trackside } from './trackside.js';
 import { TONE, flags, stand as terrace } from './venue.js';
 
 export function props(path, land, th, def, group, place, kit) {
@@ -28,8 +29,10 @@ export function props(path, land, th, def, group, place, kit) {
     // canopy
     for (let a = 0; a < 10; a++) { const u0 = -len / 2 - 1 + (len + 2) * a / 10, u1 = u0 + (len + 2) / 10, c = a & 1 ? wht : acc; let pr; for (let b = 0; b <= 8; b++) { const t = b / 8, q = [base + deep + 1.5 - t * (deep + 1), 9.4 + 2.8 * Math.sin(t * 2.1)]; if (pr) { g.quad(P(u0, pr[0], pr[1]), P(u1, pr[0], pr[1]), P(u1, q[0], q[1]), P(u0, q[0], q[1]), c, [0.4, 0.04, 0]); g.quad(P(u0, q[0], q[1] - 0.12), P(u1, q[0], q[1] - 0.12), P(u1, pr[0], pr[1] - 0.12), P(u0, pr[0], pr[1] - 0.12), c, [0.2, 0.04, 0]); } pr = q; } }
   };
-  const st = ULTRA && def.id === 'tidebreaker' ? [[path.startI + 40, 1, 72, 13], [path.startI + 66, -1, 60, 12], [path.finishI + 6, 1], [path.finishI - 22, -1]] : def.stands || [[path.startI + 10, -1], [path.startI + 36, 1], [path.finishI + 6, 1], [path.finishI - 22, -1], [path.finishI + 30, -1]]; for (const [i, sd, l] of st) for (const [d, k] of [[0, 1], [8, 1], [-8, 1], [16, 1], [0, -1], [8, -1], [16, -1]]) if (stand(Math.max(2, Math.min(N - 3, i + d)), sd * k, l) !== false) break; // blocked: a little further on, or on the other side
-  const things = ULTRA && def.id === 'tidebreaker' && paddock({ g, boards, path, land, place, kit, r, people, group, signs });
+  const more = []; if (ULTRA && L) for (const q of bends(path)) if (q.turn > 1.1 && q.mid > path.startI + 110 && q.mid < N - 30 && more.length < 5 && (!more.length || q.mid - more.at(-1)[0] > 260)) more.push([q.mid, q.out, 34, 8]); // small stands outside the bigger bends
+  const st = ULTRA && def.id === 'tidebreaker' ? [[path.startI + 40, 1, 72, 13], [path.startI + 66, -1, 60, 12], [path.finishI + 6, 1], [path.finishI - 22, -1]] : def.stands || [[path.startI + 10, -1], [path.startI + 36, 1], [path.finishI + 6, 1], [path.finishI - 22, -1], [path.finishI + 30, -1]]; for (const [i, sd, l, n] of [...st, ...more]) for (const [d, k] of [[0, 1], [8, 1], [-8, 1], [16, 1], [0, -1], [8, -1], [16, -1]]) if (stand(Math.max(2, Math.min(N - 3, i + d)), sd * k, l, n) !== false) break; // blocked: a little further on, or on the other side
+  const all = ULTRA && L && (def.id === 'tidebreaker' ? paddock({ g, boards, path, land, place, kit, r, people, group, signs }) : { land, place, r, people, T: new Things(kit.things), S1: signs });
+  const things = all && trackside({ all: { ...all, r: rng(4711) }, path, land, place, group, r: rng(4711), quiet: !!th.snow });
   if (ULTRA) signs.build(group, 'grandstand or flag');
   if (ULTRA) wire(group);
   // flags along start and finish

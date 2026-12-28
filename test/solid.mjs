@@ -1,4 +1,4 @@
-// Can the car drive through anything? node test/solid.mjs [track ids]
+// Can the car drive through anything? node test/solid.mjs [track ids] [--ultra]
 // 1. The game's driver, good and clumsy, laps every track. While it is on the road it must not touch anything solid.
 // 2. The car is thrown off the road from all along the track, to both sides, at several speeds and angles, and drives on for 2.5 seconds.
 //    At every tenth of a metre or so its body is compared with the real shapes: posts, boards, trunks, stands, rods and the sides of raised roads. None may be inside it.
@@ -6,9 +6,9 @@
 // Leaves, grass, strings of lights and spectators (who sit inside a solid stand) are left out.
 import { createRequire } from 'module'; import http from 'http'; import fs from 'fs'; import path from 'path'; import { TRACKS } from '../js/tracks/index.js'; const { chromium } = createRequire('/opt/node-tools/node_modules/')('playwright');
 const mt = { '.js': 'text/javascript', '.html': 'text/html', '.webp': 'image/webp', '.json': 'application/json', '.woff2': 'font/woff2' }, srv = http.createServer((q, s) => { const f = path.join('.', decodeURIComponent(q.url.split('?')[0])); fs.readFile(f, (e, d) => { s.writeHead(e ? 404 : 200, { 'content-type': mt[path.extname(f)] || 'application/octet-stream' }); s.end(d); }); }).listen(0);
-const only = process.argv.slice(2), b = await chromium.launch(); let bad = 0;
+const args = process.argv.slice(2), only = args.filter(a => a !== '--ultra'), b = await chromium.launch(); let bad = 0;
 const run = async id => {
-  const p = await b.newPage({ viewport: { width: 320, height: 180 } }); p.on('pageerror', e => { bad++; console.log(id, 'ERROR', e.stack); }); await p.goto(`http://localhost:${srv.address().port}/index.html?debug=1&track=${id}`); await p.waitForFunction('window.__game?.ready', null, { timeout: 90000 });
+  const p = await b.newPage({ viewport: { width: 320, height: 180 } }); p.on('pageerror', e => { bad++; console.log(id, 'ERROR', e.stack); }); await p.goto(`http://localhost:${srv.address().port}/index.html?debug=1&track=${id}${args.includes('--ultra') ? '&ultra=1' : ''}`); await p.waitForFunction('window.__game?.ready', null, { timeout: 90000 });
   const q = await p.evaluate(async () => {
     __game.manual = true; const [{ world, path: P, col, land }, { Car, DT }, { Autopilot }, { lostTime }] = await Promise.all(['./js/app/load.js', './js/physics.js', './js/autopilot.js', './js/track.js'].map(f => import(f))), so = world.place.solids, S = P.S, out = { laps: new Map(), through: new Map(), points: 0, thrown: 0, springs: 0, stops: 0 }, say = (m, k, w) => { const e = m.get(k) || [0, w]; e[0]++; m.set(k, e); if (e[0] % 12 === 5 && e.length < 7) e.push(w); };
     const ground = (x, z) => land.h(x, z), make = () => new Car(col, ground), put = (c, i) => { const o = S[i]; c.s = o.s; c.reset([o.x, o.y, o.z], o.f, o.u); }, was = so.touch; let last = null; so.touch = function (o, ...a) { const t = was.call(this, o, ...a); if (t) last = o; return t; };

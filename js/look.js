@@ -92,7 +92,7 @@ vec3 gateIn(vec3 p,vec3 r,float gl){if(uGate.w<=0.)return vec3(0.);float dn=r.x*
  float sign=smoothstep(w+.4*s,w-.4*s,x)*exp(-pow(q.y/(1.1*s),2.))/s,mast=exp(-pow((x-uGate.w-.4)/(.22+.10*s),2.))*smoothstep(-uGateF.z,2.5-uGateF.z,q.y)*smoothstep(1.,-2.,q.y);
  return mix(vec3(.10,.52,1.),vec3(.95,.97,1.),uGateF.w)*(sign*.55+mast*1.5)*smoothstep(150.,90.,t);}
 `;
-export const courseMat = (s, th) => mat({ defines: th.wild ? { WILD: 1 } : {}, uniforms: { ...s, ...POOL, uFresh: FRESH, uAcc: { value: cv(th.accent) }, uAcc2: { value: cv(th.accent2) }, uWood: { value: new THREE.Vector3(...(th.wood || [1.66, 1.5, 1.32])) }, uDirt: { value: new THREE.Vector3(...(th.dirt || [1.02, .94, .84])) }, uTint: { value: new THREE.Vector3(...(th.turf || [.46, .66, .30])) } },
+export const courseMat = (s, th) => mat({ defines: th.wild ? { WILD: 1 } : {}, uniforms: { ...s, ...POOL, uFresh: FRESH, uAcc: { value: cv(th.accent) }, uAcc2: { value: cv(th.accent2) }, uWood: { value: new THREE.Vector3(...(ULTRA ? [1.12, 1.07, 1.0] : th.wood || [1.66, 1.5, 1.32])) }, uDirt: { value: new THREE.Vector3(...(th.dirt || [1.02, .94, .84])) }, uTint: { value: new THREE.Vector3(...(th.turf || [.46, .66, .30])) } },
   vs: 'attribute vec4 aS;attribute float aK;attribute vec2 aL;varying vec2 vL;varying vec3 vW,vN;varying vec4 vS;varying float vK;flat out int vF;void main(){vW=position;vN=normal;vS=aS;vK=aK;vL=aL;vF=int(aS.w+.5);gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fs: SURF + WATER + MIRROR + POOLS + /* glsl */`
 
 #ifdef WILD
@@ -150,7 +150,7 @@ void main(){float u=vS.x,s=vS.y,hw=vS.z,au=abs(u),edge=hw-au;vec3 gn=normalize(v
   float sn=smoothstep(3.6,.8,edge+(m-.8)*3.5);vec3 w=col(vec2(u,s)/3.1,6.);c=mix(c,w*.66*vec3(.92,1.,1.10),sn);gl=mix(gl,.22,sn);bump=mix(bump,.7,sn);q=mix(q,texture(uSurfN,vec3(vec2(u,s)/3.1,6.)).rgb,sn);
   float ln2=ln(abs(fract(s/24.)-.5)*24.,0.,.13)*(1.-sn);c=mix(c,vec3(.36,.05,.04),ln2*.55);}
  else if(vF==3){vec2 uv=vec2(u,s)*.31;vec3 a=col(uv,1.),b=col(uv.yx*.14+.4,1.);q=texture(uSurfN,vec3(uv,1.)).rgb;float l=dot(mix(a,b,.35),vec3(.3,.55,.15)),f=fwidth(s/16.)+1e-3,st=smoothstep(.25-f,.25+f,abs(fract(s/16.)-.5));
-  c=l*uTint*mix(.92,1.25,st)*(.70+.40*m);float wear=sat(exp(-pow(u/3.6,2.))*1.1*sat(m*1.6-.75)+grip*.45*sat(m*1.5-.5));c=mix(c,col(uv*.9,2.)*uDirt*.75,wear*.85);float pl=ln(edge,1.15,.11);c=mix(c,vec3(.60)*(.55+l*2.6),pl*.85);gl=.10;bump=1.1;f0=.025;}
+  ${ULTRA ? 'vec3 a2=col(uv*2.3+.3,8.),a3=col(uv*.55,8.);float f2=mix(dot(a2,vec3(.42)),dot(a3,vec3(.42)),.45);c=(f2*.75+l*.35)*vec3(.62,.74,.30)*mix(.94,1.10,st)*(.70+.40*m);q=mix(q,texture(uSurfN,vec3(uv*2.3+.3,8.)).rgb,.6);' : 'c=l*uTint*mix(.92,1.25,st)*(.70+.40*m);'}float wear=sat(exp(-pow(u/3.6,2.))*1.1*sat(m*1.6-.75)+grip*.45*sat(m*1.5-.5));c=mix(c,col(uv*.9,2.)*uDirt*.75,wear*.85);float pl=ln(edge,1.15,.11);c=mix(c,vec3(.60)*(.55+l*2.6),pl*.85);gl=.10;bump=1.1;f0=.025;}
  else{vec2 uv=vec2(u,s)/2.6;vec3 a=col(uv,5.);q=texture(uSurfN,vec3(uv,5.)).rgb;float row=floor(s/2.6*13.),id=hash1(vec2(row,floor(u/3.1+.37*mod(row,3.))));c=a*uWood*(.72+.60*id)*(.78+.30*m);c*=1.-.16*grip;gl=.18+.30*(1.-q.b);bump=.9*sat(1.6-dist*.02);f0=.035;float pl=ln(edge,.75,.14);c=mix(c,uAcc*(.35+a.g*2.6),pl*.82);
   float lp=vL.x;if(lp>0.){float st=fract(s/12.+lp*.9),f=fwidth(s/12.)+.004,w=smoothstep(.25-f,.25+f,abs(st-.5));float b=ln(lp,.36,.012)+ln(lp,.97,.02),bd=ln(lp,.68,.05);c=mix(c,vec3(.66)*(.45+a.g*3.2),sat(b)*.8);c=mix(c,mix(vec3(.64),uAcc,w)*(.45+a.g*3.2),bd*.85);}}
  vec2 nn=vec2((q.r-.5)*2.,(q.g-.5)*2.)*bump*.55/(1.+dist*.03)+vec2(0.,ny);
