@@ -2,17 +2,19 @@
 // Same handling as Post in post.js, which it replaces.
 import { THREE, Pass, U } from './gfx.js';
 import { GRADE } from './post.js';
+import { SMALL } from './quality.js';
 
 const M4 = THREE.Matrix4, V2 = THREE.Vector2, V3 = THREE.Vector3;
 const POS = 'uniform highp sampler2D z;uniform mat4 iv;uniform vec2 nf;float lz(float d){return nf.x*nf.y/(nf.y-d*(nf.y-nf.x));}vec3 vp(vec2 u,float d){vec4 p=iv*vec4(vec3(u,d)*2.-1.,1.);return p.xyz/p.w;}float dz(vec2 u){return textureLod(z,u,0.).r;}uniform float fr;float ign(vec2 p){return fract(52.9829189*fract(dot(p+5.588238*fr,vec2(.06711056,.00583715))));}\n';
 export const LENS = { exp: { value: 1.08 }, dof: { value: 1 }, focus: { value: 7 }, grain: { value: 1 } };
 const halton = (i, b) => { let f = 1, r = 0; while (i) { f /= b; r += f * (i % b); i = i / b | 0; } return r; };
 
+const AIR = SMALL ? 12 : 22; // steps through the hazy air
 export class UltraPost {
   constructor(r, w, h) {
     this.r = r; this.w = w; this.h = h; this.scale = 1; this.n = 0; const H = THREE.HalfFloatType, L = THREE.LinearFilter, N = THREE.NearestFilter;
     const d = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); d.minFilter = d.magFilter = N;
-    this.scene = new THREE.WebGLRenderTarget(w, h, { samples: 4, type: H, minFilter: L, magFilter: L, generateMipmaps: false, depthTexture: d });
+    this.scene = new THREE.WebGLRenderTarget(w, h, { samples: SMALL ? 0 : 4, type: H, minFilter: L, magFilter: L, generateMipmaps: false, depthTexture: d });
     const T = (w, h, f = L, o = {}) => new THREE.WebGLRenderTarget(Math.ceil(w), Math.ceil(h), { type: H, depthBuffer: false, minFilter: f, magFilter: f, generateMipmaps: false, ...o });
     this.zc = T(w / 2, h / 2, N, { format: THREE.RGFormat }); this.gi = [T(w / 2, h / 2), T(w / 2, h / 2)]; this.hist = [T(w, h), T(w, h)]; this.sharp = T(w, h);
     this.lv = [2, 4, 8, 16, 32, 64].map(k => T(w / k, h / k)); this.up = [2, 4, 8, 16, 32].map(k => T(w / k, h / k)); this.vol = [T(w / 2, h / 2), T(w / 2, h / 2)];
@@ -23,7 +25,7 @@ export class UltraPost {
     this.aoP = new Pass(POS + `uniform highp sampler2D zc;uniform sampler2D c;uniform vec2 px;uniform float pr;
       vec3 at(vec2 u){float f=textureLod(zc,u,0.).x;vec3 r=vp(u,.5);return r/-r.z*f;}
       void main(){vec3 P=at(vUv);float f=-P.z;if(f>400.){gl_FragColor=vec4(0.,0.,0.,1.);return;}vec2 e=px*2.;vec3 l=at(vUv-vec2(e.x,0.)),r=at(vUv+vec2(e.x,0.)),b=at(vUv-vec2(0.,e.y)),t=at(vUv+vec2(0.,e.y));
-       vec3 X=abs(l.z-P.z)<abs(r.z-P.z)?P-l:r-P,Y=abs(b.z-P.z)<abs(t.z-P.z)?P-b:t-P,n=normalize(cross(X,Y)),V=normalize(-P);float R=1.6+f*.045,rad=clamp(R*pr/f,.01,.24),j=ign(gl_FragCoord.xy),j2=fract(j*7.13+.31);vec3 gi=vec3(0.);float ao=0.;const int S=3,K=7;
+       vec3 X=abs(l.z-P.z)<abs(r.z-P.z)?P-l:r-P,Y=abs(b.z-P.z)<abs(t.z-P.z)?P-b:t-P,n=normalize(cross(X,Y)),V=normalize(-P);float R=1.6+f*.045,rad=clamp(R*pr/f,.01,.24),j=ign(gl_FragCoord.xy),j2=fract(j*7.13+.31);vec3 gi=vec3(0.);float ao=0.;const int S=${SMALL ? 2 : 3},K=${SMALL ? 5 : 7};
        for(int i=0;i<S;i++){float a=(float(i)+j)*3.14159/float(S);vec2 dr=vec2(cos(a),sin(a));vec3 D=vec3(dr,0.),ax=normalize(cross(D,V)),T=normalize(cross(V,ax)),pn=n-ax*dot(n,ax);float ln=length(pn)+1e-4,g=sign(dot(pn,T))*acos(clamp(dot(pn,V)/ln,-1.,1.));
         for(int s=0;s<2;s++){float sg=s==0?-1.:1.,hz=-1.;hz=cos(clamp(g+sg*1.5708,-1.5708,1.5708));hz=min(hz,.0)+(-0.);float h0=cos(g+sg*1.5708);float H=h0;
          for(int k=0;k<K;k++){float q=(float(k)+j2)/float(K);q=q*q+.006;vec2 u=vUv+dr*sg*q*rad*vec2(px.x/px.y,1.);if(u.x<0.||u.y<0.||u.x>1.||u.y>1.)break;vec3 w=at(u)-P;float dl=length(w);vec3 wn=w/dl;float fall=sat2(1.-pow(dl/R,2.)),cs=mix(h0,dot(wn,V),fall);
@@ -33,7 +35,7 @@ export class UltraPost {
     this.blP = new Pass('uniform sampler2D t,zc;uniform vec2 d;void main(){float z=textureLod(zc,vUv,0.).x,w=0.;vec4 s=vec4(0.);for(int i=-4;i<=4;i++){vec2 u=vUv+d*float(i);float q=textureLod(zc,u,0.).x,k=exp(-float(i*i)*.09-abs(q-z)/(z*.012+.02));s+=textureLod(t,u,0.)*k;w+=k;}gl_FragColor=s/w;}', { t: { value: null }, zc: { value: this.zc.texture }, d: { value: new V2() } });
     // sunlight caught by the air, with the shadows of trees and bridges in it
     this.volP = new Pass(POS + `uniform highp sampler2D s1;uniform mat4 m1,wv;uniform vec3 sun,sc;uniform float den;void main(){vec3 p=vp(vUv,min(dz(vUv),.99995));float L=min(length(p),120.);vec3 d=normalize(p);float j=ign(gl_FragCoord.xy),o=0.,c=dot(d,sun),ph=mix(.08,.0796*(1.-.55)/pow(1.55-1.48*c,1.5),.85);
-      for(int i=0;i<22;i++){float a=(float(i)+j)/22.,t=a*a*L;vec4 w=wv*vec4(d*t,1.);vec3 q=(m1*w).xyz;float v=1.;if(max(abs(q.x-.5),abs(q.y-.5))<.49)v=step(q.z-.0004,textureLod(s1,q.xy,0.).r);o+=v*2.*a*L/22.*exp(-max(w.y-6.,0.)*.03);}gl_FragColor=vec4(sc*o*ph*den,1.);}`, { ...at, s1: U.uShN1, m1: U.uMN1, wv: this.wv, sun: this.sunV, sc: U.uSunCol, den: { value: .0016 } });
+      for(int i=0;i<${AIR};i++){float a=(float(i)+j)/${AIR}.,t=a*a*L;vec4 w=wv*vec4(d*t,1.);vec3 q=(m1*w).xyz;float v=1.;if(max(abs(q.x-.5),abs(q.y-.5))<.49)v=step(q.z-.0004,textureLod(s1,q.xy,0.).r);o+=v*2.*a*L/${AIR}.*exp(-max(w.y-6.,0.)*.03);}gl_FragColor=vec4(sc*o*ph*den,1.);}`, { ...at, s1: U.uShN1, m1: U.uMN1, wv: this.wv, sun: this.sunV, sc: U.uSunCol, den: { value: .0016 } });
     // smooths edges by adding up pictures that are each shifted by a part of a pixel
     this.taP = new Pass(POS + `uniform sampler2D c,hi;uniform mat4 wv,pv,carNow,carWas;uniform vec2 px,jit;uniform float on;vec3 k(vec3 c){return c/(1.+max(c.r,max(c.g,c.b)));}vec3 uk(vec3 c){return c/max(1.-max(c.r,max(c.g,c.b)),.004);}
       void main(){vec4 m=vec4(0.),m2=vec4(0.),x=vec4(0.);float w=0.,dn=1.;vec2 du=vUv;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 o=vec2(i,j)*px;vec4 s=textureLod(c,vUv+o,0.);s.rgb=k(s.rgb);m+=s;m2+=s*s;float d=dz(vUv+o);if(d<dn){dn=d;du=vUv+o;}vec2 q=vec2(i,j)-jit;float g=exp(-2.29*dot(q,q));x+=s*g;w+=g;}
@@ -86,9 +88,9 @@ export class UltraPost {
 }
 
 // Two sharp shadow maps around the camera. What stands still is drawn into them again only after the camera has gone some way.
-const HALF = [42, 170], DEEP = 260, depth = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false }), BIAS = new M4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
+const HALF = SMALL ? [42, 120] : [42, 170], DEEP = 260, depth = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false }), BIAS = new M4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
 export class NearShadows {
-  constructor(size = 4096) {
+  constructor(size = SMALL ? 2048 : 4096) {
     this.size = size; this.rt = HALF.map(() => { const d = new THREE.DepthTexture(size, size, THREE.FloatType); d.minFilter = d.magFilter = THREE.NearestFilter; return new THREE.WebGLRenderTarget(size, size, { depthTexture: d, format: THREE.RedFormat, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); });
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, DEEP * 2); this.at = HALF.map(() => new V3(1e9, 0, 0)); this.sun = new V3();
   }
@@ -96,7 +98,7 @@ export class NearShadows {
   update(r, world, p, dir) {
     if (this.sun.distanceTo(U.uSun.value) > 1e-4) { this.sun.copy(U.uSun.value); this.reset(); } let done = false;
     HALF.forEach((h, i) => {
-      const c = new V3().copy(p).addScaledVector(dir, h * .62); if (c.distanceTo(this.at[i]) < h * .22) return; this.at[i].copy(c); if (!done) { done = true; world.all(p, 420); U.uShN0.value = U.uShN1.value = null; }
+      const c = new V3().copy(p).addScaledVector(dir, h * .62); if (c.distanceTo(this.at[i]) < h * .22) return; this.at[i].copy(c); if (!done || SMALL) { done = true; world.all(SMALL ? c : p, SMALL ? h * 1.25 : 420); U.uShN0.value = U.uShN1.value = null; }
       const cam = this.cam; cam.left = cam.bottom = -h; cam.right = cam.top = h; cam.position.copy(c).addScaledVector(U.uSun.value, DEEP); cam.up.set(0, 1, 0); cam.lookAt(c); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
       const swap = [], hide = []; world.group.traverse(o => { if (!o.isMesh) return; if (o.userData.noShadow) { if (o.visible) { hide.push(o); o.visible = false; } return; } swap.push([o, o.material]); o.material = o.userData.shadow || depth; });
       r.setRenderTarget(this.rt[i]); r.clear(); r.render(world.group, cam); for (const [o, m] of swap) o.material = m; hide.forEach(o => { o.visible = true; });

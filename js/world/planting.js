@@ -1,6 +1,6 @@
 // Trees, rocks and grass.
 import { Geo, THREE, lin, mat, rng, solidFS, solidVS } from '../gfx.js';
-import { LITE, ULTRA } from '../quality.js';
+import { LITE, SMALL, ULTRA } from '../quality.js';
 import { Grove } from './grove.js';
 import { bankTop } from './land.js';
 import { Lawn } from './lawn.js';
@@ -29,7 +29,7 @@ function grass(path, land, group, place, w) {
     for (const sd of [-1, 1]) for (let e = .5; e < reach; e += C * .7) {
       const d = o.w / 2 + e, i0 = Math.round((o.x + o.r[0] * sd * d) / C), j0 = Math.round((o.z + o.r[2] * sd * d) / C), k = i0 * 65536 + j0; if (seen.has(k)) continue; seen.add(k);
       const x = i0 * C, z = j0 * C, h = land.h(x, z), out = Math.max(e - .4, .1); if (h < 2.4 || o.y - h > 14 || steep(x, z, h) > 1.7 || !place.offRoad(x, z, .3, h, h + .5) || place.hits(place.make('', x, z, .3, h, h + .5)).some(q => !/tree|bush/.test(q.name)) || !place.air(x, h + .9, z)) continue;
-      const many = w.grass * (LITE ? 1 : ULTRA ? 1.9 : .8) * C * C * (.55 + .9 * Math.max(0, Math.min(1, .5 + 1.4 * land.nz.fbm(x * .06, z * .06, 2)))) * Math.min(1, .35 + out * .5) * Math.min(1, (reach + 2 - out) / 8);
+      const many = w.grass * (LITE ? 1 : SMALL ? 1.1 : ULTRA ? 1.9 : .8) * C * C * (.55 + .9 * Math.max(0, Math.min(1, .5 + 1.4 * land.nz.fbm(x * .06, z * .06, 2)))) * Math.min(1, .35 + out * .5) * Math.min(1, (reach + 2 - out) / 8);
       for (const [q, k] of out < near ? [[0, .9], [1, 1.1], [2, 1.7], [3, 2.6]] : [[0, .9], [1, 1.1]]) for (let n = many * k + r(); n >= 1; n--) { const u = x + (r() - .5) * C, v = z + (r() - .5) * C, side = ((u - o.x) * o.r[0] + (v - o.z) * o.r[2]) * sd - o.w / 2; if (side > .5) lawn.add(u, Math.max(land.h(u, v), bankTop(land, o, sd, side)), v, q); }
     }
   }

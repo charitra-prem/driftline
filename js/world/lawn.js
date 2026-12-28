@@ -2,7 +2,7 @@
 // The tufts lie in small squares. Close to the camera all of them stand; farther off fewer and wider ones, which fills the same ground with a tenth of the triangles.
 import { COMMON, THREE, mat, rng } from '../gfx.js';
 import { MEADOW } from '../look.js';
-import { LITE, ULTRA } from '../quality.js';
+import { LITE, SMALL, ULTRA } from '../quality.js';
 
 const TILE = 10, box = new THREE.Frustum(), M = new THREE.Matrix4(), ball = new THREE.Sphere(undefined, TILE), REACH = LITE ? [64, 46, 32, 21] : [60, 38, 26, 17]; // how far off each quarter of the tufts is still there
 const VS = /* glsl */`attribute vec4 aB,iP;uniform highp sampler2DArray uSurf;uniform vec4 uReach;uniform vec3 uStraw;uniform float uWind,uFlowers;varying vec3 vC;
@@ -40,7 +40,7 @@ export class Lawn {
   build(group, order) {
     this.list = [...this.tiles.entries()].map(([k, t], id) => { const [i, j] = k.split(',').map(Number); return { id, x: (i + .5) * TILE, y: t.y / t.n, z: (j + .5) * TILE, p: t.p.map(a => new Float32Array(a)) }; }); this.tiles = null; if (!this.list.length) return;
     let most = 0; for (const a of this.list) { let n = 0; for (const b of this.list) { const d = Math.hypot(a.x - b.x, a.z - b.z) - TILE * 1.5; for (let q = 0; q < 4; q++) if (d < REACH[q]) n += b.p[q].length; } most = Math.max(most, n); }
-    const g = this.g = new THREE.InstancedBufferGeometry(), v = [], ix = []; for (let b = 0; b < (ULTRA ? 18 : 9); b++) { const k = v.length / 4; v.push(-1, 0, b, 0, 1, 0, b, 0, -1, .55, b, 0, 1, .55, b, 0, 0, 1, b, 0); ix.push(k, k + 1, k + 2, k + 1, k + 3, k + 2, k + 2, k + 3, k + 4); }
+    const g = this.g = new THREE.InstancedBufferGeometry(), v = [], ix = []; for (let b = 0; b < (SMALL ? 12 : ULTRA ? 18 : 9); b++) { const k = v.length / 4; v.push(-1, 0, b, 0, 1, 0, b, 0, -1, .55, b, 0, 1, .55, b, 0, 0, 1, b, 0); ix.push(k, k + 1, k + 2, k + 1, k + 3, k + 2, k + 2, k + 3, k + 4); }
     if (this.flowers) { const k = v.length / 4; for (const [x, y] of [[-1, .5], [0, 0], [1, .5], [0, 1]]) v.push(x, y, 3, 1); ix.push(k, k + 1, k + 2, k, k + 2, k + 3); }
     g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(v.length / 4 * 3), 3)); g.setAttribute('aB', new THREE.Float32BufferAttribute(v, 4)); g.setIndex(ix); this.a = new THREE.InstancedBufferAttribute(new Float32Array(most), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('iP', this.a); g.instanceCount = 0;
     const o = new THREE.Mesh(g, mat({ vs: '#define IN_VS\n' + COMMON + VS, fs: 'varying vec3 vC;void main(){gl_FragColor=vec4(vC,0.);}', uniforms: { ...this.look, uReach: { value: new THREE.Vector4(...REACH) }, uStraw: { value: new THREE.Vector3(...this.straw) }, uFlowers: { value: this.flowers } }, side: THREE.DoubleSide })); o.frustumCulled = false; o.renderOrder = order; o.userData.noShadow = true; o.userData.solid = 'grass'; group.add(o);

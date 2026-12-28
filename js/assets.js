@@ -1,16 +1,16 @@
 // Loading of pictures and shapes from assets/. Where each one came from is written in ASSETS.md.
 import { THREE, U } from './gfx.js';
-import { LITE } from './quality.js';
+import { LITE, SMALL } from './quality.js';
 // phones load half-size copies (tools/half.py) of what covers small parts of the picture; sky and leaves stay whole, because there the difference shows
-const half = f => LITE && /^(ground|rocks|car)/.test(f) ? 'half/' + f : f;
+const half = f => (LITE ? /^(ground|rocks|car)/ : SMALL ? /^(ground|rocks|car|near|ultra|trees)(?!.*-bark)/ : /^$/).test(f) ? 'half/' + f : f;
 const url = f => new URL('../assets/' + f, import.meta.url).href;
 const picture = async f => { const q = await fetch(url(half(f))); if (!q.ok) throw new Error('missing ' + f); return createImageBitmap(await q.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'flipY' }); };
-const finish = (t, o) => { t.generateMipmaps = o.mip !== false; t.minFilter = o.mip === false ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.wrapS = o.repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.wrapT = o.repeat === 'x' ? THREE.ClampToEdgeWrapping : t.wrapS; t.anisotropy = LITE ? Math.min(4, o.aniso ?? 2) : o.aniso ?? 4; t.flipY = false; t.needsUpdate = true; return t; };
-export async function texture(f, o = {}) { return finish(new THREE.Texture(await picture(f)), o); }
+const finish = (t, o) => { t.generateMipmaps = o.mip !== false; t.minFilter = o.mip === false ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.wrapS = o.repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.wrapT = o.repeat === 'x' ? THREE.ClampToEdgeWrapping : t.wrapS; t.anisotropy = LITE || SMALL ? Math.min(4, o.aniso ?? 2) : o.aniso ?? 4; t.flipY = false; t.needsUpdate = true; return t; };
+export async function texture(f, o = {}) { const t = finish(new THREE.Texture(await picture(f)), o); if (SMALL) t.onUpdate = () => { t.image.close(); t.onUpdate = null; }; return t; } // the graphics chip has its own copy then, and a phone has no room for two
 
 // The ground surfaces, one layer each, so one draw can mix them: colour in one stack, normal and roughness in the other.
 export const SURFACES = ['asphalt', 'grass', 'dirt', 'rock', 'sand', 'wood', 'snow', 'ice', 'lawn', 'gravel', 'hill'];
-export async function surfaces(size = LITE ? 512 : 1024) {
+export async function surfaces(size = LITE || SMALL ? 512 : 1024) {
   const stack = async end => {
     const im = await Promise.all(SURFACES.map(n => picture(`ground/${n}${end}.webp`))), c = new OffscreenCanvas(size, size), x = c.getContext('2d', { willReadFrequently: true }), all = new Uint8Array(size * size * 4 * im.length);
     im.forEach((p, i) => { x.drawImage(p, 0, 0, size, size); all.set(x.getImageData(0, 0, size, size).data, size * size * 4 * i); p.close(); });

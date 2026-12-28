@@ -16,7 +16,11 @@ float grain(){return .5;}
 const int TAPS=5;
 #else
 float grain(){return fract(52.9829189*fract(dot(gl_FragCoord.xy+5.588238*uFrame,vec2(.06711056,.00583715))));}
-const int TAPS=14;
+#ifdef SMALL
+const int TAPS=8,RAYS=1;
+#else
+const int TAPS=14,RAYS=3;
+#endif
 #endif
 vec2 disk(int i,float n,float a){float r=sqrt((float(i)+.5)/n),t=float(i)*2.399963+a;return r*vec2(cos(t),sin(t));}
 // Sun shadow with a soft edge that widens the farther away the thing is that throws it
@@ -28,7 +32,13 @@ float shadowS(vec3 wp,vec3 n){
   float sl=1.-sat(dot(n,uSun));
   if(uNear.w>0.){vec3 s=(uMN0*vec4(wp+n*(.03+.05*sl),1.)).xyz,e=abs(s-.5);if(max(e.x,e.y)<.485)return softSun(uShN0,s-vec3(0.,0.,.03/uNear.z),uNear.x,uNear.z);
     s=(uMN1*vec4(wp+n*(.10+.16*sl),1.)).xyz;e=abs(s-.5);if(max(e.x,e.y)<.49)return softSun(uShN1,s-vec3(0.,0.,.10/uNear.z),uNear.y,uNear.z);}
-  vec3 s=(uMS*vec4(wp+n*(.2+.3*sl),1.)).xyz;if(s.x<0.||s.y<0.||s.x>1.||s.y>1.)return 1.;s.z-=.00035;const float t=.8/4096.;
+  vec3 s=(uMS*vec4(wp+n*(.2+.3*sl),1.)).xyz;if(s.x<0.||s.y<0.||s.x>1.||s.y>1.)return 1.;s.z-=.00035;
+#ifdef SMALL
+  const float t=.8/2048.;
+#else
+  const float t=.8/4096.;
+#endif
+  
   return .25*(texture(uShS,s+vec3(-t,-.4*t,0))+texture(uShS,s+vec3(.4*t,-t,0))+texture(uShS,s+vec3(t,.4*t,0))+texture(uShS,s+vec3(-.4*t,t,0)));
 }
 `;

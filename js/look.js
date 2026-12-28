@@ -161,7 +161,7 @@ void main(){float u=vS.x,s=vS.y,hw=vS.z,au=abs(u),edge=hw-au;vec3 gn=normalize(v
  n=normalize(n+R*nn.x+T*nn.y);float un=under(vW),ao=vF==4||vF==2?1.:mix(.78,1.,smoothstep(0.,1.2,edge));
 #ifdef ULTRA
  // wet tarmac mirrors what stands around, smeared as far as it is rough: three rays, averaged
- if(gl>.45){vec3 v=normalize(vW-cameraPosition);float ro=1.-gl,j=grain();vec4 sum=vec4(0.);for(int i=0;i<3;i++){float a=6.2832*fract(j+float(i)*.618),k=sqrt(fract(j*7.31+(float(i)+.5)/3.))*ro*ro*1.6;vec3 h=normalize(mix(gn,n,.45)+R*cos(a)*k*.5+T*sin(a)*k);vec4 m=screenMirror(vW+gn*.03,reflect(v,h),ro);sum+=vec4(m.rgb*m.a,m.a);}gMir=vec4(sum.rgb/max(sum.a,.001),sum.a/3.*smoothstep(.45,.7,gl));}
+ if(gl>.45){vec3 v=normalize(vW-cameraPosition);float ro=1.-gl,j=grain();vec4 sum=vec4(0.);for(int i=0;i<RAYS;i++){float a=6.2832*fract(j+float(i)*.618),k=sqrt(fract(j*7.31+(float(i)+.5)/float(RAYS)))*ro*ro*1.6;vec3 h=normalize(mix(gn,n,.45)+R*cos(a)*k*.5+T*sin(a)*k);vec4 m=screenMirror(vW+gn*.03,reflect(v,h),ro);sum+=vec4(m.rgb*m.a,m.a);}gMir=vec4(sum.rgb/max(sum.a,.001),sum.a/float(RAYS)*smoothstep(.45,.7,gl));}
 #endif
  vec3 o=lit0(c,n,vW,gl,f0,un*ao,shadowS(vW,gn)*shadowC(vW)*mix(.4,1.,un))+em+c*vec3(1.5,.92,.42)*vL.y*.30*uLamps;
  float mk=0.;vec3 mc=vec3(0.);

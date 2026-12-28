@@ -2,7 +2,7 @@
 import { texture, things, tree, treeNear } from '../assets.js';
 import { mat, THREE } from '../gfx.js';
 import { barkMat, farMat, leafMat, leafShadow, thingMat, twigMat, twigShadow } from '../look.js';
-import { ULTRA } from '../quality.js';
+import { SMALL, ULTRA } from '../quality.js';
 import { jungleKit } from './jungle.js';
 
 // What grows where: share of all trees, size range, colour range (multiplies the green), how thick the wood is. `under` are bushes between and beside the trees. `grass` is how thick the grass beside the road is, 1 is lush; `flowers` how many tufts bear one where they grow; `straw` a colour for dry stalks in snow.
@@ -18,7 +18,7 @@ const TWIGS = ['ash', 'oak', 'tall'], PLACES = { coast: 'green', redisland: 'dry
 const kept = new Map(), T = { TINT: 1 }; let rocks, odds;
 // the scanned things of the camera-like picture, with their materials
 async function trove() { const t = await things(); for (const k in t) for (const p of t[k].parts) { p.mat = thingMat(p); if (p.leafy) p.shadow = twigShadow(p.pic); } return t; }
-async function kind(name) { const t = await tree(name), lf = leafMat(t, T), shadow = leafShadow(t); if (ULTRA && TWIGS.includes(name)) t.real = (await treeNear(name)).map(p => p.leaves ? { geo: p.geo, mat: twigMat(p.pic, T), shadow: twigShadow(p.pic) } : { geo: p.geo, mat: barkMat({ bark: p.pic }, T, true) }); return { ...t, near: [...(t.trunk ? [{ geo: t.trunk, mat: barkMat(t, T) }] : []), { geo: t.leaves, mat: lf, shadow }], farther: [{ geo: t.far, mat: farMat(t, T) }] }; }
+async function kind(name) { const t = await tree(name), lf = leafMat(t, T), shadow = leafShadow(t); if (ULTRA && !SMALL && TWIGS.includes(name)) t.real = (await treeNear(name)).map(p => p.leaves ? { geo: p.geo, mat: twigMat(p.pic, T), shadow: twigShadow(p.pic) } : { geo: p.geo, mat: barkMat({ bark: p.pic }, T, true) }); return { ...t, near: [...(t.trunk ? [{ geo: t.trunk, mat: barkMat(t, T) }] : []), { geo: t.leaves, mat: lf, shadow }], farther: [{ geo: t.far, mat: farMat(t, T) }] }; }
 async function stones() {
   const [list, pic] = await Promise.all([fetch(new URL('../../assets/rocks/rocks.json', import.meta.url)).then(q => q.json()), texture('rocks/rocks.webp', { aniso: 4 })]);
   const m = mat({ uniforms: { uPic: { value: pic } }, vs: 'attribute vec4 aTint;varying vec3 vW,vN,vC;varying vec2 vU;varying float vF,vY;void main(){vec4 p=instanceMatrix*vec4(position,1.);vW=p.xyz;vN=mat3(instanceMatrix)*normal;vC=aTint.rgb;vF=aTint.a;vY=position.y;vU=uv;gl_Position=projectionMatrix*viewMatrix*p;}', fs: `uniform sampler2D uPic;varying vec3 vW,vN,vC;varying vec2 vU;varying float vF,vY;
