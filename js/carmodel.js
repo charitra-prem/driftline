@@ -5,6 +5,7 @@ import { ULTRA } from './quality.js';
 import { PAINTS } from './paints.js';
 
 export { PAINTS as LIVERIES };
+const near = ULTRA || typeof location !== 'undefined' && /[?&]near\b/.test(location.search) ? await import('./near/car.js') : null; // the car of the camera-like picture: other shape and materials, same functions
 const RED = '.50,.040,.006'; // PAINT in car.py. Whatever has this colour in the files is repainted
 
 const LACQUER = /* glsl */`uniform vec3 uPaint;
@@ -57,12 +58,13 @@ void main(){vec3 n=normalize(vN),c0=vC;float gl=vM.x,f0=vM.y,glow=vM.z,red=step(
 export const ghostMaterial = () => mat({ transparent: true, vs: 'varying vec3 vW,vN;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}', uniforms: { uFade: { value: 1 }, uTint: { value: new THREE.Vector3(.42, .68, .95) }, uSolid: { value: .08 } }, fs: 'varying vec3 vW,vN;uniform float uFade,uSolid;uniform vec3 uTint;void main(){vec3 n=normalize(vN),v=normalize(cameraPosition-vW);float f=pow(1.-abs(dot(n,v)),2.);gl_FragColor=vec4(enc(mix(uTint*(.75+.45*n.y),mix(uTint*1.3,vec3(1.),.35),f)),(uSolid+(.63-uSolid)*f)*uFade);}' });
 export function tintGhost(m, livery) { const [c] = PAINTS[livery] || PAINTS.ember, k = .62 / Math.max(.25, ...c); m.uniforms.uTint.value.set(...c).multiplyScalar(k); m.uniforms.uSolid.value = .34; }
 
-let parts = null, wait = null; export const loadCar = () => wait ??= carParts().then(p => { parts = p; }, e => { wait = null; throw e; });
+let parts = null, wait = null; export const loadCar = () => wait ??= Promise.all([carParts(), near?.loadCar()]).then(p => p[0]).then(p => { parts = p; }, e => { wait = null; throw e; });
 const SPOT = [[-.87, -1.42], [.87, -1.42], [-.91, 1.3], [.91, 1.3]], paint = { uPaint: { value: new THREE.Vector3() }, uFlake: { value: 0 } }, brake = { value: 0 }; let painted, trimmed;
 // every car on the picture shares one paint; this changes it at once
-export function repaint(livery) { const [c, flake] = PAINTS[livery] || PAINTS.ember; paint.uPaint.value.set(...c); U.uCarP.value.set(...c); paint.uFlake.value = flake; }
+export function repaint(livery) { if (near) { near.repaint(livery); return; } const [c, flake] = PAINTS[livery] || PAINTS.ember; paint.uPaint.value.set(...c); U.uCarP.value.set(...c); paint.uFlake.value = flake; }
 // 'ghost' is one light shape without separate wheels. Call loadCar first. body holds everything that leans, wheels[i].h is moved and steered, wheels[i].m turns
 export function buildCar(livery = 'ember') {
+  if (near && livery !== 'ghost') return near.buildCar(livery);
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body); let wheels;
   if (livery === 'ghost') { body.add(new THREE.Mesh(parts.ghost, ghostMaterial())); wheels = SPOT.map(() => ({ h: new THREE.Object3D(), m: new THREE.Object3D() })); }
   else {

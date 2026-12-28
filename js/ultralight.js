@@ -36,7 +36,10 @@ export const ULTRA_LIGHT = /* glsl */`
 // rgb: light thrown back by what stands around, a: how open this spot is, ct: shade from small things towards the sun
 vec4 gMir=vec4(0.); // set before lit0: what a shiny surface mirrors instead of the sky, and how surely
 vec4 around(vec3 wp,out float ct){ct=1.;if(uGIon<.5)return vec4(0.,0.,0.,1.);vec4 q=uPVP*vec4(wp,1.);vec2 u=q.xy/q.w*.5+.5;if(q.w<.1||u.x<0.||u.y<0.||u.x>1.||u.y>1.)return vec4(0.,0.,0.,1.);
-  vec2 z=textureLod(uGIz,u,0.).xy;float k=smoothstep(.10,.03,abs(z.x/q.w-1.));ct=mix(1.,z.y,k);return mix(vec4(0.,0.,0.,1.),textureLod(uGI,u,0.),k);}
+  vec2 z=textureLod(uGIz,u,0.).xy;float k=smoothstep(.10,.03,abs(z.x/q.w-1.));vec4 g=textureLod(uGI,u,0.);if(k>.99){ct=z.y;return g;}
+  // something stood in front of this spot a moment ago, usually the car: take the light of the nearest spots that were seen
+  vec4 s=g*k;float w=k,c=z.y*k;for(int i=0;i<12;i++){float r=.010+.0045*float(i),h=float(i)*2.4+grain()*6.28;vec2 e=u+r*vec2(cos(h)*.6,sin(h));vec2 y=textureLod(uGIz,e,0.).xy;float t=smoothstep(.12,.05,abs(y.x/q.w-1.))*(1.-k)/(r*r);s+=textureLod(uGI,e,0.)*t;c+=y.y*t;w+=t;}
+  if(w<.02)return vec4(0.,0.,0.,1.);ct=c/w;return s/w;}
 #ifndef IN_VS
 // What a shiny surface mirrors, looked up in the picture before: follow the reflected ray until it goes behind something. a: how sure
 vec4 screenMirror(vec3 p,vec3 r,float blur){if(uGIon<.5)return vec4(0.);float j=grain(),t=.25,s=.35,was=0.;for(int i=0;i<34;i++){float a=t+s*j;vec4 q=uPVP*vec4(p+r*a,1.);vec2 u=q.xy/q.w*.5+.5;if(q.w<.1||u.x<0.||u.y<0.||u.x>1.||u.y>1.)return vec4(0.);float z=textureLod(uGIz,u,0.).x,b=q.w-z;
