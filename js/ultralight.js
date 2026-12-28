@@ -6,10 +6,10 @@ const M4 = THREE.Matrix4, V4 = THREE.Vector4;
 export const ULTRA_U = {
   uSH: { value: Array.from({ length: 9 }, () => new THREE.Vector3(.4, .4, .4)) }, // light of the sky by direction, as nine numbers per colour
   uShN0: { value: null }, uShN1: { value: null }, uMN0: { value: new M4() }, uMN1: { value: new M4() }, uNear: { value: new V4(1, 1, 0, 0) }, // sharp shadow maps around the camera: metres across, twice; depth range; ready or not
-  uGI: { value: null }, uGIz: { value: null }, uPrev: { value: null }, uPVP: { value: new M4() }, uGIon: { value: 0 }, uFrame: { value: 0 }, uCarWas: { value: new M4() }, // shade in corners and light thrown back by lit surfaces, taken from the picture before. uCarWas: from where a spot of the car is to where it was then
+  uGI: { value: null }, uGIz: { value: null }, uPrev: { value: null }, uPVP: { value: new M4() }, uGIon: { value: 0 }, uFrame: { value: 0 }, uCarWas: { value: new M4() }, uTexel: { value: 1 / 4096 }, // shade in corners and light thrown back by lit surfaces, taken from the picture before. uCarWas: from where a spot of the car is to where it was then
 };
 export const ULTRA_SHADOW = /* glsl */`
-uniform vec3 uSH[9];uniform highp sampler2D uShN0,uShN1,uGI,uGIz,uPrev;uniform mat4 uMN0,uMN1,uPVP,uCarWas;uniform vec4 uNear;uniform float uGIon,uFrame;
+uniform vec3 uSH[9];uniform highp sampler2D uShN0,uShN1,uGI,uGIz,uPrev;uniform mat4 uMN0,uMN1,uPVP,uCarWas;uniform vec4 uNear;uniform float uGIon,uFrame,uTexel;
 vec3 skyLight(vec3 n){return max(uSH[0]+uSH[1]*n.y+uSH[2]*n.z+uSH[3]*n.x+uSH[4]*(n.x*n.y)+uSH[5]*(n.y*n.z)+uSH[6]*(3.*n.z*n.z-1.)+uSH[7]*(n.x*n.z)+uSH[8]*(n.x*n.x-n.y*n.y),0.);}
 #ifdef IN_VS
 float grain(){return .5;}
@@ -22,24 +22,20 @@ const int TAPS=8,RAYS=1;
 const int TAPS=14,RAYS=3;
 #endif
 #endif
+float hidden(highp sampler2D t,vec3 s){return step(s.z,textureLod(t,s.xy,0.).r+.00001);}
 vec2 disk(int i,float n,float a){float r=sqrt((float(i)+.5)/n),t=float(i)*2.399963+a;return r*vec2(cos(t),sin(t));}
-// Sun shadow with a soft edge that widens the farther away the thing is that throws it
+// Sun shadow with a soft edge that widens the farther away the thing is that throws it. The edge is never narrower than the grain of the map, which would show as steps
 float softSun(highp sampler2D t,vec3 s,float size,float range){
-  float a=grain()*6.2832,z=0.,k=0.,w=.35/size;for(int i=0;i<8;i++){float d=textureLod(t,s.xy+disk(i,8.,a)*w,0.).r;if(d<s.z){z+=d;k+=1.;}}
-  if(k<.5)return 1.;float gap=(s.z-z/k)*range,r=clamp(gap*.011,.012,.5)/size,o=0.;for(int i=0;i<TAPS;i++)o+=step(s.z,textureLod(t,s.xy+disk(i,float(TAPS),a+1.)*r,0.).r+.00001);return o/float(TAPS);
+  float a=grain()*6.2832,z=0.,k=0.,g=1.35*uTexel,w=max(.35/size,g*1.2);for(int i=0;i<8;i++){float d=textureLod(t,s.xy+disk(i,8.,a)*w,0.).r;if(d<s.z){z+=d;k+=1.;}}
+  if(k<.5)return 1.;float gap=(s.z-z/k)*range,r=max(clamp(gap*.011,.012,.5)/size,g),o=0.;for(int i=0;i<TAPS;i++)o+=hidden(t,s+vec3(disk(i,float(TAPS),a+1.)*r,0.));return o/float(TAPS);
 }
 float shadowS(vec3 wp,vec3 n){
-  float sl=1.-sat(dot(n,uSun));
-  if(uNear.w>0.){vec3 s=(uMN0*vec4(wp+n*(.03+.05*sl),1.)).xyz,e=abs(s-.5);if(max(e.x,e.y)<.485)return softSun(uShN0,s-vec3(0.,0.,.03/uNear.z),uNear.x,uNear.z);
-    s=(uMN1*vec4(wp+n*(.10+.16*sl),1.)).xyz;e=abs(s-.5);if(max(e.x,e.y)<.49)return softSun(uShN1,s-vec3(0.,0.,.10/uNear.z),uNear.y,uNear.z);}
+  // how far to step off the surface: at least the width of the soft edge, or a sloping surface would shade itself. Between two maps the picture changes over bit by bit, not along a line
+  float sl=1.-sat(dot(n,uSun)),j=grain(),g0=uNear.x*uTexel*1.35,g1=uNear.y*uTexel*1.35;
+  if(uNear.w>0.){vec3 s=(uMN0*vec4(wp+n*max(.03+.05*sl,g0*(.5+.9*sl)),1.)).xyz,e=abs(s-.5);if(max(e.x,e.y)<mix(.41,.485,j))return softSun(uShN0,s-vec3(0.,0.,.03/uNear.z),uNear.x,uNear.z);
+    s=(uMN1*vec4(wp+n*max(.10+.16*sl,g1*(.5+.9*sl)),1.)).xyz;e=abs(s-.5);if(max(e.x,e.y)<mix(.40,.485,j))return softSun(uShN1,s-vec3(0.,0.,.10/uNear.z),uNear.y,uNear.z);}
   vec3 s=(uMS*vec4(wp+n*(.2+.3*sl),1.)).xyz;if(s.x<0.||s.y<0.||s.x>1.||s.y>1.)return 1.;s.z-=.00035;
-#ifdef SMALL
-  const float t=.8/2048.;
-#else
-  const float t=.8/4096.;
-#endif
-  
-  return .25*(texture(uShS,s+vec3(-t,-.4*t,0))+texture(uShS,s+vec3(.4*t,-t,0))+texture(uShS,s+vec3(t,.4*t,0))+texture(uShS,s+vec3(-.4*t,t,0)));
+  float o=0.;for(int i=0;i<4;i++)o+=texture(uShS,s+vec3(disk(i,4.,j*6.2832)*1.5*uTexel,0.));return .25*o;
 }
 `;
 export const ULTRA_LIGHT = /* glsl */`
@@ -48,7 +44,9 @@ vec4 gMir=vec4(0.); // set before lit0: what a shiny surface mirrors instead of 
 // the car takes its shade along: on and near it, what counts is where the car was in the picture before, not where the ground was
 vec3 before(vec3 p){vec3 d=p-uCar;vec2 q=max(abs(vec2(dot(d.xz,vec2(-uCarF.z,uCarF.x)),dot(d.xz,uCarF.xz)))-vec2(1.3,2.9),0.);float k=smoothstep(1.6,0.,length(q))*smoothstep(3.,1.5,abs(d.y));return k>0.?mix(p,(uCarWas*vec4(p,1.)).xyz,k):p;}
 vec4 around(vec3 wp,out float ct){ct=1.;wp=before(wp);if(uGIon<.5)return vec4(0.,0.,0.,1.);vec4 q=uPVP*vec4(wp,1.);vec2 u=q.xy/q.w*.5+.5;if(q.w<.1||u.x<0.||u.y<0.||u.x>1.||u.y>1.)return vec4(0.,0.,0.,1.);
-  vec2 z=textureLod(uGIz,u,0.).xy;float tl=.012+.0012*q.w,k=smoothstep(3.*tl,tl,abs(z.x/q.w-1.));vec4 g=textureLod(uGI,u,0.);if(k>.99){ct=z.y;return g;}
+  vec2 z=textureLod(uGIz,u,0.).xy;float tl=.012+.0012*q.w,k=smoothstep(3.*tl,tl,abs(z.x/q.w-1.));vec4 g=textureLod(uGI,u,0.);
+  if(k>.99){ // that shade was worked out at half size: look a little beside the spot, another way in every picture, so its squares melt together
+    float a=grain()*6.2832;vec2 y=textureLod(uGIz,u+vec2(cos(a),sin(a))*.7/vec2(textureSize(uGIz,0)),0.).xy;ct=abs(y.x/q.w-1.)<tl?y.y:z.y;return g;}
   // something stood in front of this spot a moment ago, usually the car: take the light of the nearest spots that were seen
   vec4 s=g*k;float w=k,c=z.y*k;for(int i=0;i<12;i++){float r=.010+.0045*float(i),h=float(i)*2.4+grain()*6.28;vec2 e=u+r*vec2(cos(h)*.6,sin(h));vec2 y=textureLod(uGIz,e,0.).xy;float t=smoothstep(.12,.05,abs(y.x/q.w-1.))*(1.-k)/(r*r);s+=textureLod(uGI,e,0.)*t;c+=y.y*t;w+=t;}
   if(w<.02)return vec4(0.,0.,0.,1.);ct=c/w;return s/w;}

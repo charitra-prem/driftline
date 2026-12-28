@@ -91,7 +91,7 @@ export class UltraPost {
 const HALF = SMALL ? [42, 120] : [42, 170], DEEP = 260, depth = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false }), BIAS = new M4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
 export class NearShadows {
   constructor(size = SMALL ? 2048 : 4096) {
-    this.size = size; this.rt = HALF.map(() => { const d = new THREE.DepthTexture(size, size, THREE.FloatType); d.minFilter = d.magFilter = THREE.NearestFilter; return new THREE.WebGLRenderTarget(size, size, { depthTexture: d, format: THREE.RedFormat, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); });
+    this.size = size; U.uTexel.value = 1 / size; this.rt = HALF.map(() => { const d = new THREE.DepthTexture(size, size, THREE.FloatType); d.minFilter = d.magFilter = THREE.NearestFilter; return new THREE.WebGLRenderTarget(size, size, { depthTexture: d, format: THREE.RedFormat, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); });
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, DEEP * 2); this.at = HALF.map(() => new V3(1e9, 0, 0)); this.sun = new V3();
   }
   reset() { this.at.forEach(a => a.setX(1e9)); }

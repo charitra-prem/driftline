@@ -40,6 +40,9 @@ float shadowS(vec3 wp,vec3 n){
 #endif
 float shadowC(vec3 wp){
   vec3 s=(uMC*vec4(wp,1.)).xyz; if(s.x<.01||s.y<.01||s.x>.99||s.y>.99||s.z>1.) return 1.; const float t=1.3/1024.; s.z-=.004;
+#ifdef ULTRA
+  float o=0.,a=grain()*6.2832;for(int i=0;i<6;i++)o+=texture(uShC,s+vec3(disk(i,6.,a)*2.4/1024.,0.));return o/6.;
+#endif
   return .25*(texture(uShC,s+vec3(-t,-.4*t,0))+texture(uShC,s+vec3(.4*t,-t,0))+texture(uShC,s+vec3(t,.4*t,0))+texture(uShC,s+vec3(-.4*t,t,0)));
 }
 // Neutral curve that keeps colours saturated (after Khronos PBR Neutral)
