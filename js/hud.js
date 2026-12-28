@@ -56,6 +56,7 @@ export function raceHud(h, g, touch) { // touch: the pedals sit in the corner, s
   h.rect(1500, 888, 372, 128, P.ink, .62 * a, 4, .0); h.text(String(kmh), 1752, 988, 124, { f: 0, al: 'r', mono: 1, a }); h.text('km/h', 1772, 988, 38, { c: P.dim, a }); h.text(car.vf < -1 ? 'R' : String(car.gear), 1772, 946, 46, { f: 0, c: P.yel, a });
   const seg = 24, rp = Math.min(1, Math.max(0, (car.rpm - .15) / .85)); for (let i = 0; i < seg; i++) { const on = i / seg < rp, c = i > 20 ? P.bad : i > 16 ? P.yel : P.cool; h.rect(1516 + i * 14.4, 1000, 10.5, 9, on ? c : P.white, (on ? 1 : .16) * a, 2); }
   if (car.boost > 0) h.text(car.boostK > 1 ? 'SUPER TURBO' : 'TURBO', 1868, 872, 44, { f: 0, al: 'r', c: car.boostK > 1 ? P.hot : P.yel, a: Math.min(1, car.boost * 3) * a });
+  if (car.fx) { const [name, c] = [['REACTOR', '#c48bff'], ['ENGINE OFF', '#c9d3de'], ['SPRINGBOARD', '#4de08a'], ['CRUISE', '#5fb8ff']][car.fx - 3]; h.text(name, 1868, 872, 44, { f: 0, al: 'r', c: hx(c), a: Math.min(1, car.fxT * 4) * a }); }
   h.ox = 0;
   // clock
   h.rect(792, 34, 336, 84, P.ink, .62 * a, 4); h.text(fmt(Math.max(0, g.time)), 960, 99, 74, { f: 0, al: 'c', mono: 1, a });

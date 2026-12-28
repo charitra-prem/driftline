@@ -52,6 +52,11 @@ The road runs in straight lines from point to point. Give a point a radius and i
 ## Boost pads and water
 
 - `{ x: -200, z: 180, u: 0, k: 1 }` puts a pad at the closest piece of road. `k: 1` is turbo and `k: 2` is super turbo. `u` moves it sideways and `half` sets half its width.
+- Four more pads change the car for a moment. They only act where they stand; everywhere else the handling is the same:
+  - `k: 3` reactor: the car floats, so a long gap can be crossed. `time` is how long, 1.8 s if left out.
+  - `k: 4` engine off: no gas for `time` seconds, 3 if left out. Put it before a downhill stretch, and a turbo after it: any turbo starts the engine again.
+  - `k: 5` springboard: throws the car up. `up` is the speed upwards in m/s, 13 if left out.
+  - `k: 6` cruise: holds the speed the car has for `time` seconds, 3 if left out.
 - `{ pts: [[150, -420], [128, -190]], r: 34 }` cuts a channel of water along those positions.
 
 ## What works well
@@ -85,7 +90,13 @@ Node.js is enough for the first four. Run them from the main folder of the proje
 - `node test/drive.mjs my-track 0.6,0.8,1,1.1` lets the computer driver race it at four skill levels. Set the author medal just under the best time, gold about 6% above it, silver about 18% above and bronze about 45% above.
 - `node test/restart.mjs my-track` starts from standstill at every checkpoint with a slightly unsteady driver. If a jump cannot be cleared that way, players get stuck: add a super turbo or shorten the gap.
 - `node test/open.mjs my-track` drives on the real landscape with the game's own put-back rule, from a clean driver to a very clumsy one. The clean drivers at 0.72 must not be put back at all. It also says if the ground comes up through the road.
+- `node test/solids.mjs my-track`, then `node test/flatout.mjs my-track 10 6`, searches for a way round with the gas held down and no brakes, and says where it has to lift. `node test/replay.mjs my-track` drives what it found in the real game. The two numbers are how many drives it keeps and how often it may lift; a harder track needs more, such as `10 14`.
+- `node test/solid.mjs my-track` throws the car off the road and `node test/clip.mjs my-track` looks for things standing inside each other.
 - Open the game with `?track=my-track` at the end of the address to start on it.
+
+## Letting the computer find a track
+
+`tools/forge` lays out tracks from pieces, races them, judges them and keeps changing the best ones. Its own README explains it.
 
 ## A new look
 

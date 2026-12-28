@@ -120,7 +120,7 @@ export function buildPath(def) {
   const lip = lips(S);
   rails(S);
   const nearest = (x, z, u) => { let b = 0, bd = 1e9; for (let i = 0; i < N; i++) { if (S[i].loop) continue; const d = (S[i].x - x) ** 2 + (S[i].z - z) ** 2; if (d < bd) { bd = d; b = i; } } return b; };
-  const pads = PADS.map(p => { const i = nearest(p.x, p.z); return { s: i * DS, i, u: p.u, k: p.k, len: 14, half: p.half || 3.4 }; }).sort((a, b) => a.s - b.s);
+  const pads = PADS.map(p => { const i = nearest(p.x, p.z); return { s: i * DS, i, u: p.u, k: p.k, len: 14, half: p.half || 3.4, ...(p.time && { time: p.time }), ...(p.up && { up: p.up }) }; }).sort((a, b) => a.s - b.s);
   return { S, N, DS, length: len, startI, finishI, cps, pads, loopRange: raw.loopRange, lip, lat: lip ? 28 : LAT };
 }
 

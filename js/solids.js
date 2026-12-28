@@ -79,7 +79,8 @@ export function roadSolids(solids, path, road, wood) {
     for (let a = 0; a < C - 1;) { // columns that lie in one plane make one box
       let b = a + 1; const n0 = Q(row + a); while (b < C - 1 && dot(n0, Q(row + b + 1)) > .985) b++;
       const p = P(row + a), q = P(row + b), p2 = P(row + C + a), q2 = P(row + C + b), mid = [0, 1, 2].map(k => (p[k] + q[k] + p2[k] + q2[k]) / 4), X = [0, 1, 2].map(k => q[k] - p[k] + q2[k] - p2[k]), F = [0, 1, 2].map(k => p2[k] - p[k] + q2[k] - q[k]), lx = Math.hypot(...X), x = X.map(t => t / lx), fd = dot(F, x), f0 = F.map((t, k) => t - x[k] * fd), lf = Math.hypot(...f0), f = f0.map(t => t / lf), y = [f[2] * x[1] - f[1] * x[2], f[0] * x[2] - f[2] * x[0], f[1] * x[0] - f[0] * x[1]]; if (dot(y, n0) < 0) y.forEach((t, k) => { y[k] = -t; });
-      solids.box(mid.map((t, k) => t - y[k] * th / 2), x, y, f, [lx / 4 + (a === 0 && b === C - 1 ? .3 : .1), th / 2, lf / 4 + .05], 'road', [a === 0, b === C - 1, i === 0 || S[i - 1].gap, i >= N - 2 || S[i + 2]?.gap]); a = b;
+      const deep = o.lip ? th : th + clamp(dot([mid[0] - o.x, mid[1] - o.y, mid[2] - o.z], o.u), 0, o.edge || 0) * .9; // the underside is flat, also where the edges of the road curve up (structures.js)
+      solids.box(mid.map((t, k) => t - y[k] * deep / 2), x, y, f, [lx / 4 + (a === 0 && b === C - 1 ? .3 : .1), deep / 2, lf / 4 + .05], 'road', [a === 0, b === C - 1, i === 0 || S[i - 1].gap, i >= N - 2 || S[i + 2]?.gap]); a = b;
     }
   }
 }
