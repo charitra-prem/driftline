@@ -40,7 +40,7 @@ export class Boards {
     this.u.push(u0, v0, g, u1, v0, g, u1, v1, g, u0, v1, g); this.i.push(k, k + 1, k + 2, k, k + 2, k + 3); }
   build(group, solid) {
     if (!this.i.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('aUv', new THREE.Float32BufferAttribute(this.u, 3)); g.setIndex(this.i);
-    const m = mat({ uniforms: { uT: { value: picture() } }, vs: 'attribute vec3 aUv;varying vec3 vT,vW,vN;void main(){vT=aUv;vW=position;vN=normal;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fs: `varying vec3 vT,vW,vN;uniform sampler2D uT;void main(){vec3 c=texture2D(uT,vT.xy).rgb;c*=c;vec3 n=normalize(vN);float dist=length(vW-cameraPosition);vec3 o;float gw=0.;
+    const m = mat({ uniforms: { uT: { value: this.pic || picture() } }, vs: 'attribute vec3 aUv;varying vec3 vT,vW,vN;void main(){vT=aUv;vW=position;vN=normal;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fs: `varying vec3 vT,vW,vN;uniform sampler2D uT;void main(){vec3 c=texture2D(uT,vT.xy).rgb;c*=c;vec3 n=normalize(vN);float dist=length(vW-cameraPosition);vec3 o;float gw=0.;
       if(vT.z>.5){vec2 q=fract(vT.xy*vec2(170.,170.))-.5;float dots=mix(1.,smoothstep(.55,.25,length(q))*1.7,sat(1.6-dist*.03));o=c*dots*mix(1.55,1.9,uLamps)+lit(vec3(.012),n,vW,.6,.04,1.,shadowS(vW,n));gw=max(c.r,max(c.g,c.b))*mix(.10,.32,uLamps);}
       else {o=lit(c*.8,n,vW,.3,.035,1.,shadowS(vW,n));if(vT.z<-.5)o+=c*headLight(vW,n)*1.6;}gl_FragColor=vec4(enc(haze(o,vW)),gw);}` });
     const o = new THREE.Mesh(g, m); o.renderOrder = 9; o.frustumCulled = false; o.userData.solid = solid; o.userData.noShadow = true; group.add(o);

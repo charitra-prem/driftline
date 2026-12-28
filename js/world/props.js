@@ -4,9 +4,10 @@ import { Scatter } from './scatter.js';
 import { Boards, skin } from './skin.js';
 import { ULTRA } from '../quality.js';
 import { stadium, wire } from './arena.js';
+import { paddock } from './paddock.js';
 import { TONE, flags, stand as terrace } from './venue.js';
 
-export function props(path, land, th, def, group, place) {
+export function props(path, land, th, def, group, place, kit) {
   const { S, N } = path, r = rng(99), wht = lin(th.structure), acc = lin(th.accent), red = lin(th.accent2), dark = lin('#2a2f3a'), conc = lin('#b9bcc0'), PL = [0.3, 0.04, 0], g = new Geo(), people = [], L = th.look, boards = new Boards();
   props.crowd = null;
   // grandstands: beside start, finish and any def.stands, set back so that a car running wide does not end up in the seats
@@ -28,6 +29,7 @@ export function props(path, land, th, def, group, place) {
     for (let a = 0; a < 10; a++) { const u0 = -len / 2 - 1 + (len + 2) * a / 10, u1 = u0 + (len + 2) / 10, c = a & 1 ? wht : acc; let pr; for (let b = 0; b <= 8; b++) { const t = b / 8, q = [base + deep + 1.5 - t * (deep + 1), 9.4 + 2.8 * Math.sin(t * 2.1)]; if (pr) { g.quad(P(u0, pr[0], pr[1]), P(u1, pr[0], pr[1]), P(u1, q[0], q[1]), P(u0, q[0], q[1]), c, [0.4, 0.04, 0]); g.quad(P(u0, q[0], q[1] - 0.12), P(u1, q[0], q[1] - 0.12), P(u1, pr[0], pr[1] - 0.12), P(u0, pr[0], pr[1] - 0.12), c, [0.2, 0.04, 0]); } pr = q; } }
   };
   const st = ULTRA && def.id === 'tidebreaker' ? [[path.startI + 40, 1, 72, 13], [path.startI + 66, -1, 60, 12], [path.finishI + 6, 1], [path.finishI - 22, -1]] : def.stands || [[path.startI + 10, -1], [path.startI + 36, 1], [path.finishI + 6, 1], [path.finishI - 22, -1], [path.finishI + 30, -1]]; for (const [i, sd, l] of st) for (const [d, k] of [[0, 1], [8, 1], [-8, 1], [16, 1], [0, -1], [8, -1], [16, -1]]) if (stand(Math.max(2, Math.min(N - 3, i + d)), sd * k, l) !== false) break; // blocked: a little further on, or on the other side
+  const things = ULTRA && def.id === 'tidebreaker' && paddock({ g, boards, path, land, place, kit, r, people, group });
   if (ULTRA) wire(group);
   // flags along start and finish
   const fl = []; for (const c of [path.startI, path.finishI]) for (let i = c - 20; i < c + 60; i += 7) { const o = S[Math.max(0, Math.min(N - 1, i))]; for (const sd of [-1, 1]) { const d = o.w / 2 + 8, x = o.x + o.r[0] * sd * d, z = o.z + o.r[2] * sd * d; if ((L && (i - c + 20) % 14) || !place.try('flag', x, z, .15, o.y - 3, o.y + 9)) continue; place.solids.post(x, z, .12, land.h(x, z) - 1, o.y + 9, 'flag'); if (L) { fl.push([x, Math.max(land.h(x, z) - 1, -6), z, o.y + 8, fl.length >> 1]); continue; } g.tube([[x, Math.max(land.h(x, z) - 1, -6), z], [x, o.y + 9, z]], 0.09, lin('#d8dde2'), [0.7, 0.3, 0], 6); fl.push([x, o.y + 9, z, (i / 7) & 1]); } }
@@ -50,10 +52,10 @@ export function props(path, land, th, def, group, place) {
       return G.build();
     });
     const cm = mat({ vs: solidVS, fs: solidFS, vertexColors: true, defines: { CROWD: 1 }, side: THREE.DoubleSide }), sc = new Scatter(geos, cm, 22, L ? 24 : 48, 240), pal = (L ? ['#8e2f28', '#c9c5bb', '#b08a3a', '#2c5377', '#3d5f4d', '#23272f', '#6d7278', '#e3e0d8', '#54657a', '#4b3a34'] : ['#d8453c', '#f1efe9', '#e9b234', '#2f7fc4', '#3b8f68', '#3a4152', '#dd7a3a', th.accent, '#8fb7d6', '#7a4a8c']).map(h => lin(h));
-    for (const [x, y, z, k, ry] of people) sc.add(x, y, z, ry, 0.93 + k * 0.14, pal[(k * 97 % 1) * pal.length | 0]);
+    for (const [x, y, z, k, ry, col] of people) sc.add(x, y, z, ry, 0.93 + k * 0.14, col || pal[(k * 97 % 1) * pal.length | 0]);
     const sub = new THREE.Group(); sub.userData.noShadow = true; sc.build(sub, 9, 'spectator'); group.add(sub); props.crowd = sc;
   }
   // hot-air balloons
   const bal = new THREE.Group(), many = th.decor === 'christmas' ? 0 : L ? 3 : 7, pals = [[acc, wht], [red, lin('#ffd24a')], [lin('#1c6fe0'), wht], [lin('#ff8a1f'), lin('#e2325a')], [lin('#2aa85c'), lin('#fff1a8')]]; for (let b = 0; b < many; b++) { const [c1, c2] = pals[b % 5], G = new Geo(), seg = 24, rings = 14; const pr = t => [Math.sin(Math.min(1, t * 1.02) * 2.72) ** 0.8 * 9.2 + 0.4 * (1 - t), 20 * (1 - (1 - Math.cos(t * 2.75)) / 1.93)]; for (let i = 0; i <= rings; i++) for (let j = 0; j <= seg; j++) { const [R, y] = pr(i / rings), [R2, y2] = pr(Math.min(1, i / rings + 0.02)), a = j / seg * 6.2832, bul = 1 + 0.02 * Math.cos(a * 12), dy = y2 - y, dr = R2 - R, l = Math.hypot(dy, dr) || 1; const k = b % 2 && !L ? (i % 6 < 3) : ((j >> 1) & 1); G.v(Math.cos(a) * R * bul, y, Math.sin(a) * R * bul, Math.cos(a) * -dy / l, dr / l, Math.sin(a) * -dy / l, k ? c1 : c2, [0.35, 0.04, 0.02]); if (i && j) { const v = G.count - 1; G.i.push(v - seg - 2, v - seg - 1, v - 1, v - 1, v - seg - 1, v); } } G.box([0, -4.4, 0], 1, 0.8, 1, lin('#8a5a30'), PL); for (const x of [-0.9, 0.9]) for (const z of [-0.9, 0.9]) G.tube([[x, -3.6, z], [x * 1.3, 0.6, z * 1.3]], 0.05, dark, PL, 4); const a = b * 2.4 + 0.5, R = land.half * (0.45 + 0.55 * ((b * 7) % 5) / 5), m = new THREE.Mesh(G.build(), sm); m.position.set(land.cx + Math.cos(a) * R, 85 + (b * 37) % 60, land.cz + Math.sin(a) * R); m.userData.y = m.position.y; m.userData.noShadow = true; m.renderOrder = 14; bal.add(m); } bal.userData.noShadow = true; group.add(bal);
-  return { tick: t => bal.children.forEach((m, i) => { m.position.y = m.userData.y + Math.sin(t * 0.25 + i * 2) * 3; m.rotation.y = t * 0.03 + i; }), crowd: props.crowd };
+  return { tick: t => bal.children.forEach((m, i) => { m.position.y = m.userData.y + Math.sin(t * 0.25 + i * 2) * 3; m.rotation.y = t * 0.03 + i; }), crowd: props.crowd, things };
 }

@@ -4,7 +4,7 @@ import { PRINTS } from './skin.js';
 import { TONE, truss } from './venue.js';
 
 const ROUGH = [.22, .035, 0], METAL = [.50, .10, 0], PAINT = [.45, .05, 0], GREY = lin('#6f757a'), DARK = lin('#24282c'), SEATS = [lin('#2c3e57'), lin('#39424c'), lin('#7c8288')];
-const fence = [];
+export const fence = [];
 export function stadium(g, boards, P, F, R, sd, len, rows, base, hh, r, sit) {
   const deep = rows * 1.5, back = base + deep, up = rows * .75, q = -sd, box = (a, b, h, x, y, z, c, m = ROUGH) => g.box(P(a, b, h), x, y, z, c, m, F, R), bays = Math.round(len / 6), aisles = [...Array(Math.round(len / 14) + 1).keys()].map(i => (i / Math.round(len / 14) - .5) * (len - 1.6));
   for (let k = 0; k < rows; k++) {

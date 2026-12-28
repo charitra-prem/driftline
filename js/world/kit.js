@@ -1,7 +1,7 @@
 // Loads the scanned trees and rocks a place needs, before its world is built. Returns null for places still in the old look.
-import { texture, tree, treeNear } from '../assets.js';
+import { texture, things, tree, treeNear } from '../assets.js';
 import { mat, THREE } from '../gfx.js';
-import { barkMat, farMat, leafMat, leafShadow, twigMat, twigShadow } from '../look.js';
+import { barkMat, farMat, leafMat, leafShadow, thingMat, twigMat, twigShadow } from '../look.js';
 import { ULTRA } from '../quality.js';
 
 // What grows where: share of all trees, size range, colour range (multiplies the green), how thick the wood is. `under` are bushes between and beside the trees. `grass` is how thick the grass beside the road is, 1 is lush; `flowers` how many tufts bear one where they grow; `straw` a colour for dry stalks in snow.
@@ -13,7 +13,9 @@ const WOODS = {
 };
 if (ULTRA) Object.assign(WOODS.green, { rock: [.62, .62, .60], n: 5200, hills: 26000, flowers: .05, trees: { tall: [.16, .75, 1.0], ash: [.30, .8, 1.35], oak: [.24, .85, 1.45], spruce: [.18, .8, 1.5], fir: [.12, .9, 1.3] }, tint: [[.62, .70, .56], [.86, .88, .68]] });
 const TWIGS = ['ash', 'oak', 'tall'], PLACES = { coast: 'green', redisland: 'dry', whiteshore: 'cold', snowday: 'cold', christmas: 'cold', mela: 'fair' };
-const kept = new Map(), T = { TINT: 1 }; let rocks;
+const kept = new Map(), T = { TINT: 1 }; let rocks, odds;
+// the scanned things of the camera-like picture, with their materials
+async function trove() { const t = await things(); for (const k in t) for (const p of t[k].parts) { p.mat = thingMat(p); if (p.leafy) p.shadow = twigShadow(p.pic); } return t; }
 async function kind(name) { const t = await tree(name), lf = leafMat(t, T), shadow = leafShadow(t); if (ULTRA && TWIGS.includes(name)) t.real = (await treeNear(name)).map(p => p.leaves ? { geo: p.geo, mat: twigMat(p.pic, T), shadow: twigShadow(p.pic) } : { geo: p.geo, mat: barkMat({ bark: p.pic }, T, true) }); return { ...t, near: [...(t.trunk ? [{ geo: t.trunk, mat: barkMat(t, T) }] : []), { geo: t.leaves, mat: lf, shadow }], farther: [{ geo: t.far, mat: farMat(t, T) }] }; }
 async function stones() {
   const [list, pic] = await Promise.all([fetch(new URL('../../assets/rocks/rocks.json', import.meta.url)).then(q => q.json()), texture('rocks/rocks.webp', { aniso: 4 })]);
@@ -24,5 +26,5 @@ async function stones() {
 export async function trackside(th, place) {
   if (!th.look) return null; const w = WOODS[PLACES[place] || 'green'], names = [...Object.keys(w.trees), ...Object.keys(w.under)];
   for (const [k, p] of kept) if (!names.includes(k)) { kept.delete(k); p.then(t => { t.cards.dispose(); t.bark?.dispose(); }); } // a headset has little memory: keep only this place's trees
-  for (const k of names) if (!kept.has(k)) kept.set(k, kind(k)); rocks ??= stones(); const out = {}; for (const k of names) out[k] = await kept.get(k); return { woods: w, trees: out, rocks: await rocks };
+  for (const k of names) if (!kept.has(k)) kept.set(k, kind(k)); rocks ??= stones(); const out = {}; for (const k of names) out[k] = await kept.get(k); if (ULTRA) odds ??= trove(); return { woods: w, trees: out, rocks: await rocks, things: await odds };
 }
