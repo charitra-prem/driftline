@@ -8,7 +8,7 @@ export { isPhone };
 // How to steer: a joystick, as on a console, or arrows or tilting for who prefers those. The gas is always the player's own (Charitra: easing off it is part of driving).
 cfg.by ??= 'stick'; delete cfg.touch; delete cfg.gas;
 const REACH = 50, FULL = 24, box = $('touch'), knob = $('knob'), base = $('steer'), arrows = [$('left'), $('right')], pedals = { gas: $('gas'), brake: $('brake') }, held = new Map(); // held: finger -> what it does. FULL: degrees of tilt for full lock
-const curve = d => { const a = Math.max(0, Math.abs(d) - .08) / .86; return Math.sign(d) * Math.min(1, Math.min(1, a) ** 1.35 * input.sens); }, mid = e => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; };
+const curve = d => { const a = Math.max(0, Math.abs(d) - .08) / .86; return Math.sign(d) * input.bend(a); }, mid = e => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; };
 let tilt = 0, tilting = false;
 
 // The whole left half steers and the whole right half works the pedals, so a thumb never has to hit a button exactly.

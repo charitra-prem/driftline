@@ -17,12 +17,14 @@ export class Input {
     addEventListener('keydown', e => { if (e.repeat || document.querySelector?.('dialog[open]')) return; /* a dialog, maybe with a name being typed, has the keyboard */ const c = e.code; this.mode = 'keys'; this.k.add(c); const m = { Enter: 'ok', Space: 'ok', Escape: 'menu', Backspace: 'restart', KeyR: 'respawn', KeyC: 'cam', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[c]; if (m) { this.pressed.add(m); if (m !== 'ok' || document.activeElement === document.body) e.preventDefault(); } });
     addEventListener('keyup', e => this.k.delete(e.code)); addEventListener('blur', () => this.k.clear());
   }
+  // how far a stick pushed to a (0..1) turns the wheel. Below 50% only the middle of the stick gets calmer: pushed all the way it still steers as far as at 50%, or a drift could not be caught
+  bend(a) { a = Math.min(1, a); const s = this.sens; return Math.min(1, Math.pow(a, 1.35) * (s < .5 ? s + (.5 - s) * a ** 4 : s)); }
   read() { // -> {steer, gas, brake}, plus this.pressed for one-shot buttons
     this.play(performance.now());
     const k = this.k, has = (...a) => a.some(x => k.has(x)); let steer = (has('ArrowRight', 'KeyD') ? 1 : 0) - (has('ArrowLeft', 'KeyA') ? 1 : 0), gas = has('ArrowUp', 'KeyW') ? 1 : 0, brake = has('ArrowDown', 'KeyS', 'ShiftLeft', 'ShiftRight') ? 1 : 0; let nx = 0, ny = 0;
     if (this.session) for (const src of this.session.inputSources) {
       const gp = src.gamepad; if (!gp) continue; const L = src.handedness === 'left', ax = gp.axes.length >= 4 ? [gp.axes[2], gp.axes[3]] : [gp.axes[0] || 0, gp.axes[1] || 0], b = i => gp.buttons[i] ? gp.buttons[i].value || (gp.buttons[i].pressed ? 1 : 0) : 0;
-      if (L) { const x = ax[0], a = Math.max(0, Math.abs(x) - .1) / .84; if (a > 0) steer = Math.sign(x) * Math.min(1, Math.pow(Math.min(1, a), 1.35) * this.sens); brake = Math.max(brake, b(0) > .12 ? Math.min(1, b(0) * 1.15) : 0); this.edge('l4', b(4) > .5, 'cam'); this.edge('l5', b(5) > .5, 'menu'); nx += Math.abs(ax[0]) > .6 ? Math.sign(ax[0]) : 0; ny += Math.abs(ax[1]) > .6 ? Math.sign(ax[1]) : 0; }
+      if (L) { const x = ax[0], a = Math.max(0, Math.abs(x) - .1) / .84; if (a > 0) steer = Math.sign(x) * this.bend(a); brake = Math.max(brake, b(0) > .12 ? Math.min(1, b(0) * 1.15) : 0); this.edge('l4', b(4) > .5, 'cam'); this.edge('l5', b(5) > .5, 'menu'); nx += Math.abs(ax[0]) > .6 ? Math.sign(ax[0]) : 0; ny += Math.abs(ax[1]) > .6 ? Math.sign(ax[1]) : 0; }
       // the grips do nothing while driving: the middle fingers rest on them
       else { const y = -ax[1]; if (y > .15) gas = Math.max(gas, Math.min(1, (y - .15) / .55)); if (y < -.3) brake = Math.max(brake, Math.min(1, (-y - .3) / .4)); if (b(0) > .08) gas = Math.max(gas, Math.min(1, b(0) * 1.15)); this.edge('r4', b(4) > .5, 'ok', 'respawn'); this.edge('r5', b(5) > .5, 'back', 'restart'); this.edge('rt', b(0) > .6, 'trig'); nx += Math.abs(ax[0]) > .6 ? Math.sign(ax[0]) : 0; ny += Math.abs(ax[1]) > .6 ? Math.sign(ax[1]) : 0; }
     }
@@ -45,7 +47,7 @@ export class Input {
     // some phones report a trigger as held down all the time: it counts only after it was seen released
     const pull = (k, i) => { const v = get(k, i); if (v < .5) this.awake[n + k] = true; return this.awake[n + k] && v > .08 ? Math.min(1, v * 1.15) : 0; };
     const x = own ? ax(own.steer.a) * Math.sign(own.steer.to - own.steer.from) : ax(0), y = own ? ax(own.down.a) * Math.sign(own.down.to - own.down.from) : ax(1), a = Math.max(0, Math.abs(x) - .1) / .84, dx = b(15) - b(14), dy = b(13) - b(12), std = !own || gp.mapping === 'standard';
-    let steer = a > 0 ? Math.sign(x) * Math.min(1, Math.pow(Math.min(1, a), 1.35) * this.sens) : 0, gas = pull('gas', 7); const brake = pull('brake', 6); if (std && dx) steer = Math.sign(dx);
+    let steer = a > 0 ? Math.sign(x) * this.bend(a) : 0, gas = pull('gas', 7); const brake = pull('brake', 6); if (std && dx) steer = Math.sign(dx);
     if (gp.mapping === 'standard' && !own && ax(3) < -.15) gas = Math.max(gas, Math.min(1, (-ax(3) - .15) / .55));
     const keys = [['ok', get('ok', 0), 'ok', 'respawn'], ['back', get('back', 1), 'back', 'restart'], ['cam', get('cam', 2), 'cam'], ['menu', get('menu', 9), 'menu'], ...(own ? [] : [['top', b(3), 'menu']])], nx = Math.abs(x) > .6 ? Math.sign(x) : std ? Math.sign(dx) : 0, ny = Math.abs(y) > .6 ? Math.sign(y) : std ? Math.sign(dy) : 0;
     const busy = nx || ny || keys.some(k => k[1] > .5) || gas > .5; if (busy && !this.prev[n + 'busy']) { this.mode = 'pad'; this.padId = gp.id; } this.prev[n + 'busy'] = !!busy; if (busy || gas || brake || Math.abs(steer) > .3) this.used = performance.now();

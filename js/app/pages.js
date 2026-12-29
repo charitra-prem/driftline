@@ -41,7 +41,7 @@ const TABS = {
     ...weatherRow(),
     { label: 'Camera', value: CAMS[cfg.cam].n, adj: d => { cfg.cam = (cfg.cam + d + CAMS.length) % CAMS.length; save(); } },
     { label: 'Ghost cars', value: { friends: friends.ready() ? 'Friends' : 'My best run', best: 'My best run', off: 'Off' }[cfg.ghosts], adj: d => { const L = friends.ready() ? ['friends', 'best', 'off'] : ['friends', 'off']; cfg.ghosts = L[(Math.max(0, L.indexOf(cfg.ghosts)) + d + L.length) % L.length]; save(); if (cfg.ghosts !== 'off' && !g.pace && !pacing()) startPace(); } },
-    { label: 'Steering', value: pct(cfg.sens), bar: (cfg.sens - 50) / 100, adj: d => { adj('sens', d, 50, 150, 10); input.sens = cfg.sens / 100; } },
+    { label: 'Steering', value: pct(cfg.sens), bar: (cfg.sens - 10) / 140, adj: d => { adj('sens', d, 10, 150, 10); input.sens = cfg.sens / 100; } },
     { label: 'Car colour', value: paintName(cfg.livery), adj: nextCar }],
   Touch: () => touchRows(),
   Sound: () => [
