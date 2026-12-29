@@ -121,4 +121,9 @@ export async function send() {
   }
   sending = false; if (sent) { await refresh(); }
 }
-if (online) { addEventListener('online', () => { pause = 5e3; send(); peek(); }); refresh(); send(); peek(); }
+// A group this player was put in from elsewhere: it is added here and shown, unless a link just named another one
+async function findGroups() {
+  if (!my.name) return; const named = query.has('group'), g = await ask('GET', '/me').catch(e => { log('friends: could not look for groups,', e); }), more = g?.groups.filter(x => !my.groups.some(y => y.code === x.code)) || []; if (!more.length) return;
+  my.groups = [...my.groups, ...more]; if (named) { save(); changed(); return; } my.group = more.at(-1).code; save(); state.board = null; changed(); return refresh();
+}
+if (online) { addEventListener('online', () => { pause = 5e3; send(); peek(); }); refresh(); send(); peek(); findGroups(); }
