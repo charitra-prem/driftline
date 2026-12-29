@@ -154,8 +154,8 @@ function lips(S) {
   }
   return any;
 }
-// Roads are open at the sides. Only a tall wall has a rail, along its top.
-function rails(S) { for (const o of S) { o.wl = o.lip?.[-1] ? 1 : 0; o.wr = o.lip?.[1] ? 1 : 0; } }
+// Roads are open at the sides, unless a track asks for guardrails with `rail: 1`. A tall wall always has one, along its top.
+function rails(S) { for (const o of S) { const r = o.rail && !o.gap && !o.loop; o.wl = o.lip?.[-1] || r ? 1 : 0; o.wr = o.lip?.[1] || r ? 1 : 0; } }
 // How far the road reaches from its middle on one side, measured along the surface
 export const reach = (o, side) => o.w / 2 + (o.lip?.[side]?.len || 0);
 // Cross-section: surface distance u from the middle -> [sideways, up] in the road's own frame

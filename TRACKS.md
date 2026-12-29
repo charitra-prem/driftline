@@ -72,6 +72,10 @@ The road runs in straight lines from point to point. Give a point a radius and i
 
 Nothing holds the car on the road. The ground is raised to the edge of the road, so a car that runs wide can drive back on, and the game puts it back at the last checkpoint when it has fallen, landed in water or stayed off for five seconds. Neon road, roads more than about 40 m above the hills and water channels keep their drop. Lean the corners with `bank: 1.3` to `1.6` where there is a drop beside them.
 
+## Guardrails
+
+`rail: 1` in a point's `on` puts a guardrail on both sides from there on, `rail: 0` ends it, and a gap for a jump has none. The car scrapes along it and drives on. It is for first tracks: everywhere else the road stays open.
+
 ## Tall walls
 
 `lipL: 15` on a right-hand corner (or `lipR: 15` on a left-hand one) puts a wall on the outside, like a well of death.
