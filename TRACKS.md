@@ -89,11 +89,26 @@ What Trackmania's own campaign maps mix, and the game now has:
 
 - **Ramps on the road**: `ramps: [{ x: 0, z: 300, u: 0, w: 7, len: 18, h: 1.8 }]`, `h` metres high at the end. Several side by side make a choice. `way: 0` on all but one tells the computer driver which to take. A block 25 m behind a ramp, with `over: 1`, is there to be jumped.
 - **Surface change halfway through a bend**: two bends the same way with the new `surf` on a point between them. Grip drops at once on dirt and ice, so make the road 30 m wide there.
-- **A bend that tightens**: three bends the same way with radius 130, 80 and 54.
+- **A bend that tightens**: many short pieces the same way, each with a slightly smaller radius (nautilus winds in from 168 m to 44 m). Bends made of pieces about 13 m long, with the radius easing in and out, drive better than one arc between two straights.
 - **A crest that hides a bend**: climb 11 m over 120 m, `g: 0` at the top, then the bend at once, going down.
 - **A jump that lands in a bend**: `gapEnd` on a road 34 m wide, and a bend of radius 95 or more straight after it.
 
-Edges, blocks and ramps are solid. The car slides along them and loses speed. Examples: needle-eye, pinball, seesaw, boardwalk, patchwork, blind-crest, snail-shell, hopscotch.
+Edges, blocks and ramps are solid. The car slides along them and loses speed. `blocks: ['#d8202f', '#2456c8', '#ffffff']` next to `points` sets their two side colours and the top.
+
+One map, one idea: the world and the challenge belong together, and four or five sections build that one challenge up.
+
+| Map | World | Challenge |
+| --- | --- | --- |
+| needle-eye | a canyon | the walls close in: one side, both sides, past the middle |
+| pinball | a neon table | round bumpers, three lanes, flippers, the drain |
+| rough-sea | the open sea in a storm | the road rolls with you, then against you, then drops away |
+| old-coaster | the fair at sunset | first drop, banked hairpins, camel humps, missing planks, helix |
+| black-run | an expert ski slope | humps hide the bends, slalom poles, ski jump |
+| spring-thaw | melting snow | mud, ice and wet grass, changing in the middle of each bend |
+| nautilus | the reef at night | winds up one shell, leaps out, unwinds down the other |
+| hopscotch | a playground | choose a ramp, hop blocks, skip stones, ride the slide |
+
+Scenery switches these use, next to `points`: `shore: -400` moves the coast (metres from the middle of the track to the sea; a large number keeps the track inland), `stilts: 1` keeps the ground from being raised to the road, `low: 14` keeps houses that many metres further under a road in the city.
 
 ## Tall walls
 

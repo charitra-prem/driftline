@@ -125,7 +125,7 @@ export function buildPath(def) {
   const pads = (PADS || []).map(p => { const i = nearest(p.x, p.z); return { s: i * DS, i, u: p.u, k: p.k, len: 14, half: p.half || 3.4, ...(p.time && { time: p.time }), ...(p.up && { up: p.up }) }; }).sort((a, b) => a.s - b.s);
   const guards = narrows(S, def, nearest), ramps = (def.ramps || []).map(b => { const i = nearest(b.x, b.z), n = Math.max(2, Math.round((b.len || 16) / DS / 2)), h = (b.w || 8) / 2, u = b.u || 0; return { i0: Math.max(1, i - n), i1: Math.min(N - 2, i + n), a: u - h, b: u + h, h: b.h || 1.5, way: b.way }; });
   for (const q of ramps) if (q.way !== 0) for (let i = q.i0; i <= q.i1; i++) S[i].free = [q.a + .6, q.b - .6];
-  return { S, N, DS, guards, ramps, length: len, startI, finishI, cps, pads, loopRange: raw.loopRange, lip, lat: lip ? 28 : LAT };
+  return { S, N, DS, guards, ramps, blocks: def.blocks, length: len, startI, finishI, cps, pads, loopRange: raw.loopRange, lip, lat: lip ? 28 : LAT };
 }
 
 // Things on the road that you steer past. `bites`: the edge curves into the road from one side and back out. `islands`: a pointed or round block in the middle of the road.

@@ -66,7 +66,7 @@ export function structures(path, road, land, th, group, place) {
   }
   // blocks on the road: the edge that curves in, and islands. Painted in broad bands, with a pale top so that they are seen from far away
   if (path.guards?.length) {
-    const g = new Geo(), H = GUARD_H, c1 = lin(th.wild ? th.accent2 : '#d8321f'), c2 = lin('#f3efe6'), top = lin(th.wild ? '#fffaf0' : '#e9e6dd'), M = [.5, .05, th.wild ? .12 : 0];
+    const g = new Geo(), H = GUARD_H, [c1, c2, top] = (path.blocks || [th.wild ? th.accent2 : '#d8321f', '#f3efe6', th.wild ? '#fffaf0' : '#e9e6dd']).map(c => lin(c)), M = [.5, .05, th.wild ? path.blocks ? .5 : .12 : 0];
     for (const q of path.guards) { const n = q.L.length, P = (e, h, inn = 0) => { const p = onRoad(road, e[0], e[1] + inn), u = S[e[0]].u; return p.map((v, k) => v + u[k] * h); };
       for (let k = 0; k < n - 1; k++) { const w0 = q.R[k][1] - q.L[k][1], w1 = q.R[k + 1][1] - q.L[k + 1][1], b0 = Math.min(.28, w0 * .3), b1 = Math.min(.28, w1 * .3), h0 = H * Math.min(1, .04 + w0 / 1.5), h1 = H * Math.min(1, .04 + w1 / 1.5), col = (q.i0 + k >> 1) & 1 ? c1 : c2;
         const l0 = q.L[k], l1 = q.L[k + 1], r0 = q.R[k], r1 = q.R[k + 1]; g.quad(P(l0, -.2), P(l1, -.2), P(r1, -.2), P(r0, -.2), c2, M); g.quad(P(l1, -.2), P(l0, -.2), P(l0, h0, b0), P(l1, h1, b1), col, M); g.quad(P(r0, -.2), P(r1, -.2), P(r1, h1, -b1), P(r0, h0, -b0), col, M); g.quad(P(l1, h1, b1), P(l0, h0, b0), P(r0, h0, -b0), P(r1, h1, -b1), top, M); }

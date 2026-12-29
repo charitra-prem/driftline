@@ -10,11 +10,11 @@ const STEP_DOWN = 0.6;
 export function buildLand(path, def, th) {
   const { S, N } = path; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const o of S) { x0 = Math.min(x0, o.x); x1 = Math.max(x1, o.x); z0 = Math.min(z0, o.z); z1 = Math.max(z1, o.z); }
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, half = Math.max(x1 - x0, z1 - z0) / 2 + 40, ext = half + 330, step = 5, W = Math.ceil(ext * 2 / step) + 1, H = new Float32Array(W * W), near = new Float32Array(W * W).fill(200);
-  const nz = noise2(def.seed || 7), L = th.land, bx = i => cx - ext + i * step, X0 = cx - ext, Z0 = cz - ext;
+  const nz = noise2(def.seed || 7), L = def.stilts ? { ...th.land, hug: 0 } : th.land, bx = i => cx - ext + i * step, X0 = cx - ext, Z0 = cz - ext;
   const buckets = new Map(), B = 50, key = (a, b) => a * 1000 + b; for (let i = 0; i < N; i += 2) { const o = S[i]; if (o.gap || (o.loop && o.u[1] < 0.8 && !path.flat)) continue; const k = key(Math.floor((o.x - X0) / B), Math.floor((o.z - Z0) / B)); let a = buckets.get(k); if (!a) buckets.set(k, a = []); a.push(o); }
   // how far below the road the ground lies: just a step, so a car that runs wide can drive back on, but deep under tall walls to leave room for their scaffolding
-  { const want = S.map(o => o.loop ? 2.4 : o.lip ? L.hug || 2.4 : STEP_DOWN), R = 14; S.forEach((o, i) => { let a = 0; for (let d = -R; d <= R; d++) a += want[Math.max(0, Math.min(N - 1, i + d))]; o.dep = Math.max(want[i] === STEP_DOWN ? STEP_DOWN : 0, a / (2 * R + 1)) + Math.abs(Math.sin(o.lean || 0)) * .9; }); }
-  const water = (def.water || []), sea = L.sea || [];
+  { const want = S.map(o => o.loop ? 2.4 : o.lip ? L.hug || 2.4 : STEP_DOWN), R = 14; S.forEach((o, i) => { let a = 0; for (let d = -R; d <= R; d++) a += want[Math.max(0, Math.min(N - 1, i + d))]; o.dep = Math.max(want[i] === STEP_DOWN ? STEP_DOWN : 0, a / (2 * R + 1)) + Math.abs(Math.sin(o.lean || 0)) * .9 + (def.sink || 0); }); }
+  const water = (def.water || []), sea = (L.sea || []).map(([a, b, d]) => [a, b, def.shore ?? d]);
   // where the road jumps, themes with `valley` have the ground drop away, so no hill stands in the flight
   const holes = []; if (L.valley) for (let i = 0; i < N; i++) if (S[i].gap) { let a = 1; while (S[i - a]?.gap && S[i + a]?.gap) a++; holes.push([S[i], S[i].y - Math.min(L.valley, 1 + a * 1.4)]); }
   // mountains on the horizon: crests where the noise turns, with side ridges and gullies running down from them, finer the higher they are
@@ -103,7 +103,7 @@ function sea(land, th, group) {
 
 // The new land: fine squares near the road, coarse ones farther off, and far hills all around it.
 function newLand(land, th, group, m, path) {
-  const { W, H, step, X0, Z0, near, wild, cx, cz, ext } = land, big = th.land.valley, CH = big ? 42 : 30, h = (i, j) => H[Math.max(0, Math.min(W - 1, j)) * W + Math.max(0, Math.min(W - 1, i))];
+  const { W, H, step, X0, Z0, near, wild, cx, cz, ext } = land, wide = W > 380 && !th.land.valley, big = th.land.valley || wide, CH = wide ? 60 : big ? 42 : 30, /* long tracks: bigger squares, or there would be too many to draw */ h = (i, j) => H[Math.max(0, Math.min(W - 1, j)) * W + Math.max(0, Math.min(W - 1, i))];
   const mesh = (p, n, r, ix, far) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('aN', new THREE.Float32BufferAttribute(r, 1)); g.setIndex(ix); const o = new THREE.Mesh(g, m); o.renderOrder = far ? 21 : 20; if (far) o.userData.noShadow = true; group.add(o); };
   for (let cj = 0; cj < W - 1; cj += CH) for (let ci = 0; ci < W - 1; ci += CH) {
     const nx = Math.min(CH, W - 1 - ci), nz = Math.min(CH, W - 1 - cj); let hi = -99, nr = 999; for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const k = (cj + j) * W + ci + i; hi = Math.max(hi, H[k]); nr = Math.min(nr, near[k]); } if (hi < -4) continue;
