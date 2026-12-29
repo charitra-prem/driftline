@@ -87,7 +87,13 @@ What Trackmania's own campaign maps mix, and the game now has:
 - **Narrow road**: `w: 11` in `on` for 100 m or so.
 - **Steps down**: short jumps, `gap` and 26 m on `gapEnd` 5 m lower, one after the other.
 
-Edges and blocks are solid. The car slides along them and loses speed. Examples: needle-eye, pinball, seesaw, boardwalk.
+- **Ramps on the road**: `ramps: [{ x: 0, z: 300, u: 0, w: 7, len: 18, h: 1.8 }]`, `h` metres high at the end. Several side by side make a choice. `way: 0` on all but one tells the computer driver which to take. A block 25 m behind a ramp, with `over: 1`, is there to be jumped.
+- **Surface change halfway through a bend**: two bends the same way with the new `surf` on a point between them. Grip drops at once on dirt and ice, so make the road 30 m wide there.
+- **A bend that tightens**: three bends the same way with radius 130, 80 and 54.
+- **A crest that hides a bend**: climb 11 m over 120 m, `g: 0` at the top, then the bend at once, going down.
+- **A jump that lands in a bend**: `gapEnd` on a road 34 m wide, and a bend of radius 95 or more straight after it.
+
+Edges, blocks and ramps are solid. The car slides along them and loses speed. Examples: needle-eye, pinball, seesaw, boardwalk, patchwork, blind-crest, snail-shell, hopscotch.
 
 ## Tall walls
 

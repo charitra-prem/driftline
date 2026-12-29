@@ -24,7 +24,7 @@ const SAME = { xhzjad1dbdhhr: '1thboz4crwpsw' }; // version 72: wheels over the 
 const now = handling(), H = SAME[now] || now, out = {}; if (SAME[now]) console.log(`handling ${now} shares the boards of ${H}`);
 for (const id of TRACKS) {
   const path = buildPath((await import(`../js/tracks/${id}.js`)).default), { S } = path, road = buildRoad(path); void road;
-  const shape = [path.startI, path.finishI, path.cps, path.pads.map(p => [p.i, p.u, p.k, p.half]), S.map(o => [o.x, o.y, o.z, ...o.u, o.w, o.bump].map(v => round(v)).concat(o.surf, +o.gap, o.lip ? [-1, 1].map(s => o.lip[s] ? round(o.lip[s].len) : 0) : 0)), ...(S.some(o => o.rail) ? [S.map(o => +!!o.rail).join('')] : [])];
+  const shape = [path.startI, path.finishI, path.cps, path.pads.map(p => [p.i, p.u, p.k, p.half]), S.map(o => [o.x, o.y, o.z, ...o.u, o.w, o.bump].map(v => round(v)).concat(o.surf, +o.gap, o.lip ? [-1, 1].map(s => o.lip[s] ? round(o.lip[s].len) : 0) : 0)), ...(path.guards?.length || path.ramps?.length ? [path.guards.map(g => [g.i0, g.L.concat(g.R).map(e => round(e[1]))]), path.ramps.map(q => [q.i0, q.i1, q.a, q.b, q.h])] : []), ...(S.some(o => o.rail) ? [S.map(o => +!!o.rail).join('')] : [])];
   const gates = [path.startI, ...path.cps, path.finishI].map(i => { const o = S[i], l = Math.max(0, ...[-1, 1].map(s => o.lip?.[s]?.R || 0)); return { p: [o.x, o.y, o.z].map(v => round(v)), f: o.f.map(v => round(v, 4)), r: o.r.map(v => round(v, 4)), half: round(o.w / 2 + 2 + l), top: round(12 + l) }; });
   out[id] = { board: `${id}-${hash(H + JSON.stringify(shape))}`, gates };
 }
