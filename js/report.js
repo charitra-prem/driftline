@@ -1,6 +1,6 @@
 // A small log of what happened on this device: start-up steps, errors and frame rate. It stays in the browser
 // until the player chooses to send it, which opens a pre-filled GitHub issue they can read first.
-const KEY = 'driftline.report', ISSUES = 'https://github.com/quiteacharacter-dev/driftline/issues/new';
+const KEY = 'driftline.report', ISSUES = 'https://github.com/quite-a-character-chatty/driftline/issues/new';
 export const VERSION = 73;
 const t0 = performance.now(); let lines = [], older = '';
 try { older = localStorage.getItem(KEY) || ''; } catch { /* storage is off */ }

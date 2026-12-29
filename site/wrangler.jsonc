@@ -5,7 +5,7 @@
   "workers_dev": false,
   "observability": { "enabled": true },
   // where GitHub Pages publishes the game. A list of addresses works too: the next one is asked when the first has nothing, for a move without a gap
-  "vars": { "FROM": "https://quiteacharacter-dev.github.io/driftline/" },
+  "vars": { "FROM": "https://quite-a-character-chatty.github.io/driftline/" },
   "routes": [
     { "pattern": "charitraarora.com/driftline*", "zone_name": "charitraarora.com" },
     { "pattern": "www.charitraarora.com/driftline*", "zone_name": "charitraarora.com" },
