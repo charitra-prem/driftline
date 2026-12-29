@@ -2,7 +2,7 @@
 // It runs js/net.js as it is online, without a browser. node server/live-invite.mjs [address of the game] [address of a server, only for a game on this computer]
 import assert from 'assert/strict'; import fs from 'fs'; import os from 'os'; import path from 'path'; import { pathToFileURL } from 'url';
 import track from '../js/tracks/toboggan.js'; import { buildPath, buildRoad, Collider, through } from '../js/track.js'; import { Car, DT } from '../js/physics.js'; import { Autopilot } from '../js/autopilot.js';
-const page = process.argv[2] || 'https://charitra-prem.github.io/driftline/', server = process.argv[3], dir = fs.mkdtempSync(path.join(os.tmpdir(), 'driftline-live-')), get = async f => { const r = await fetch(new URL(f, page), { cache: 'no-store' }); assert.ok(r.ok, f + ' is not there'); return r.text(); };
+const page = process.argv[2] || 'https://charitraarora.com/driftline/', server = process.argv[3], dir = fs.mkdtempSync(path.join(os.tmpdir(), 'driftline-live-')), get = async f => { const r = await fetch(new URL(f, page), { cache: 'no-store' }); assert.ok(r.ok, f + ' is not there'); return r.text(); };
 const html = await get('index.html'), v = html.match(/main\.js\?v=(\d+)/)[1]; for (const f of ['net', 'boards', 'lap', 'paints', 'report']) fs.writeFileSync(path.join(dir, f + '.js'), await get(`js/${f}.js?v=${v}`)); fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
 for (const f of ['js/app/invite.js', 'js/app/welcome.js']) { assert.ok(html.includes(`./${f}?v=${v}`)); await get(`${f}?v=${v}`); } for (const id of ['invitenow', 'invite', 'welcome']) assert.ok(html.includes(`id="${id}"`), id);
 const G = globalThis, def = (k, value) => Object.defineProperty(G, k, { value, configurable: true, writable: true }); let n = 0;

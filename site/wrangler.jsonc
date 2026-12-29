@@ -5,7 +5,7 @@
   "workers_dev": false,
   "observability": { "enabled": true },
   // where GitHub Pages publishes the game
-  "vars": { "FROM": "https://charitra-prem.github.io/driftline/" },
+  "vars": { "FROM": "https://chatiaro.github.io/driftline/" },
   "routes": [
     { "pattern": "charitraarora.com/driftline*", "zone_name": "charitraarora.com" },
     { "pattern": "www.charitraarora.com/driftline*", "zone_name": "charitraarora.com" },
