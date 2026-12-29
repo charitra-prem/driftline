@@ -311,10 +311,18 @@ export class Collider {
   }
 }
 
+// How high above the road the gate at sample i still counts: far up, because a fast car can fly over it after a jump, but not as high as another road that crosses above.
+const HIGH = 60, tops = new WeakMap();
+export function gateTop(path, i) {
+  let m = tops.get(path); if (!m) tops.set(path, m = {}); if (m[i] !== undefined) return m[i];
+  const o = path.S[i], half = o.w / 2 + 2 + Math.max(0, ...[-1, 1].map(s => o.lip?.[s]?.R || 0)); let top = HIGH;
+  for (const q of path.S) { const x = q.x - o.x, y = q.y - o.y, z = q.z - o.z; if (y > 5 && y - 5 < top && Math.abs(x * o.f[0] + z * o.f[2]) < q.w / 2 + 8 && Math.abs(x * o.r[0] + z * o.r[2]) < half + q.w / 2) top = y - 5; }
+  return m[i] = Math.max(12, top);
+}
 // Has the car just gone through the gate at sample i? Counts across the whole road, up a tall wall too.
 export function through(path, i, p) {
   const o = path.S[i], x = p[0] - o.x, y = p[1] - o.y, z = p[2] - o.z, a = x * o.f[0] + y * o.f[1] + z * o.f[2], u = x * o.r[0] + y * o.r[1] + z * o.r[2], l = o.lip?.[u < 0 ? -1 : 1];
-  return a >= 0 && a < 6 && Math.abs(u) < o.w / 2 + 2 + (l ? l.R : 0) && y > -4 && y < 12 + (l ? l.R : 0);
+  return a >= 0 && a < 6 && Math.abs(u) < o.w / 2 + 2 + (l ? l.R : 0) && y > -4 && y < Math.max(gateTop(path, i), 12 + (l ? l.R : 0));
 }
 
 // Is the car off the course? 0 when all is well, otherwise the seconds it may stay lost before it is put back at the checkpoint.

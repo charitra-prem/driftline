@@ -2,7 +2,7 @@
 // The board's id changes when the road of the track or the handling changes, so times are only compared when they were driven under the same conditions. The look of a track, its name and its medals don't matter.
 // node tools/boards.mjs          write it. Do this after changing a track's road or the handling on purpose: those tracks start a new board, and the old times stay as history
 // node tools/boards.mjs --check  fail when it is out of date
-import fs from 'fs'; import { TRACKS } from '../js/tracks/index.js'; import { buildPath, buildRoad, Collider } from '../js/track.js'; import { Car, DT } from '../js/physics.js';
+import fs from 'fs'; import { TRACKS } from '../js/tracks/index.js'; import { buildPath, buildRoad, Collider, gateTop } from '../js/track.js'; import { Car, DT } from '../js/physics.js';
 const FILE = new URL('../js/boards.js', import.meta.url), round = (x, n = 2) => { const v = Math.round(x * 10 ** n) / 10 ** n; return v === 0 ? 0 : v; };
 const hash = s => { let a = 2166136261, b = 5381; for (let i = 0; i < s.length; i++) { a = Math.imul(a ^ s.charCodeAt(i), 16777619); b = Math.imul(b, 33) ^ s.charCodeAt(i); } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
 
@@ -25,7 +25,7 @@ const now = handling(), H = SAME[now] || now, out = {}; if (SAME[now]) console.l
 for (const id of TRACKS) {
   const path = buildPath((await import(`../js/tracks/${id}.js`)).default), { S } = path, road = buildRoad(path); void road;
   const shape = [path.startI, path.finishI, path.cps, path.pads.map(p => [p.i, p.u, p.k, p.half]), S.map(o => [o.x, o.y, o.z, ...o.u, o.w, o.bump].map(v => round(v)).concat(o.surf, +o.gap, o.lip ? [-1, 1].map(s => o.lip[s] ? round(o.lip[s].len) : 0) : 0)), ...(path.guards?.length || path.ramps?.length ? [path.guards.map(g => [g.i0, g.L.concat(g.R).map(e => round(e[1]))]), path.ramps.map(q => [q.i0, q.i1, q.a, q.b, q.h])] : []), ...(S.some(o => o.rail) ? [S.map(o => +!!o.rail).join('')] : [])];
-  const gates = [path.startI, ...path.cps, path.finishI].map(i => { const o = S[i], l = Math.max(0, ...[-1, 1].map(s => o.lip?.[s]?.R || 0)); return { p: [o.x, o.y, o.z].map(v => round(v)), f: o.f.map(v => round(v, 4)), r: o.r.map(v => round(v, 4)), half: round(o.w / 2 + 2 + l), top: round(12 + l) }; });
+  const gates = [path.startI, ...path.cps, path.finishI].map(i => { const o = S[i], l = Math.max(0, ...[-1, 1].map(s => o.lip?.[s]?.R || 0)); return { p: [o.x, o.y, o.z].map(v => round(v)), f: o.f.map(v => round(v, 4)), r: o.r.map(v => round(v, 4)), half: round(o.w / 2 + 2 + l), top: round(Math.max(gateTop(path, i), 12 + l)) }; });
   out[id] = { board: `${id}-${hash(H + JSON.stringify(shape))}`, gates };
 }
 const text = '// Made by tools/boards.mjs, do not edit. The score server reads this file too: everything from the first to the last curly bracket is JSON.\nexport const BOARDS = ' + JSON.stringify(out).replace(/("[\w-]+":\{"board")/g, '\n$1') + ';\n';
