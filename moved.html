@@ -1,27 +1,47 @@
 <!DOCTYPE html>
 <html lang="en" data-page="driftline-moved">
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
 <title>Driftline</title>
-<style>body{margin:0;background:#070b14}</style>
+<style>
+@font-face{font-family:"Barlow Condensed";font-weight:600;src:url(vendor/barlow-condensed-latin-600-normal.woff2) format("woff2")}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#070b14;color:#fff;font:600 22px/1.35 "Barlow Condensed","Arial Narrow",sans-serif}
+main{box-sizing:border-box;width:min(100%,480px);padding:24px}[hidden]{display:none}h1{margin:0 0 8px;font-size:40px;line-height:1}p{margin:0 0 20px;color:#b6c3d6}
+button{display:block;width:100%;min-height:56px;margin:0 0 12px;padding:8px 16px;border:2px solid #fff5;border-radius:8px;background:none;color:#fff;font:inherit;cursor:pointer;overflow-wrap:anywhere}button.main{border-color:#ff5a2b;background:#ff5a2b;color:#070b14}button:focus-visible{outline:3px solid #2fd0ff;outline-offset:3px}
+</style>
+<main hidden><h1>Welcome back</h1><p></p><button class="main"></button><button></button></main>
 <script type="module">
-// Takes in what moved.js brings from the old address, then opens the game. Only from there: any other page could otherwise slip in its own player.
-const FROM = ['https://charitra-prem.github.io', 'https://quite-a-character-chatty.github.io'], from = window.movedFrom || FROM, s = location.hash.slice(1); history.replaceState(null, '', location.pathname + location.search);
-const J = (t, d) => { try { return JSON.parse(t) ?? d; } catch { return d; } }, get = k => J(localStorage.getItem(k), null);
+// Takes in what moved.js brings from the old address, then opens the game. Only from there, or as the answer to a question that this browser asked: any other page could otherwise slip in its own player.
+const FROM = ['https://charitra-prem.github.io', 'https://quite-a-character-chatty.github.io'], SERVER = 'https://driftline.charitraarora.workers.dev', [id, s = ''] = location.hash.slice(1).split('.'); history.replaceState(null, '', location.pathname + location.search);
+const J = (t, d) => { try { return JSON.parse(t) ?? d; } catch { return d; } }, get = (k, d = null) => J(localStorage.getItem('driftline.' + k), d), $ = q => document.querySelector(q);
+const choose = (old, now, n) => new Promise(done => { // two players on one device: only the person holding it knows
+  $('p').textContent = `This device played before as ${old.name}${n ? `, with best times on ${n} track${n > 1 ? 's' : ''}` : ''}. Who is playing?`; const [a, b] = document.querySelectorAll('button'); a.textContent = `Continue as ${old.name}`; b.textContent = `Stay ${now.name}`; a.onclick = () => done(true); b.onclick = () => done(false); $('main').hidden = false; a.focus();
+});
+// the player who carries on also joins the groups that the other one joined at the new address, and the other one leaves them, so friends don't see the same person twice
+async function regroup(old, now) {
+  const call = (how, code, key) => fetch(`${SERVER}/groups/${code}/me`, { method: how, headers: { authorization: 'Bearer ' + key }, signal: AbortSignal.timeout?.(5000) }).then(r => { if (!r.ok) throw new Error('status ' + r.status); });
+  old.groups ||= []; for (const g of now.groups || []) try { if (!old.groups.some(x => x.code === g.code)) { await call('PUT', g.code, old.key); old.groups.push(g); old.group ??= g.code; } await call('DELETE', g.code, now.key); } catch (e) { console.warn('group', e); }
+}
+let done = false;
 try {
-  if (s && document.referrer && from.includes(new URL(document.referrer).origin)) {
-    const b = await (await fetch('data:application/octet-stream;base64,' + s.slice(1).replace(/-/g, '+').replace(/_/g, '/'))).blob(), old = JSON.parse(await new Response(s[0] === 'z' ? b.stream().pipeThrough(new DecompressionStream('gzip')) : b).text());
-    const here = get('driftline.net')?.key, then = J(old['driftline.net'], {})?.key, same = !here || here === then; // a player made at this address stays, with their name and settings
+  if (/^https?:/.test(document.referrer) && FROM.includes(new URL(document.referrer).origin) || (id && id === get('asked')?.id)) {
+    let old = {}; if (s) { const b = await (await fetch('data:application/octet-stream;base64,' + s.slice(1).replace(/-/g, '+').replace(/_/g, '/'))).blob(); old = JSON.parse(await new Response(s[0] === 'z' ? b.stream().pipeThrough(new DecompressionStream('gzip')) : b).text()); }
+    const now = get('net', {}), then = J(old['driftline.net'], {}), first = !get('moved'), two = !!(now.key && now.name && then.key && then.name && now.key !== then.key), n = Object.keys(old).filter(k => k.startsWith('driftline.best2.')).length;
+    // the old player carries on when there is no other one here yet, when both have the same name, or when the person says so. Asked once
+    const back = first && !!(two ? now.name.trim().toLowerCase() === then.name.trim().toLowerCase() || await choose(then, now, n) : then.name ? now.key !== then.key : !now.name);
+    if (back && two) { await regroup(then, now); old['driftline.net'] = JSON.stringify(then); localStorage.setItem('driftline.net.before', JSON.stringify(now)); }
     for (const [k, v] of Object.entries(old)) {
       if (!k.startsWith('driftline.') || typeof v !== 'string') continue; const mine = localStorage.getItem(k); let put = v;
-      if (mine !== null) {
-        if (k.startsWith('driftline.best2.')) { if (!(J(v, {}).t < (get(k)?.t ?? Infinity))) continue; }
-        else if (k === 'driftline.maps') { const m = get(k) || [], ids = new Set(m.map(x => x.id)); put = JSON.stringify([...m, ...J(v, []).filter(x => !ids.has(x.id))].slice(0, 30)); }
-        else if (here) continue;
-      } else if (!same && (k === 'driftline.outbox' || k === 'driftline.net')) continue;
+      if (mine === null) { if (!back && now.key !== then.key && (k === 'driftline.net' || k === 'driftline.outbox')) continue; }
+      else if (k.startsWith('driftline.best2.')) { if (!(J(v, {}).t < (J(mine, {}).t ?? Infinity))) continue; }
+      else if (k === 'driftline.maps') { const m = J(mine, []), ids = new Set(m.map(x => x.id)); put = JSON.stringify([...m, ...J(v, []).filter(x => !ids.has(x.id))].slice(0, 30)); }
+      else if (k === 'driftline.outbox') { const m = J(mine, []), ids = new Set(m.map(x => x.id)); if (!back) continue; put = JSON.stringify([...m, ...J(v, []).filter(x => !ids.has(x.id))].slice(0, 12)); }
+      else if (!back) continue; // what was set at this address is newer
       try { localStorage.setItem(k, put); } catch { /* no room left: the small and important things came first */ }
     }
+    done = true;
   }
 } catch (e) { console.warn('could not take in the saved times', e); }
+try { if (done) { localStorage.setItem('driftline.moved', '1'); localStorage.removeItem('driftline.asked'); } } catch { /* storage is off */ }
 location.replace('./' + location.search);
 </script>
 </html>
