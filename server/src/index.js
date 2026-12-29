@@ -25,7 +25,7 @@ let known = null, asked = 0;
 async function boards(env, need) {
   const missing = !known || (need && !Object.values(known).some(b => b.board === need));
   if (missing && (!known || Date.now() - asked > (env.ASK_AGAIN || 15e3))) {
-    asked = Date.now(); try { const r = await fetch(new URL('js/boards.js?at=' + asked, env.GAME)); if (!r.ok) throw new Error('status ' + r.status); const s = await r.text(); known = JSON.parse(s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1)); } catch (e) { console.error('boards.js', e.message); }
+    asked = Date.now(); try { let r; for (const at of [].concat(env.GAME)) { r = await fetch(new URL('js/boards.js?at=' + asked, at)); if (r.ok) break; } if (!r.ok) throw new Error('status ' + r.status); const s = await r.text(); known = JSON.parse(s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1)); } catch (e) { console.error('boards.js', e.message); }
   }
   if (!known) throw new No(503, 'boards', 'the list of tracks is not available, try again later'); return known;
 }

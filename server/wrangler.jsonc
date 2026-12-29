@@ -6,6 +6,6 @@
   "workers_dev": true,
   "observability": { "enabled": true },
   // where the game is published. The server reads js/boards.js there, so new tracks need no new version of the server
-  "vars": { "GAME": "https://chatiaro.github.io/driftline/" },
+  "vars": { "GAME": ["https://chatiaro.github.io/driftline/", "https://quiteacharacter-dev.github.io/driftline/"] },
   "d1_databases": [{ "binding": "DB", "database_name": "driftline", "database_id": "e4bccdd5-81c5-4711-baa8-e484fb55459a", "migrations_dir": "migrations" }]
 }
