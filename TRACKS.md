@@ -76,6 +76,19 @@ Nothing holds the car on the road. The ground is raised to the edge of the road,
 
 `rail: 1` in a point's `on` puts a guardrail on both sides from there on, `rail: 0` ends it, and a gap for a jump has none. The car scrapes along it and drives on. It is for first tracks: everywhere else the road stays open.
 
+## Small sections that make a track different
+
+What Trackmania's own campaign maps mix, and the game now has:
+
+- **Curved edges** you drive between: `bites: [{ x: 0, z: 300, side: -1, in: 8, len: 40 }]` next to `points`. The edge comes `in` metres into the road from the left (-1) or right (1) over `len` metres and goes back out. Several in turn leave a straight lane; two at the same spot make a gate; `in` more than half the road makes the driver weave. Leave at least 8 m free.
+- **Blocks in the road**: `islands: [{ x: 0, z: 300, u: -6, w: 6, len: 14 }]`, `u` metres right of the middle. `way: -1` or `1` tells the computer driver on which side to pass.
+- **Leaning road**: `tilt: 20` in a point's `on` leans the road that many degrees, right side down (minus: left side down), also where it runs straight, until the next `tilt`. Up to 22 works.
+- **Bends that lean the wrong way**: `bank: -1.5` on a wide bend (radius 130).
+- **Narrow road**: `w: 11` in `on` for 100 m or so.
+- **Steps down**: short jumps, `gap` and 26 m on `gapEnd` 5 m lower, one after the other.
+
+Edges and blocks are solid. The car slides along them and loses speed. Examples: needle-eye, pinball, seesaw, boardwalk.
+
 ## Tall walls
 
 `lipL: 15` on a right-hand corner (or `lipR: 15` on a left-hand one) puts a wall on the outside, like a well of death.

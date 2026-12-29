@@ -7,7 +7,7 @@ export const SURF = { tarmac: 0, dirt: 1, ice: 2, grass: 3, neon: 4, wood: 5 };
 export const SURF_NAMES = ['Tarmac', 'Dirt', 'Ice', 'Grass', 'Neon', 'Wood'];
 const { dirt: DIRT, ice: ICE, grass: GRASS, neon: NEON, tarmac: TARMAC } = SURF;
 
-const DS = 2;
+const DS = 2, TILT_BLEND = 7;
 const lerp = (a, b, t) => a + (b - a) * t, mix = lerp;
 const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
@@ -92,6 +92,8 @@ export function buildPath(def) {
   const R = 9, kb = S.map(o => o.k * o.bm), ks = S.map((_, i) => {
     let a = 0, w = 0; for (let d = -R; d <= R; d++) { const q = kb[Math.max(0, Math.min(N - 1, i + d))], g = Math.exp(-d * d / (R * R * 0.4)); a += q * g; w += g; } return a / w;
   });
+  // lean of the road that has nothing to do with a bend: `tilt` in degrees, right side down is +
+  const lean = new Float64Array(N); { let e = 0, cur = 0, any = false; const T = S.map((_, i) => { while (e < keys.length && Math.round(keys[e].s / DS) <= i) { const t = keys[e++].p.on?.tilt; if (t !== undefined) { cur = t * Math.PI / 180; any = true; } } return cur; }), box = A => A.map((_, i) => { let a = 0; for (let d = -TILT_BLEND; d <= TILT_BLEND; d++) a += A[Math.max(0, Math.min(N - 1, i + d))]; return a / (2 * TILT_BLEND + 1); }); if (any) box(box(T)).forEach((v, i) => { lean[i] = S[i].lean = v; }); }
   // 4. frames
   for (let i = 0; i < N; i++) {
     const o = S[i], p = S[Math.max(0, i - 1)], q = S[Math.min(N - 1, i + 1)];
@@ -100,7 +102,7 @@ export function buildPath(def) {
     if (o.loop) { ux = -Math.sin(o.la) * Math.sin(o.h); uy = Math.cos(o.la); uz = Math.sin(o.la) * Math.cos(o.h); }
     let rx = fy * uz - fz * uy, ry = fz * ux - fx * uz, rz = fx * uy - fy * ux; l = Math.hypot(rx, ry, rz); rx /= l; ry /= l; rz /= l;
     ux = ry * fz - rz * fy; uy = rz * fx - rx * fz; uz = rx * fy - ry * fx;
-    const bank = o.loop ? 0 : Math.max(-0.4, Math.min(0.4, ks[i] * 10)), c = Math.cos(bank), s = Math.sin(bank);
+    const bank = o.loop ? 0 : Math.max(-0.4, Math.min(0.4, ks[i] * 10)) + lean[i], c = Math.cos(bank), s = Math.sin(bank);
     // right turn (+k): right side drops
     o.f = [fx, fy, fz]; o.bank = bank;
     o.r = [rx * c - ux * s, ry * c - uy * s, rz * c - uz * s];
@@ -121,7 +123,20 @@ export function buildPath(def) {
   rails(S);
   const nearest = (x, z, u) => { let b = 0, bd = 1e9; for (let i = 0; i < N; i++) { if (S[i].loop) continue; const d = (S[i].x - x) ** 2 + (S[i].z - z) ** 2; if (d < bd) { bd = d; b = i; } } return b; };
   const pads = PADS.map(p => { const i = nearest(p.x, p.z); return { s: i * DS, i, u: p.u, k: p.k, len: 14, half: p.half || 3.4, ...(p.time && { time: p.time }), ...(p.up && { up: p.up }) }; }).sort((a, b) => a.s - b.s);
-  return { S, N, DS, length: len, startI, finishI, cps, pads, loopRange: raw.loopRange, lip, lat: lip ? 28 : LAT };
+  const guards = narrows(S, def, nearest);
+  return { S, N, DS, guards, length: len, startI, finishI, cps, pads, loopRange: raw.loopRange, lip, lat: lip ? 28 : LAT };
+}
+
+// Things on the road that you steer past. `bites`: the edge curves into the road from one side and back out. `islands`: a pointed or round block in the middle of the road.
+// Each becomes one closed outline of [sample, distance from the middle], walked so that the outside is on its left. o.free is the stretch that is left for a car, for the computer driver.
+export const GUARD_H = 1.9;
+function narrows(S, def, nearest) {
+  const out = [], N = S.length, add = (i0, i1, face) => { const a = [], b = []; for (let i = i0; i <= i1; i++) { const [l, r] = face(i, (i - i0) / (i1 - i0)); a.push([i, l]); b.push([i, r]); } out.push({ i0, i1, L: a, R: b }); };
+  for (const b of def.bites || []) { const i = nearest(b.x, b.z), n = Math.round((b.len || 36) / DS / 2), sd = b.side; add(Math.max(1, i - n), Math.min(N - 2, i + n), (k, t) => { const e = S[k].w / 2 + 1.3, d = t % 1 ? e - 1 - (b.in || 8) * (.5 - .5 * Math.cos(2 * Math.PI * t)) ** .8 : e - .02; return sd < 0 ? [-e, -d] : [d, e]; }); out.at(-1).side = sd; }
+  for (const b of def.islands || []) { const i = nearest(b.x, b.z), n = Math.max(2, Math.round((b.len || 24) / DS / 2)); add(Math.max(1, i - n), Math.min(N - 2, i + n), (k, t) => { const h = (b.w || 5) / 2 * Math.sqrt(Math.sin(Math.PI * Math.max(.02, Math.min(.98, t)))), u = b.u || 0; return [u - h, u + h]; }); out.at(-1).way = b.way; }
+  // the free stretch at each sample: past an island on its wider side, or the side named by `way`
+  for (const g of out) { let side = 0; for (let i = g.i0; i <= g.i1; i++) { const o = S[i], h = o.w / 2, l = g.L[i - g.i0][1], r = g.R[i - g.i0][1]; o.free ??= [-h, h]; if (l <= -h) o.free[0] = Math.max(o.free[0], r); else if (r >= h) o.free[1] = Math.min(o.free[1], l); else { side ||= g.way || (l + h > h - r ? -1 : 1); if (side < 0) o.free[1] = Math.min(o.free[1], l); else o.free[0] = Math.max(o.free[0], r); } } }
+  return out;
 }
 
 // A track given as a dense line instead of corner points, one entry every 2 m: `p` positions in cm, `u` which way is up in thousandths,
@@ -201,6 +216,9 @@ export function buildRoad(path) {
   return { pos, nor, U, C };
 }
 
+// The spot on the road's surface at sample i, u metres right of the middle
+export function onRoad(road, i, u) { const { pos, U, C } = road, a = i * C; let j = 0; while (j < C - 2 && U[a + j + 1] < u) j++; const t = (u - U[a + j]) / (U[a + j + 1] - U[a + j]), k = (a + j) * 3; return [0, 1, 2].map(q => pos[k + q] + (pos[k + 3 + q] - pos[k + q]) * t); }
+
 export const WALL_H = 1.15;
 // Triangle soup with a grid for wheel rays and body contacts
 export class Collider {
@@ -228,12 +246,19 @@ export class Collider {
         this.add(A, B, A2, nn, nb, nn, 9, [0, 0, 0], [0, 0, 0], 1); this.add(B, B2, A2, nb, nb, nn, 9, [0, 0, 0], [0, 0, 0], 1);
       }
     }
+    for (const g of path.guards || []) this.guard((i, u) => onRoad(road, i, u), S, g);
   }
-  add(a, b, c, na, nb, nc, surf, s, u, wall) {
+  // the blocks on the road (path.guards): upright walls, seen from outside. Each side pushes out only what is nearer to it than to the other side, or a car at a thin end would be held inside; the slanted ends of a curved edge only push towards the road
+  guard(at, S, g) {
+    const H = 2.8, line = (P, sd) => { for (let k = 0; k < P.length - 1; k++) { const tip = g.side && (!k || k === P.length - 2); if (tip && sd === g.side) continue; const [i, u] = P[k], [j, w] = P[k + 1], half = tip ? .7 : Math.min(1.6, (g.R[k][1] - g.L[k][1] + g.R[k + 1][1] - g.L[k + 1][1]) / 4), A = at(i, u), B = at(j, w), up = S[i].u, t = [0, 1, 2].map(q => B[q] - A[q]); let n = [t[1] * up[2] - t[2] * up[1], t[2] * up[0] - t[0] * up[2], t[0] * up[1] - t[1] * up[0]]; const l = Math.hypot(...n) || 1; n = n.map(x => x / l * sd);
+      const A0 = A.map((x, q) => x - up[q] * .3), B0 = B.map((x, q) => x - S[j].u[q] * .3), A2 = A.map((x, q) => x + up[q] * H), B2 = B.map((x, q) => x + S[j].u[q] * H); this.add(A0, B0, A2, n, n, n, 9, [0, 0, 0], [0, 0, 0], 1, half); this.add(B0, B2, A2, n, n, n, 9, [0, 0, 0], [0, 0, 0], 1, half); } };
+    line(g.L, -1); line(g.R, 1); const e = (a, b, sd) => { const A = at(a[0], a[1] - .3), B = at(b[0], b[1] + .3), up = S[a[0]].u, n = S[a[0]].f.map(x => x * sd), A2 = A.map((x, q) => x + up[q] * H), B2 = B.map((x, q) => x + up[q] * H); this.add(A, B, A2, n, n, n, 9, [0, 0, 0], [0, 0, 0], 1); this.add(B, B2, A2, n, n, n, 9, [0, 0, 0], [0, 0, 0], 1); }; if (Math.abs(g.L[0][1] - g.R[0][1]) > .3) { e(g.L[0], g.R[0], -1); e(g.L.at(-1), g.R.at(-1), 1); }
+  }
+  add(a, b, c, na, nb, nc, surf, s, u, wall, back = 1.6) {
     const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
     let g = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]; const l = Math.hypot(...g); if (l < 1e-6) return;
     g = g.map(x => x / l); if (g[0] * na[0] + g[1] * na[1] + g[2] * na[2] < 0) g = g.map(x => -x);
-    const t = { a, e1, e2, na, nb, nc, g, surf, s, u, wall }, pad = 2.5, q = this.cell;
+    const t = { a, e1, e2, na, nb, nc, g, surf, s, u, wall, back }, pad = 2.5, q = this.cell;
     const x0 = Math.floor((Math.min(a[0], b[0], c[0]) - pad) / q), x1 = Math.floor((Math.max(a[0], b[0], c[0]) + pad) / q);
     const z0 = Math.floor((Math.min(a[2], b[2], c[2]) - pad) / q), z1 = Math.floor((Math.max(a[2], b[2], c[2]) + pad) / q);
     for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const k = x * 4096 + z; let arr = this.grid.get(k); if (!arr) this.grid.set(k, arr = []); arr.push(t); }
@@ -261,7 +286,7 @@ export class Collider {
     const list = this.near(x, z); if (!list) return;
     for (let i = 0; i < list.length; i++) {
       const t = list[i], g = t.g, ax = x - t.a[0], ay = y - t.a[1], az = z - t.a[2], d = ax * g[0] + ay * g[1] + az * g[2];
-      if (d > r || d < (t.wall ? -1.6 : -0.5)) continue;
+      if (d > r || d < (t.wall ? -t.back : -0.5)) continue;
       const px = ax - g[0] * d, py = ay - g[1] * d, pz = az - g[2] * d, e1 = t.e1, e2 = t.e2;
       const d11 = e1[0] * e1[0] + e1[1] * e1[1] + e1[2] * e1[2], d12 = e1[0] * e2[0] + e1[1] * e2[1] + e1[2] * e2[2], d22 = e2[0] * e2[0] + e2[1] * e2[1] + e2[2] * e2[2];
       const p1 = px * e1[0] + py * e1[1] + pz * e1[2], p2 = px * e2[0] + py * e2[1] + pz * e2[2], D = d11 * d22 - d12 * d12;

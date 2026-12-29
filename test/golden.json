@@ -49,6 +49,46 @@
   "end": null,
   "last": "-12.118,38.789,376.355 15.786"
  },
+ "needle-eye driver": {
+  "hash": "f11025b2",
+  "end": 25.68,
+  "last": "296.577,35.501,-385.039 112.587"
+ },
+ "needle-eye script": {
+  "hash": "a2697b6f",
+  "end": null,
+  "last": "212.490,-0.575,-286.562 71.534"
+ },
+ "pinball driver": {
+  "hash": "b8029898",
+  "end": 26.96,
+  "last": "-736.079,40.501,194.368 108.881"
+ },
+ "pinball script": {
+  "hash": "d1be9473",
+  "end": null,
+  "last": "0.292,41.827,-24.603 47.414"
+ },
+ "seesaw driver": {
+  "hash": "bc098c01",
+  "end": 25.93,
+  "last": "204.624,30.524,590.978 104.450"
+ },
+ "seesaw script": {
+  "hash": "1541ae4b",
+  "end": null,
+  "last": "303.258,16.637,357.426 63.675"
+ },
+ "boardwalk driver": {
+  "hash": "37d08b1e",
+  "end": 27.435,
+  "last": "425.415,36.501,385.697 89.850"
+ },
+ "boardwalk script": {
+  "hash": "24fd4b52",
+  "end": null,
+  "last": "109.043,8.452,-419.069 71.999"
+ },
  "tidebreaker driver": {
   "hash": "83458a2e",
   "end": null,

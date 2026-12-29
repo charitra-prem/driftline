@@ -13,7 +13,7 @@ export function buildLand(path, def, th) {
   const nz = noise2(def.seed || 7), L = th.land, bx = i => cx - ext + i * step, X0 = cx - ext, Z0 = cz - ext;
   const buckets = new Map(), B = 50, key = (a, b) => a * 1000 + b; for (let i = 0; i < N; i += 2) { const o = S[i]; if (o.gap || (o.loop && o.u[1] < 0.8 && !path.flat)) continue; const k = key(Math.floor((o.x - X0) / B), Math.floor((o.z - Z0) / B)); let a = buckets.get(k); if (!a) buckets.set(k, a = []); a.push(o); }
   // how far below the road the ground lies: just a step, so a car that runs wide can drive back on, but deep under tall walls to leave room for their scaffolding
-  { const want = S.map(o => o.loop ? 2.4 : o.lip ? L.hug || 2.4 : STEP_DOWN), R = 14; S.forEach((o, i) => { let a = 0; for (let d = -R; d <= R; d++) a += want[Math.max(0, Math.min(N - 1, i + d))]; o.dep = Math.max(want[i] === STEP_DOWN ? STEP_DOWN : 0, a / (2 * R + 1)); }); }
+  { const want = S.map(o => o.loop ? 2.4 : o.lip ? L.hug || 2.4 : STEP_DOWN), R = 14; S.forEach((o, i) => { let a = 0; for (let d = -R; d <= R; d++) a += want[Math.max(0, Math.min(N - 1, i + d))]; o.dep = Math.max(want[i] === STEP_DOWN ? STEP_DOWN : 0, a / (2 * R + 1)) + Math.abs(Math.sin(o.lean || 0)) * .9; }); }
   const water = (def.water || []), sea = L.sea || [];
   // where the road jumps, themes with `valley` have the ground drop away, so no hill stands in the flight
   const holes = []; if (L.valley) for (let i = 0; i < N; i++) if (S[i].gap) { let a = 1; while (S[i - a]?.gap && S[i + a]?.gap) a++; holes.push([S[i], S[i].y - Math.min(L.valley, 1 + a * 1.4)]); }

@@ -12,7 +12,7 @@ const def = (await import(`../js/tracks/${id}.js`)).default, path = buildPath(de
 // posts, gates, trees and the sides of raised roads, if test/solids.mjs has listed them
 const solids = new Solids(), listed = `out/solids-${id}.json`; if (fs.existsSync(listed)) for (const o of JSON.parse(fs.readFileSync(listed, 'utf8'))) { const e = k => o.k === 2 ? o.ax.reduce((a, x, i) => a + Math.abs(x[k]) * o.h[i], 0) : o.r, P = o.k === 2 ? [o.c] : o.k === 0 ? [[o.x, 0, o.z]] : [o.a, o.b]; solids.put(o, [0, 2].map(k => Math.min(...P.map(p => p[k])) - e(k)), [0, 2].map(k => Math.max(...P.map(p => p[k])) + e(k))); } else console.log('no list of solid things: run node test/solids.mjs first');
 const pilot = new Autopilot(path, 1), pilot2 = new Autopilot(path, 1, 7), steers = c => { const a = pilot.drive(c).steer, b = pilot2.drive(c).steer, t = x => Math.round(Math.max(-1, Math.min(1, x)) * 50) / 50; return new Set([t(a), t(b), t(a - .3), t(a + .3), t(a - .8), t(a + .8), 0]); };
-const FLAT = ['p', 'v', 'q', 'w', 'R', 'susp', 'contact', 'wsurf', 'n'];
+const FLAT = ['p', 'v', 'q', 'w', 'R', 'susp', 'contact', 'wsurf', 'last', 'rise', 'n'];
 const copy = c => { const d = Object.assign(Object.create(Car.prototype), c); for (const k of FLAT) d[k] = c[k].slice(); return d; };
 const hit = {};
 // drives one piece; false when the car leaves the road, crashes or misses a gate

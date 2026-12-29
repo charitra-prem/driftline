@@ -7,12 +7,12 @@ export class Autopilot {
     this.path = path; this.skill = skill; const { S, N } = path;
     // racing line: relaxed towards minimum curvature inside the road
     const off = new Float32Array(N), px = S.map(o => o.x), pz = S.map(o => o.z);
-    const lim = i => Math.max(0, S[i].w / 2 - margin);
+    const lim = i => Math.max(0, S[i].w / 2 - margin), room = path.guards?.length ? S.map((o, i) => { let a = -lim(i), b = lim(i); for (let d = -4; d <= 4; d++) { const f = S[Math.max(0, Math.min(N - 1, i + d))].free; if (f) { a = Math.max(a, f[0] + Math.min(2.4, margin)); b = Math.min(b, f[1] - Math.min(2.4, margin)); } } return a > b ? [(a + b) / 2, (a + b) / 2] : [a, b]; }) : null; // room: what the blocks on the road leave free
     for (let it = 0; it < 900; it++) for (let i = 3; i < N - 3; i++) {
       if (S[i].loop || S[i].gap) { continue; }
       const a = i - 3, b = i + 3, ax = px[a] + S[a].r[0] * off[a], az = pz[a] + S[a].r[2] * off[a], bx = px[b] + S[b].r[0] * off[b], bz = pz[b] + S[b].r[2] * off[b];
       const mx = (ax + bx) / 2 - px[i], mz = (az + bz) / 2 - pz[i], t = mx * S[i].r[0] + mz * S[i].r[2];
-      off[i] += (Math.max(-lim(i), Math.min(lim(i), t)) - off[i]) * 0.5;
+      off[i] += ((room ? Math.max(room[i][0], Math.min(room[i][1], t)) : Math.max(-lim(i), Math.min(lim(i), t))) - off[i]) * 0.5;
     }
     this.off = off;
     this.X = S.map((o, i) => [o.x + o.r[0] * off[i], o.y + o.r[1] * off[i], o.z + o.r[2] * off[i]]);

@@ -1,6 +1,6 @@
 // What holds the road up and stands on it: deck sides, tall walls, supports, loop frame, gates, corner boards.
 import { Geo, THREE, cv, lin, mat, solidFS, solidVS } from '../gfx.js';
-import { SURF } from '../track.js';
+import { GUARD_H, SURF, onRoad } from '../track.js';
 import { ULTRA } from '../quality.js';
 import { girders } from './arena.js';
 import { Boards, skin } from './skin.js';
@@ -63,6 +63,15 @@ export function structures(path, road, land, th, group, place) {
       if (S[i + 1].gap || (i > 0 && S[i - 1].gap)) { const e = S[i + 1].gap ? j : i, a0 = E(e, -1, 0.35, 0.02), b0 = E(e, 1, 0.35, 0.02), a1 = E(e, -1, -0.5, -th2), b1 = E(e, 1, -0.5, -th2); S[i + 1].gap ? g.quad(a1, b1, b0, a0, red, [0.3, 0.04, 0.25]) : g.quad(b1, a1, a0, b0, red, [0.3, 0.04, 0.25]); }
     }
     if (g.count) { const me = new THREE.Mesh(g.build(), sm); me.renderOrder = 6; me.userData.hard = 'raised road'; group.add(me); }
+  }
+  // blocks on the road: the edge that curves in, and islands. Painted in broad bands, with a pale top so that they are seen from far away
+  if (path.guards?.length) {
+    const g = new Geo(), H = GUARD_H, c1 = lin(th.wild ? th.accent2 : '#d8321f'), c2 = lin('#f3efe6'), top = lin(th.wild ? '#fffaf0' : '#e9e6dd'), M = [.5, .05, th.wild ? .12 : 0];
+    for (const q of path.guards) { const n = q.L.length, P = (e, h, inn = 0) => { const p = onRoad(road, e[0], e[1] + inn), u = S[e[0]].u; return p.map((v, k) => v + u[k] * h); };
+      for (let k = 0; k < n - 1; k++) { const w0 = q.R[k][1] - q.L[k][1], w1 = q.R[k + 1][1] - q.L[k + 1][1], b0 = Math.min(.28, w0 * .3), b1 = Math.min(.28, w1 * .3), h0 = H * Math.min(1, .04 + w0 / 1.5), h1 = H * Math.min(1, .04 + w1 / 1.5), col = (q.i0 + k >> 1) & 1 ? c1 : c2;
+        const l0 = q.L[k], l1 = q.L[k + 1], r0 = q.R[k], r1 = q.R[k + 1]; g.quad(P(l0, -.2), P(l1, -.2), P(r1, -.2), P(r0, -.2), c2, M); g.quad(P(l1, -.2), P(l0, -.2), P(l0, h0, b0), P(l1, h1, b1), col, M); g.quad(P(r0, -.2), P(r1, -.2), P(r1, h1, -b1), P(r0, h0, -b0), col, M); g.quad(P(l1, h1, b1), P(l0, h0, b0), P(r0, h0, -b0), P(r1, h1, -b1), top, M); }
+      const cap = (l, r, f) => { const w = r[1] - l[1], b = Math.min(.28, w * .3), h = H * Math.min(1, .04 + w / 1.5), v = [P(l, -.2), P(r, -.2), P(r, h, -b), P(l, h, b)]; g.quad(...(f ? [v[1], v[0], v[3], v[2]] : v), c1, M); }; cap(q.L[0], q.R[0], false); cap(q.L[n - 1], q.R[n - 1], true); }
+    const me = new THREE.Mesh(g.build(), sm); me.renderOrder = 7; me.userData.hard = 'block on the road'; group.add(me);
   }
   // steel beams where the road is a bridge
   if (ULTRA) { const bg = new Geo(); for (let i = 0, run = []; i < N; i++) { const o = S[i], on = !o.gap && !o.loop && !o.lip && o.surf !== SURF.wood && o.y - land.h(o.x, o.z) > 4.2; if (on) run.push(o); if ((!on || i === N - 1) && run.length) { if (run.length > 4) { const q = run; girders(bg, (k, a, y) => [0, 1, 2].map(c => [q[k].x, q[k].y, q[k].z][c] + q[k].r[c] * a + q[k].u[c] * (y - 1.2 - (q[k].edge || 0) * .9)), q.length, q[0].w); } run = []; } }
