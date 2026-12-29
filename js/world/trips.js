@@ -13,15 +13,17 @@ function sheet(s, at, na, nv, part, flip = false) {
   const g = [], e = 1e-3; for (let i = 0; i <= nv; i++) { const row = []; for (let j = 0; j <= na; j++) { const a = j / na, v = i / nv, p = at(a, v), q = at(a + e, v), w = at(a - e, v), x = at(a, Math.min(1, v + e)), y = at(a, Math.max(0, v - e)), f = q.map((k, n) => k - w[n]), h = x.map((k, n) => k - y[n]); let n = [f[1] * h[2] - f[2] * h[1], f[2] * h[0] - f[0] * h[2], f[0] * h[1] - f[1] * h[0]], l = Math.hypot(...n); if (l < 1e-12) { n = [0, flip ? 1 : -1, 0]; l = 1; } row.push(s.v(p, n.map(k => k / l * (flip ? -1 : 1)), a, v, part)); } g.push(row); }
   for (let i = 0; i < nv; i++) for (let j = 0; j < na; j++) { const a = g[i][j], b = g[i][j + 1], c = g[i + 1][j], d = g[i + 1][j + 1]; if (flip) s.i.push(a, c, b, b, c, d); else s.i.push(a, b, c, b, d, c); }
 }
+// two shapes of one material as one, so that they are drawn together
+const join = (...gs) => { const s = new Shape(); for (const g of gs) { const n = s.a.length, A = g.attributes; for (const [k, l] of [['position', s.p], ['normal', s.n], ['uv', s.u], ['aAo', s.a]]) for (const v of A[k].array) l.push(v); for (const i of g.index.array) s.i.push(i + n); } return s.build(); };
 const turn = (r, y, a, x = 0) => [Math.cos(a * TAU) * r + x, y, Math.sin(a * TAU) * r];
 
 // ---- mushrooms ----
 // H: height of the rim, R: how wide, rs: stem, dome: how high the cap rises, sharp: 1 round, more is pointed, lean: how far the stem bends
 function mushroom(seed, H, R, rs, dome, sharp, lean, far) {
-  const stem = new Shape(), cap = new Shape(), seg = far ? 9 : 22, r = rng(seed), p1 = r() * 6, p2 = r() * 6, bend = y => lean * (Math.max(0, y) / H) ** 2, wob = a => 1 + .045 * Math.sin(a * TAU * 3 + p1) + .022 * Math.sin(a * TAU * 7 + p2), top = H + dome * .30;
-  sheet(stem, (a, v) => { const y = -.6 + (top + .6) * v, t = Math.max(0, y / H); return turn(rs * (.86 + .75 * Math.exp(-t * 7) + .22 * t * t) * (1 + .05 * Math.sin(a * TAU * 5 + t * 4)), y, a, bend(y)); }, far ? 6 : 12, far ? 3 : 8, 0, true);
+  const stem = new Shape(), cap = new Shape(), seg = far ? 8 : 20, r = rng(seed), p1 = r() * 6, p2 = r() * 6, bend = y => lean * (Math.max(0, y) / H) ** 2, wob = a => 1 + .045 * Math.sin(a * TAU * 3 + p1) + .022 * Math.sin(a * TAU * 7 + p2), top = H + dome * .30;
+  sheet(stem, (a, v) => { const y = -.6 + (top + .6) * v, t = Math.max(0, y / H); return turn(rs * (.86 + .75 * Math.exp(-t * 7) + .22 * t * t) * (1 + .05 * Math.sin(a * TAU * 5 + t * 4)), y, a, bend(y)); }, far ? 5 : 12, far ? 2 : 8, 0, true);
   if (!far) sheet(stem, (a, v) => { const y = H * .74 - v * rs * 1.1 * (1 + .15 * Math.sin(a * TAU * 6)), q = rs * (1.0 + 1.35 * v ** .7) * wob(a); return turn(q, y, a, bend(H * .74)); }, 16, 3, .25, false);
-  sheet(cap, (a, v) => { const t = v * 1.72, k = Math.sin(Math.min(t, 1.5708)), w = 1 + (wob(a) - 1) * v; return turn(R * (t > 1.5708 ? 1 - (t - 1.5708) * .16 : k ** (1 / sharp ** .3)) * w, H + dome * Math.max(-.18, Math.cos(t)) ** 1 * (t < 1.5708 ? (1 + (sharp - 1) * .35 * (1 - v)) : 1), a, bend(H)); }, seg, far ? 5 : 12, 1, true);
+  sheet(cap, (a, v) => { const t = v * 1.72, k = Math.sin(Math.min(t, 1.5708)), w = 1 + (wob(a) - 1) * v; return turn(R * (t > 1.5708 ? 1 - (t - 1.5708) * .16 : k ** (1 / sharp ** .3)) * w, H + dome * Math.max(-.18, Math.cos(t)) ** 1 * (t < 1.5708 ? (1 + (sharp - 1) * .35 * (1 - v)) : 1), a, bend(H)); }, seg, far ? 4 : 10, 1, true);
   sheet(cap, (a, v) => { const w = wob(a), q = mix(R * .975 * w, rs * .9, v); return turn(q, H - dome * .145 + dome * .42 * v ** .6, a, bend(H)); }, seg, far ? 1 : 3, 2, true);
   return { stem: stem.build(), cap: cap.build() };
 }
@@ -44,7 +46,7 @@ const mushMat = big => mat({ side: THREE.DoubleSide, vs: `attribute float aAo;at
 const KINDS = { cap: [3, 5.6, 4.3, .74, 3.3, 1, .5], bell: [8, 7.4, 2.5, .40, 4.6, 1.5, 1.2], parasol: [5, 10.4, 5.4, .46, 1.9, 1.1, 1.0] };
 let bloomed, painted;
 export function bloomKit() {
-  return bloomed ??= (() => { const m = mushMat(false), out = {}; for (const [k, a] of Object.entries(KINDS)) { const n = mushroom(...a, false), f = mushroom(...a, true); out[k] = { name: k, height: a[1] + a[4] * (1 + (a[5] - 1) * .35), wide: a[2] * 1.06 + a[6], low: a[1] - a[4] * .2, firm: .88, trunk: n.stem, near: [{ geo: n.stem, mat: m }, { geo: n.cap, mat: m }], farther: [{ geo: f.stem, mat: m }, { geo: f.cap, mat: m }] }; } return out; })();
+  return bloomed ??= (() => { const m = mushMat(false), out = {}; for (const [k, a] of Object.entries(KINDS)) { const n = mushroom(...a, false), f = mushroom(...a, true); out[k] = { name: k, height: a[1] + a[4] * (1 + (a[5] - 1) * .35), wide: a[2] * 1.06 + a[6], low: a[1] - a[4] * .2, firm: .88, trunk: n.stem, near: [{ geo: join(n.stem, n.cap), mat: m }], farther: [{ geo: join(f.stem, f.cap), mat: m }] }; } return out; })();
 }
 
 // ---- trees and flowers of the poster ----
@@ -59,7 +61,7 @@ const posterMat = () => mat({ side: THREE.DoubleSide, vs: `attribute float aAo;a
    vec3 o=lit(c*.80*vC,n,vW,gl,.04,.9,shadowS(vW,n));o+=c*uSunCol*.035*pow(sat(dot(normalize(vW-cameraPosition),uSun)*.5+.5),2.);gl_FragColor=vec4(enc(haze(o,vW)),0.);}` });
 export function posterKit() {
   return painted ??= (() => {
-    const m = posterMat(), out = {}, add = (k, height, wide, low, make) => { const l = [false, true].map(far => { const a = new Shape(), b = new Shape(); make(a, b, far); return [a.build(), b.build()]; }); out[k] = { name: k, height, wide, low, firm: k === 'ball' ? .86 : 0, trunk: l[0][0], near: l[0].map(geo => ({ geo, mat: m })), farther: l[1].map(geo => ({ geo, mat: m })) }; }, pole = (s, H, r, far) => sheet(s, (a, v) => turn(r * (1.25 - .5 * v), -.6 + (H + .6) * v, a), far ? 5 : 9, 2, 0, true);
+    const m = posterMat(), out = {}, add = (k, height, wide, low, make) => { const l = [false, true].map(far => { const a = new Shape(), b = new Shape(); make(a, b, far); return [a.build(), b.build()]; }); out[k] = { name: k, height, wide, low, firm: k === 'ball' ? .86 : 0, trunk: l[0][0], near: [{ geo: join(...l[0]), mat: m }], farther: [{ geo: join(...l[1]), mat: m }] }; }, pole = (s, H, r, far) => sheet(s, (a, v) => turn(r * (1.25 - .5 * v), -.6 + (H + .6) * v, a), far ? 5 : 9, 2, 0, true);
     add('ball', 9.6, 3.15, 3.5, (a, b, far) => { pole(a, 4, .24, far); sheet(b, (q, v) => turn(3.05 * Math.sin(v * Math.PI), 6.55 - 3.05 * Math.cos(v * Math.PI), q), far ? 10 : 24, far ? 6 : 14, 1, true); });
     add('drop', 12.4, 2.3, 1.3, (a, b, far) => { pole(a, 2, .26, far); sheet(b, (q, v) => turn(2.2 * Math.sin(Math.PI * v ** .62) ** .9 * (1 - .18 * v) || 0, 1.3 + 11 * v, q), far ? 9 : 22, far ? 7 : 16, 1, true); });
     add('daisy', 9.0, 3.3, 5.0, (a, b, far) => { pole(a, 7, .17, far); const N = 9, T = 1.12, c = Math.cos(T), s = Math.sin(T), lay = ([x, y, z]) => [x * c + y * s, 7 - x * s + y * c, z]; for (let i = 0; i < N; i++) { const w = i / N * TAU; sheet(b, (q, v) => { const d = .55 + 2.5 * v, h = (q - .5) * 1.75 * Math.sin(Math.min(1, v * .92 + .10) * Math.PI) ** .55, y = .25 + .55 * v * v - .22 * (q - .5) ** 2; return lay([Math.cos(w) * d - Math.sin(w) * h, y, Math.sin(w) * d + Math.cos(w) * h]); }, far ? 1 : 3, far ? 2 : 5, 2, true); } sheet(b, (q, v) => lay(turn(.95 * Math.sin(v * 1.57), .15 + .55 * Math.cos(v * 1.57), q)), far ? 7 : 14, far ? 2 : 4, 3, true); });
@@ -103,7 +105,7 @@ export function trip(path, land, th, def, group, place, kit, surf) {
   if (th.scenery === 'bloom') {
     // the giants: { x, z, how wide, height of the rim }. They stand first, the rest makes room
     const shine = [], G = []; for (const [x, z, R, y] of def.giants || []) {
-      const h = land.h(x, z) - 2, H = y - h, rs = R * .115, m = mushMat(true), a = mushroom(11, H, R, rs, R * .36, 1.05, 0, false), g = new Grove('giant', [1, 2].map(() => [{ geo: a.stem, mat: m }, { geo: a.cap, mat: m }]), [900], 4000, H + R * .4); g.add(x, h, z, 0, 1, 1, [1, 1, 1]); G.push(g);
+      const h = land.h(x, z) - 2, H = y - h, rs = R * .115, m = mushMat(true), a = mushroom(11, H, R, rs, R * .36, 1.05, 0, false), g = new Grove('giant', [1, 2].map(() => [{ geo: join(a.stem, a.cap), mat: m }]), [900], 4000, H + R * .4); g.add(x, h, z, 0, 1, 1, [1, 1, 1]); G.push(g);
       for (let k = 0; k < 6; k++) { const y0 = h - 2 + k * H / 6, t = Math.max(0, (y0 - h) / H); place.solids.post(x, z, rs * (.93 + .75 * Math.exp(-t * 7) + .22 * t * t), y0, h + (k + 1) * H / 6, 'tree'); }
       place.take('tree', x, z, rs * 1.75, h - 2, h + H, { set: 'giant' }); place.take('tree', x, z, R * 1.08, y - R * .08, y + R * .42, { set: 'giant' }); for (let k = 0; k < 9; k++) { const w = k / 9 * TAU; shine.push([x + Math.cos(w) * R * .55, y - 4, z + Math.sin(w) * R * .55, R * .42, [.42, .13, .03, .30]]); } }
     const out = jungle(path, land, th, def, group, place, kit, surf); glows(group, shine); for (const g of G) g.build(group, 11); out.scat.push(...G); return out;

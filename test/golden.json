@@ -39,6 +39,16 @@
   "end": null,
   "last": "-143.767,67.875,-222.876 12.894"
  },
+ "daydream driver": {
+  "hash": "e3dfe1df",
+  "end": 15.73,
+  "last": "168.361,19.501,-594.919 121.622"
+ },
+ "daydream script": {
+  "hash": "45220ba8",
+  "end": null,
+  "last": "-12.006,29.533,317.748 22.458"
+ },
  "tidebreaker driver": {
   "hash": "83458a2e",
   "end": null,
@@ -108,6 +118,26 @@
   "hash": "92df7463",
   "end": null,
   "last": "98.760,28.168,-224.865 29.733"
+ },
+ "mushroom-trip driver": {
+  "hash": "6563c425",
+  "end": 28.37,
+  "last": "-233.533,9.501,116.383 128.556"
+ },
+ "mushroom-trip script": {
+  "hash": "6bc09100",
+  "end": null,
+  "last": "-510.654,38.677,-83.636 15.553"
+ },
+ "kaleidoscope driver": {
+  "hash": "5f3d478c",
+  "end": 29.93,
+  "last": "-0.795,27.996,-340.078 118.697"
+ },
+ "kaleidoscope script": {
+  "hash": "107d569b",
+  "end": null,
+  "last": "-11.118,56.937,349.243 19.114"
  },
  "skyhook driver": {
   "hash": "b3151956",

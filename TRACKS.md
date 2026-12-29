@@ -13,7 +13,7 @@ export default {
   id: 'my-track',            // same as the file name
   name: 'My Track',
   weather: 'sunset',         // the weather it starts with, one of the theme's `weathers`
-  theme: 'coast',            // coast, redisland, whiteshore, christmas, snowday, mela or otherworld (see js/themes.js)
+  theme: 'coast',            // coast, redisland, whiteshore, christmas, snowday, mela, otherworld, bloom, prism or poster (see js/themes.js)
   seed: 5,                   // a different number gives different hills and trees
   blurb: 'One line for the menu',
   medals: [30, 32, 36, 45],  // seconds: author, gold, silver, bronze
@@ -112,6 +112,13 @@ Add an entry to `js/themes.js`. It holds the sun, sky, haze, ground colours, sea
 - `isles: [[x, y, z, size, falls]]`: floating islands at fixed places. More are scattered in the distance.
 - `pools: [{ x, z, y, r, from }]`: a pool, with a waterfall from an island at height `from`.
 - `streams: [[from, to, side, off, wide]]`: water beside the road between two distances in metres; `side` is -1 or 1.
+
+`scenery` in such a theme picks another set of things to build, from `js/world/trips.js`: `bloom` (mushrooms, in Mushroom Trip), `prism` (crystals and turning rings of light over a mirror sea, in Kaleidoscope) or `poster` (striped hills, balls and daisies, in Daydream). `road`, `tones` and `hue` set its colours. `float: 1` leaves out everything that holds the road up. `land.valley` lets the ground drop that many metres where the road jumps, so no hill stands in the flight. Tracks there can also have:
+
+- `giants: [[x, z, radius, height of the rim]]`: a mushroom big enough to drive round (`bloom`).
+- `arches: [metres, ...]`: rainbows over the road at these distances (`poster`).
+
+`node tools/trips.mjs` paints the skies.
 
 ## Weather
 

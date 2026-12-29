@@ -31,6 +31,7 @@ Only put files here that are free to use without conditions (CC0) or that we mad
 | `assets/trees/quiver*` | Poly Haven, [quiver_tree_01](https://polyhaven.com/a/quiver_tree_01), reduced with `tools/blender/tree.py` | CC0 |
 | `assets/rocks/*` | Poly Haven, [namaqualand_boulder_02](https://polyhaven.com/a/namaqualand_boulder_02), [_03](https://polyhaven.com/a/namaqualand_boulder_03) and [_04](https://polyhaven.com/a/namaqualand_boulder_04), reduced with `tools/blender/rocks.py` | CC0 |
 | `assets/sky/nebula.webp` | our own, painted by `tools/nebula.mjs` | ours |
+| `assets/sky/spores.webp`, `prism.webp`, `poster.webp` | our own, painted by `tools/trips.mjs` | ours |
 | `assets/jungle/leaves.webp` | palm and broad leaves drawn by `tools/jungle.py`; ferns from Poly Haven, [fern_02](https://polyhaven.com/a/fern_02) | ours, CC0 |
 | `assets/jungle/palm-bark.webp` | Poly Haven, [palm_tree_bark](https://polyhaven.com/a/palm_tree_bark) | CC0 |
 | `assets/car/*` | our own, made by `tools/blender/car.py` | ours |
