@@ -23,13 +23,13 @@ function steer() {
 }
 function pedal() {
   let gas = 0, brake = 0; const a = mid(pedals.brake), b = mid(pedals.gas); for (const f of held.values()) if (!f.steer) { const k = (f.x - a) / (b - a); if (k < .62) brake = 1; if (k > .38) gas = 1; } // a thumb between the two presses both
-  input.touch.gas = gas; input.touch.brake = brake; pedals.gas.classList.toggle('on', !!gas); pedals.brake.classList.toggle('on', !!brake);
+  if (gas > input.touch.gas || brake > input.touch.brake) input.tap('tick'); input.touch.gas = gas; input.touch.brake = brake; pedals.gas.classList.toggle('on', !!gas); pedals.brake.classList.toggle('on', !!brake);
 }
 function letGo() { held.clear(); steer(); pedal(); input.touch.steer = 0; }
 const down = e => {
   e.preventDefault(); input.mode = 'touch'; const b = e.target.closest('[data-key]'); if (b) { input.pressed.add(b.dataset.key); input.tap('tick'); return; }
   const left = e.clientX < innerWidth / 2; if (left && (cfg.by === 'tilt' || [...held.values()].some(o => o.steer))) return; try { box.setPointerCapture(e.pointerId); } catch { /* the finger is gone already */ }
-  held.set(e.pointerId, { x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY, steer: left }); if (left) steer(); else { pedal(); input.tap('tick'); }
+  held.set(e.pointerId, { x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY, steer: left }); if (left) steer(); else pedal();
 };
 const move = e => { const f = held.get(e.pointerId); if (!f) return; f.x = e.clientX; f.y = e.clientY; if (f.steer) steer(); else pedal(); };
 const up = e => { const f = held.get(e.pointerId); if (!f) return; held.delete(e.pointerId); if (f.steer) steer(); else pedal(); };
@@ -107,6 +107,7 @@ export function setupPhone() {
   box.addEventListener('pointerdown', down); box.addEventListener('pointermove', move); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) box.addEventListener(k, up);
   canvas.addEventListener('pointerdown', menuDown); canvas.addEventListener('pointermove', menuMove); canvas.addEventListener('pointerup', menuUp); canvas.addEventListener('pointercancel', () => { tap = null; });
   for (const k of ['touchstart', 'touchmove', 'gesturestart', 'contextmenu', 'dblclick']) for (const el of [box, canvas]) el.addEventListener(k, e => { if (isPhone) e.preventDefault(); }, { passive: false });
+  document.addEventListener('click', e => { if (input.buzz && e.target.closest?.('button,a,summary')) input.tap('tick'); }, true);
   document.addEventListener('touchend', askTilt); $('noturn').onclick = () => { turn = false; }; document.addEventListener('pointerdown', () => document.body.classList.remove('bypad'));
   $('noswipe').onclick = () => { skip = true; askSwipe(false); }; addEventListener('scroll', () => { if (asking && scrollY > 60) moved = performance.now(); }, { passive: true }); document.documentElement.classList.toggle('scrolls', noFull);
   // phones cut the sound off after a call or a trip to another app: any touch or key brings it back

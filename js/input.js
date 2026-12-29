@@ -12,7 +12,7 @@ const NAMES = {
 };
 export class Input {
   constructor() {
-    this.k = new Set(); this.pressed = new Set(); this.prev = {}; this.session = null; this.sens = 1; this.nav = { x: 0, y: 0, t: 0 }; this.steer = 0; this.haptic = .75; this.queue = []; this.quiet = {};
+    this.k = new Set(); this.pressed = new Set(); this.prev = {}; this.session = null; this.sens = 1; this.nav = { x: 0, y: 0, t: 0 }; this.steer = 0; this.haptic = .75; this.queue = []; this.quiet = {}; this.until = 0; this.rank = 0;
     this.mode = 'keys'; this.touch = { steer: 0, gas: 0, brake: 0 }; this.buzz = false; this.padId = ''; this.used = -1e9; this.awake = {}; try { this.layouts = JSON.parse(localStorage.getItem(LAYOUTS)) || {}; } catch { this.layouts = {}; }
     addEventListener('keydown', e => { if (e.repeat || document.querySelector?.('dialog[open]')) return; /* a dialog, maybe with a name being typed, has the keyboard */ const c = e.code; this.mode = 'keys'; this.k.add(c); const m = { Enter: 'ok', Space: 'ok', Escape: 'menu', Backspace: 'restart', KeyR: 'respawn', KeyC: 'cam', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[c]; if (m) { this.pressed.add(m); if (m !== 'ok' || document.activeElement === document.body) e.preventDefault(); } });
     addEventListener('keyup', e => this.k.delete(e.code)); addEventListener('blur', () => this.k.clear());
@@ -58,16 +58,27 @@ export class Input {
   settle() { this.pressed.clear(); this.lock = true; } // a stick still held from driving must not move a menu that just opened
   // Haptics are short taps with silence around them, never a held buzz. k (0..1) scales the ones that vary.
   tap(name, k = 1) {
-    if ((!this.session && this.mode !== 'pad' && !(this.buzz && this.mode === 'touch')) || !this.haptic) return; const now = performance.now(), T = TAPS[name]; if (now < (this.quiet[name] || 0)) return; this.quiet[name] = now + (T.gap || 60);
+    if ((!this.session && this.mode !== 'pad' && !(this.buzz && this.mode === 'touch')) || !this.haptic) return; const own = !this.session && this.mode === 'touch', now = performance.now(), T = TAPS[name] || PHONE[name]; if (now < (this.quiet[name] || 0) || (!own && !TAPS[name])) return; this.quiet[name] = now + (T.gap || 60); if (own) { this.knock(PHONE[name], T.vary ? .55 + .45 * k : 1, now); return; }
     this.queue = this.queue.filter(q => q.at > now + 400); for (const [at, str, ms] of T.p) this.queue.push({ at: now + at, str: Math.min(1, str * (T.vary ? .45 + .55 * k : 1) * this.haptic), ms }); this.play(now);
   }
+  // The phone itself: browsers can only switch its motor on and off, so stronger means longer. The whole pattern goes out at once, which keeps its rhythm
+  // when a picture comes late. A new one cuts off the old one, so a small tap is left out while a bigger one is still going.
+  knock(T, k, now) {
+    if (!T || (now < this.until && T.rank < this.rank)) return; const f = k * (.5 + this.haptic * .67), p = T.p.map((ms, i) => i % 2 ? ms : Math.max(10, Math.round(ms * f))); this.rank = T.rank; this.until = now + p.reduce((a, b) => a + b, 0);
+    try { navigator.vibrate?.(p); } catch { /* no motor */ }
+  }
   play(now) { if (!this.queue.length) return; this.queue = this.queue.filter(q => { if (q.at > now) return true; if (this.session) for (const s of this.session.inputSources) try { s.gamepad?.hapticActuators?.[0]?.pulse?.(q.str, q.ms); } catch { /* no motor */ } else this.shake(q); return false; }); }
-  // outside the headset: the motors of a paired gamepad, which need longer to get going than the Quest's, or the phone itself
-  shake({ str, ms }) { try { if (this.mode === 'pad') for (const p of this.pads()) p.id === this.padId && p.vibrationActuator?.playEffect?.('dual-rumble', { duration: Math.max(30, ms * 2.5), strongMagnitude: str > .55 ? str : 0, weakMagnitude: str })?.catch?.(() => {}); else if (this.mode === 'touch' && str > .2) navigator.vibrate?.(Math.round(ms * (.6 + .6 * str))); } catch { /* no motor */ } }
+  // the motors of a paired gamepad, which need longer to get going than the Quest's
+  shake({ str, ms }) { try { if (this.mode === 'pad') for (const p of this.pads()) p.id === this.padId && p.vibrationActuator?.playEffect?.('dual-rumble', { duration: Math.max(30, ms * 2.5), strongMagnitude: str > .55 ? str : 0, weakMagnitude: str })?.catch?.(() => {}); } catch { /* no motor */ } }
 }
 // [start ms, strength, length ms]
 const TAPS = {
   tick: { p: [[0, .22, 8]], gap: 40 }, grab: { p: [[0, .4, 12]] }, count: { p: [[0, .35, 12]] }, go: { p: [[0, .8, 22]] },
   drift: { p: [[0, .4, 12]], gap: 500 }, checkpoint: { p: [[0, .45, 12], [85, .6, 14]] }, finish: { p: [[0, .5, 14], [100, .5, 14], [210, .9, 26]] },
   boost: { p: [[0, .35, 10], [55, .5, 12], [110, .7, 16]], gap: 400 }, land: { p: [[0, .7, 16]], vary: 1, gap: 250 }, hit: { p: [[0, 1, 20], [48, .3, 14]], vary: 1, gap: 260 },
+};
+// The phone's own: milliseconds on, off, on... at 75%. Under about 15 a hand holding a phone hardly notices; over about 40 it turns from a knock into a buzz.
+const PHONE = {
+  tick: { p: [16], rank: 0 }, gear: { p: [14], rank: 0, gap: 300 }, count: { p: [20], rank: 1 }, go: { p: [40], rank: 2 }, drift: { p: [26], rank: 1 },
+  checkpoint: { p: [20, 60, 30], rank: 2 }, boost: { p: [16, 45, 22, 45, 32], rank: 2 }, land: { p: [38], rank: 2 }, hit: { p: [50], rank: 3 }, finish: { p: [24, 80, 24, 90, 50], rank: 4 },
 };

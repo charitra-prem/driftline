@@ -46,7 +46,7 @@ const TABS = {
   Touch: () => touchRows(),
   Sound: () => [
     { label: 'Music', value: pct(cfg.music), bar: cfg.music / 100, adj: d => { adj('music', d, 0, 100, 5); snd.setVol('music', cfg.music / 100); } }, { label: 'Sound effects', value: pct(cfg.sfx), bar: cfg.sfx / 100, adj: d => { adj('sfx', d, 0, 100, 5); snd.setVol('sfx', cfg.sfx / 100); } },
-    ...(inVR() || input.mode === 'pad' || input.buzz ? [{ label: 'Vibration', value: pct(cfg.haptic), bar: cfg.haptic / 100, adj: d => { adj('haptic', d, 0, 100, 25); input.haptic = cfg.haptic / 100; } }] : [])],
+    ...(inVR() || input.mode === 'pad' || input.buzz ? [{ label: 'Vibration', value: pct(cfg.haptic), bar: cfg.haptic / 100, adj: d => { adj('haptic', d, 0, 100, 25); input.haptic = cfg.haptic / 100; if (input.buzz) input.tap('go'); } }] : [])],
   Screen: () => [{ label: 'Size', value: cfg.size.toFixed(1) + ' m', adj: d => { adj('size', d, 1, 8, .2); tv.size = cfg.size; tv.place(); } }, { label: 'Distance', value: cfg.dist.toFixed(1) + ' m', adj: d => { adj('dist', d, .6, 9, .2); tv.dist = cfg.dist; tv.place(); } }, { label: 'Centre it in front of me', go: () => { cfg.lift = tv.lift = 0; save(); g.recenter = true; } }],
   Help: () => [{ label: 'How to drive', go: () => go('controls') }, { label: 'Report a problem', value: 'On the start page', go: () => startPage('help') }, { label: 'Version', value: String(report.VERSION), info: 1 }],
 };
