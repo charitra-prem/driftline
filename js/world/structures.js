@@ -9,7 +9,7 @@ import { mix } from './util.js';
 import { TONE, chevrons, gate as truss } from './venue.js';
 
 export function structures(path, road, land, th, group, place) {
-  const { S, N } = path, { pos, nor, C } = road, LAT = C - 1, L = th.look, wht = th.wild ? lin('#2f4345') : L ? TONE.concrete : lin(th.structure), acc = th.wild ? lin('#223436') : L ? TONE.slab : lin(th.accent), red = th.wild ? lin('#1fbdb8') : L ? TONE.red : lin(th.accent2), dark = L ? TONE.dark : lin('#2a2f3a'), steel = lin('#7d8794'), conc = L ? TONE.slab : lin('#b9bcc0'), boards = new Boards(), gates = [];
+  const T = th.tones || { a: '#2f4345', b: '#223436', c: '#1fbdb8', wood: '#2c4042', wood2: '#1b2b2e' }, { S, N } = path, { pos, nor, C } = road, LAT = C - 1, L = th.look, wht = th.wild ? lin(T.a) : L ? TONE.concrete : lin(th.structure), acc = th.wild ? lin(T.b) : L ? TONE.slab : lin(th.accent), red = th.wild ? lin(T.c) : L ? TONE.red : lin(th.accent2), dark = L ? TONE.dark : lin('#2a2f3a'), steel = lin('#7d8794'), conc = L ? TONE.slab : lin('#b9bcc0'), boards = new Boards(), gates = [];
   // Gates stand where the track says, so they claim their feet first. The masts keep well away from the road, outside a tall wall and above it;
   // where another road leaves no room they come closer, and at the last resort they hang beside their own road.
   const sizes = new Map(), wallOf = (o, q, f) => { const l = o.lip?.[q]; return l ? f(l) : 0; };
@@ -22,7 +22,7 @@ export function structures(path, road, land, th, group, place) {
     }
     place.solids.box([0, 1, 2].map(k => [o.x, o.y, o.z][k] + o.r[k] * (hw[1] - hw[-1]) / 2 + o.u[k] * (H + 1)), o.r, o.u, o.f, [(hw[1] + hw[-1]) / 2 + 1, 1.35, 1], 'gate'); sizes.set(i, { o, hw, H, foot });
   }
-  const wood = lin(th.wild ? '#2c4042' : '#a5703f'), wood2 = lin(th.wild ? '#1b2b2e' : '#7b4e2a'), ice = lin('#bfe6f7'), snow = lin('#f4f9ff'), dirtA = lin('#d8d3c8'), nd = lin('#1a1d2b');
+  const wood = lin(th.wild ? T.wood : '#a5703f'), wood2 = lin(th.wild ? T.wood2 : '#7b4e2a'), ice = lin('#bfe6f7'), snow = lin('#f4f9ff'), dirtA = lin('#d8d3c8'), nd = lin('#1a1d2b');
   const sm = L ? skin({ car: 1 }) : mat({ vs: solidVS, fs: solidFS, vertexColors: true, defines: { CARSH: 1 } }); const CH = 120, PL = [0.3, 0.04, 0];
   const E = (i, side, out, up) => { const o = S[i], k = (i * C + (side < 0 ? 0 : LAT)) * 3; if (o.lip?.[side]) { const m = k - side * 3, t = [0, 1, 2].map(a => pos[k + a] - pos[m + a]), l = Math.hypot(...t); return [0, 1, 2].map(a => pos[k + a] + t[a] / l * out + nor[k + a] * up); } return [0, 1, 2].map(a => pos[k + a] + o.r[a] * side * out + o.u[a] * up); };
   for (let a = 0; a < N - 1; a += CH) {
@@ -53,7 +53,7 @@ export function structures(path, road, land, th, group, place) {
         if (i % 4 === 0) for (const sd of [-1, 1]) { const l = o.lip?.[sd]; if (!l || l.len < 2) continue; const c0 = sd < 0 ? 0 : LAT, rib = []; for (let c = 0; c <= 14; c += 2) rib.push(bk(i, c0 - sd * c, th2 + 0.25)); g.tube(rib, 0.26, wood2, PL, L ? 4 : 5);
           const top = bk(i, c0, th2 + 0.5), foot = [top[0] + o.r[0] * sd * 1.2, 0, top[2] + o.r[2] * sd * 1.2]; let b = land.h(foot[0], foot[2]) - 1, blocked = false;
           for (let q = 0; q < N; q += 2) { const v = S[q]; if (v.y > o.y - 3 || v.gap) continue; const d = Math.hypot(v.x - foot[0], v.z - foot[2]); if (d < v.w / 2 + 5) blocked = true; else if (v.lip && d < v.w / 2 + 22) { const e = v.lip[sd]; if (e) b = Math.max(b, v.y + e.R * (1 - Math.cos(e.len / e.R))); } }
-          if (!blocked && top[1] - b > 2 && place.offRoad(foot[0], foot[2], .3, b, Math.min(top[1], o.y) - 2.5) && !place.hits(place.make('', foot[0], foot[2], .35, b, top[1], { set: 'wall' })).length) { place.take('wall support', foot[0], foot[2], .35, b, top[1], { set: 'wall' }); foot[1] = b; g.tube([top, foot], 0.3, wood, PL, 6); const mid = bk(i, c0 - sd * 8, th2 + 0.4); if (mid[1] - b > 3) { const low = [foot[0], Math.max(b + 1, mid[1] - 9), foot[2]]; if (place.airLine(mid, low, .3)) g.tube([mid, low], 0.18, wood2, PL, 5); } g.tube([[mix(top[0], foot[0], 0.35), mix(top[1], b, 0.35), mix(top[2], foot[2], 0.35)], bk(i, c0 - sd * 6, th2 + 0.4)], 0.16, wood2, PL, 5); } }
+          if (!blocked && !th.float && top[1] - b > 2 && place.offRoad(foot[0], foot[2], .3, b, Math.min(top[1], o.y) - 2.5) && !place.hits(place.make('', foot[0], foot[2], .35, b, top[1], { set: 'wall' })).length) { place.take('wall support', foot[0], foot[2], .35, b, top[1], { set: 'wall' }); foot[1] = b; g.tube([top, foot], 0.3, wood, PL, 6); const mid = bk(i, c0 - sd * 8, th2 + 0.4); if (mid[1] - b > 3) { const low = [foot[0], Math.max(b + 1, mid[1] - 9), foot[2]]; if (place.airLine(mid, low, .3)) g.tube([mid, low], 0.18, wood2, PL, 5); } g.tube([[mix(top[0], foot[0], 0.35), mix(top[1], b, 0.35), mix(top[2], foot[2], 0.35)], bk(i, c0 - sd * 6, th2 + 0.4)], 0.16, wood2, PL, 5); } }
         if (S[j].lip) continue;
       }
       // underside
@@ -70,7 +70,7 @@ export function structures(path, road, land, th, group, place) {
   // supports
   const clear = (x, z, y) => { for (let i = 0; i < N; i += 2) { const o = S[i]; if (o.y < y - 3 && !o.gap && Math.hypot(o.x - x, o.z - z) < o.w / 2 + 6) return false; } return true; };
   const sg = place.solids.from(new Geo(), 'support');
-  for (let i = 6; i < N - 2; i += 12) {
+  for (let i = 6; !th.float && i < N - 2; i += 12) {
     const o = S[i]; if (o.gap || o.loop) continue; const F = [o.f[0], 0, o.f[2]], R = [-F[2], 0, F[0]], tim = o.surf === SURF.wood || o.surf === SURF.dirt;
     const off = o.w * 0.28; for (const sd of tim ? [-1, 1] : [-1, 1]) {
       const x = o.x + o.r[0] * off * sd, z = o.z + o.r[2] * off * sd, top = o.y + o.r[1] * off * sd - (tim ? 0.8 : 1.3), b = land.h(x, z) - 1; if (top - b < 2 || !clear(x, z, o.y) || !place.offRoad(x, z, tim ? .3 : 1.25, b, top - 2.5) || place.hits(place.make('', x, z, tim ? .3 : 1.25, b, top)).length) continue; place.take('support', x, z, tim ? .3 : 1.25, b, top);
@@ -79,7 +79,7 @@ export function structures(path, road, land, th, group, place) {
     }
   }
   // loop frame
-  if (path.loopRange) {
+  if (path.loopRange && !th.float) {
     const li = S.map((o, i) => i).filter(i => S[i].loop), top = li.reduce((a, b) => S[a].u[1] < S[b].u[1] ? a : b), o = S[top];
     for (const i of li) if (i % 6 === 0) { const q = S[i], end = sd => { for (let e = q.w / 2 + 0.6; ; e -= .4) { const p = [q.x, q.y, q.z].map((v, k) => v + q.r[k] * e * sd - q.u[k] * 1.5); if (e < q.w / 4 || place.airLine(p, p, 1.8)) return p; } }, A = end(-1), B = end(1); sg.tube([A, B], 0.3, acc, [0.5, 0.05, 0], 6); }
     for (const sd of [-1, 1]) {
@@ -94,7 +94,7 @@ export function structures(path, road, land, th, group, place) {
   const scr = mat({ uniforms: { uT: { value: lt } }, side: THREE.DoubleSide, vs: 'attribute vec2 aUv;varying vec2 vT;varying vec3 vW;void main(){vT=aUv;vW=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fs: 'varying vec2 vT;varying vec3 vW;uniform sampler2D uT;void main(){vec3 c=texture2D(uT,vT).rgb;c=pow(c,vec3(2.2))*1.5+vec3(.004);float g=max(c.r,max(c.g,c.b));gl_FragColor=vec4(enc(haze(c,vW)),sat(g*.35));}' });
   const sp = [], suv = [], six = []; const gg = new Geo();
   const gate = (i, row) => {
-    const { o, hw: sides, H, foot } = sizes.get(i), hw = sides[1]; if (L) { const y = H + 1; gates.push({ p: [0, 1, 2].map(k => [o.x, o.y, o.z][k] + o.u[k] * y), w: (sides[1] + sides[-1]) / 2, h: H, f: o.f, white: row !== 1 }); return th.wild ? stoneGate(gg, o, sides, foot, H, row) : truss(gg, boards, o, sides, foot, H, row); } const
+    const { o, hw: sides, H, foot } = sizes.get(i), hw = sides[1]; if (L) { const y = H + 1; gates.push({ p: [0, 1, 2].map(k => [o.x, o.y, o.z][k] + o.u[k] * y), w: (sides[1] + sides[-1]) / 2, h: H, f: o.f, white: row !== 1 }); return th.wild ? stoneGate(gg, o, sides, foot, H, row, th.tones) : truss(gg, boards, o, sides, foot, H, row); } const
       base = (u, h, d = 0) => [0, 1, 2].map(k => [o.x, o.y, o.z][k] + o.r[k] * u + o.u[k] * h + o.f[k] * d), col = row === 1 ? lin('#39cfff') : lin('#ffffff'), body = row === 1 ? lin('#e9eef2') : wht, R = o.r, F = o.f, Up = o.u;
     for (const sd of [-1, 1]) { gg.box(base(sd * (hw + 0.5), H / 2 - 1), 0.7, H / 2 + 1, 1.0, body, [0.55, 0.05, 0], R, F, 1, Up); gg.box(base(sd * (hw - 0.24), H / 2 - 0.2), 0.06, H / 2 - 0.6, 0.28, row === 1 ? lin('#22b8ff') : row === 2 ? red : acc, [0.3, 0.04, 1], R, F, 1, Up); }
     gg.box(base(0, H + 0.95), hw + 1.6, 1.25, 1.05, dark, [0.55, 0.05, 0], R, F, 1, Up); gg.box(base(0, H + 2.35), hw + 1.6, 0.16, 1.12, col, [0.3, 0.04, row === 1 ? 1 : 0.3], R, F, 1, Up); gg.box(base(0, H - 0.4), hw + 1.2, 0.1, 0.3, col, [0.3, 0.04, 0.9], R, F, 1, Up);

@@ -1,0 +1,27 @@
+// Daydream: an easy one on another world. Over the waves of striped hills, towards a sun made of rings, and under two rainbows.
+export default {
+  id: 'daydream', name: 'Daydream', theme: 'poster', weather: 'poster', seed: 23, blurb: 'Easy: soft waves through striped hills, into a sun made of rings',
+  medals: [15.7, 16.7, 18.5, 24],
+  arches: [250, 610, 1010],
+  points: [
+    { x: 0, z: 430, y: 32, on: { surf: 'tarmac', w: 27, rail: 1 } },
+    { x: 0, z: 400, y: 32, start: 1 },
+    { x: 0, z: 320, y: 29 },
+    { x: 0, z: 262, y: 32 },
+    { x: 0, z: 204, y: 28 },
+    { x: 0, z: 146, y: 31 },
+    { x: 0, z: 88, y: 26 },
+    { x: 0, z: -20, y: 25, r: 100, bank: 1.5 },
+    { x: 130, z: -20, y: 24, cp: 1 },
+    { x: 260, z: -20, y: 23, r: 100, bank: 1.5 },
+    { x: 260, z: -130, y: 22, cp: 1 },
+    { x: 260, z: -190, y: 25 },
+    { x: 260, z: -250, y: 21 },
+    { x: 260, z: -345, y: 20, r: 120, bank: 1.4 },
+    { x: 165, z: -440, y: 19, r: 120, bank: 1.4 },
+    { x: 165, z: -540, y: 19 },
+    { x: 165, z: -620, y: 19, finish: 1 },
+    { x: 165, z: -730, y: 19 },
+  ],
+  pads: [{ x: 165, z: -500, u: 0, k: 1, half: 5 }],
+};

@@ -15,6 +15,8 @@ export function buildLand(path, def, th) {
   // how far below the road the ground lies: just a step, so a car that runs wide can drive back on, but deep under tall walls to leave room for their scaffolding
   { const want = S.map(o => o.loop ? 2.4 : o.lip ? L.hug || 2.4 : STEP_DOWN), R = 14; S.forEach((o, i) => { let a = 0; for (let d = -R; d <= R; d++) a += want[Math.max(0, Math.min(N - 1, i + d))]; o.dep = Math.max(want[i] === STEP_DOWN ? STEP_DOWN : 0, a / (2 * R + 1)); }); }
   const water = (def.water || []), sea = L.sea || [];
+  // where the road jumps, themes with `valley` have the ground drop away, so no hill stands in the flight
+  const holes = []; if (L.valley) for (let i = 0; i < N; i++) if (S[i].gap) { let a = 1; while (S[i - a]?.gap && S[i + a]?.gap) a++; holes.push([S[i], S[i].y - Math.min(L.valley, 1 + a * 1.4)]); }
   // mountains on the horizon: crests where the noise turns, with side ridges and gullies running down from them, finer the higher they are
   const peaks = (x, z) => {
     const wx = x + 260 * nz.fbm(x * .0011 + 3, z * .0011 + 8, 3), wz = z + 260 * nz.fbm(x * .0011 + 17, z * .0011 + 4, 3), big = Math.min(1, Math.max(0, .42 + 1.5 * nz.fbm(x * .00055 + 2, z * .00055 + 7, 3)));
@@ -44,6 +46,7 @@ export function buildLand(path, def, th) {
       if (!o.loop && Math.abs(along) < 6) { const w = (1 - sst(4, 42, d)) * (own || L.hug ? 1 : 1 - (o.surf === SURF.neon ? sst(12, 26, ground - h) : sst(26, 44, ground - h))); if (w > hugW) { hugW = w; hugY = ground; } }
     } }
     if (hugW > 0) h = mix(h, Math.max(hugY, -20), hugW * (h < -2 && hugY > 12 ? 0.0 : 1)); h = Math.min(h, cap);
+    for (const [o, y] of holes) { const d = Math.hypot(x - o.x, z - o.z) - o.w / 2; if (d < 60) h = Math.min(h, y + Math.max(0, d) * .7); }
     H[j * W + i] = h; near[j * W + i] = nd;
   }
   const sample = (A, x, z) => { const u = Math.max(0, Math.min(W - 1.001, (x - X0) / step)), v = Math.max(0, Math.min(W - 1.001, (z - Z0) / step)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * W + i; return a + b <= 1 ? A[k] + (A[k + 1] - A[k]) * a + (A[k + W] - A[k]) * b : A[k + W + 1] + (A[k + W] - A[k + W + 1]) * (1 - a) + (A[k + 1] - A[k + W + 1]) * (1 - b); };

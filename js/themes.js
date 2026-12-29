@@ -59,3 +59,25 @@ THEMES.otherworld = {
   land: { amp: 34, base: 12, scale: .0046, sea: [[-.22, -1, 338]], peaks: .7 },
   trees: { leaf: ['#1c5a48', '#2b7257', '#174a3e'], n: 1200, kinds: [1, 0] }, accent: '#25e6df', accent2: '#0aa7b8', structure: '#2a4043',
 };
+// More other worlds. `tones` colours what is built there, `road` the shine along the road's edges, `hue` what glows between the plants (js/world/jungle.js), `scenery` who builds the rest (js/world/trips.js).
+// A valley of giant mushrooms under marbled gas
+THEMES.bloom = {
+  ...THEMES.otherworld, dust: [.42, .22, .46], weathers: ['spores'], ground: { t0: [.40, .20, .66], t1: [.66, .26, .62], rock: [.52, .40, .72], earth: [.62, .34, .70], bare: .04, woods: .9, wash: '.86,.62,1.30', washed: .72 }, dirt: [.8, .5, .9], turf: [.36, .52, .74],
+  sun: [-.92, .29, -.38], hills: '#3a1c5a', zenith: '#0c0420', mid: '#4a1470', horizon: '#e0508a', haze: '#6a2a78', hazeSun: '#ff7a8a', water: ['#1a0a3a', '#6a2a8a'], sand: '#7a5a8a',
+  land: { amp: 26, base: 11, scale: .0046, sea: [[.35, 1, 330]], peaks: .5, valley: 9 }, accent: '#ff5ac8', accent2: '#ff9a3c', structure: '#3a2a4a',
+  scenery: 'bloom', road: { stone: '.86,.66,.98', glow: '1.,.20,.62', moss: '.34,.30,.86', kerb: ['.17,.10,.20', '.42,.05,.24'], drift: '.95,.42,.10' },
+  tones: { a: '#43324f', b: '#33243f', c: '#c8408a', wood: '#43324f', wood2: '#2a1c36', stone: '#3a2848', gate: [1, .62, .34], cp: [1, .16, .62] },
+  hue: { water: ['.050,.012,.075', '.95,.55,1.', '.20,.04,.24'], mist: [.50, .12, .46], bulb: [1, .45, .14], halo: [.55, .20, .06], spore: '1.,.62,.86', stem: '#4a2a5a', tops: ['cap', 'bell', 'parasol'], green: t => [.42 + .30 * t, .30, .86], runs: '.42,.10,.44', cliffs: .5 },
+};
+// A ribbon of light in deep space, over a sea like a mirror
+THEMES.prism = {
+  ...THEMES.otherworld, dust: [.2, .2, .4], weathers: ['prism'], ground: { ...THEMES.otherworld.ground, wash: '.6,.6,1.3' }, sun: [-.42, .34, -.86], hills: '#0a0a20', zenith: '#020208', mid: '#120a30', horizon: '#6a2aa0', haze: '#1a1040', hazeSun: '#c04aa0', water: ['#04030f', '#04030f'],
+  land: { amp: 0, base: -260, scale: .0046, sea: [], peaks: 0 }, accent: '#22d8ff', accent2: '#ff2aa0', structure: '#20203a', scenery: 'prism', float: 1,
+  road: { stone: '.6,.6,.9', glow: '.4,.3,1.', moss: '.2,.2,.5', kerb: ['.1,.1,.2', '.2,.05,.4'], drift: '1.,.2,.6' }, tones: { a: '#22223c', b: '#16162a', c: '#b02a9a', wood: '#22223c', wood2: '#141428', stone: '#1c1c34', gate: [.95, .80, 1], cp: [.12, .72, 1] }, hue: { spore: '.72,.78,1.' },
+};
+// Hills in the bands of a poster from 1969, by day
+THEMES.poster = {
+  ...THEMES.otherworld, dust: [.8, .6, .4], weathers: ['poster'], ground: { ...THEMES.otherworld.ground, bands: 1 }, sun: [-.10, .30, -1], stars: 0, hills: '#d86a7a', zenith: '#2470a0', mid: '#78d0ce', horizon: '#ffe2b2', haze: '#ffd0a0', hazeSun: '#ffe0b0', water: ['#1e6e88', '#5ac0b8'], sand: '#ffe0b0',
+  land: { amp: 40, base: 14, scale: .0052, sea: [[1, .1, 420]], peaks: .55 }, accent: '#f25854', accent2: '#ffcd5c', structure: '#fff0ce', scenery: 'poster',
+  road: { stone: '1.25,1.02,1.18', glow: '0.,0.,0.', moss: '.8,.5,.4', kerb: ['.9,.8,.6', '.8,.12,.10'], drift: '0.,0.,0.', bands: 1 }, tones: { a: '#f6e2ba', b: '#d6427f', c: '#ff9642', wood: '#f25854', wood2: '#7a4aa8', stone: '#f8e8c4', gate: [1, .42, .16], cp: [.05, .55, .62] }, hue: { spore: '1.,.9,.7' },
+};

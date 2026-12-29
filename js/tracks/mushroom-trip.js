@@ -1,0 +1,48 @@
+// Mushroom Trip: another world. Two bounces over a valley of glowing mushrooms, once round the biggest of them all, and home through the moss.
+export default {
+  id: 'mushroom-trip', name: 'Mushroom Trip', theme: 'bloom', weather: 'spores', seed: 41, blurb: 'Another world: bounce through giant glowing mushrooms',
+  hills: [[500, 0, 420, 52], [20, -150, 330, 24]], isles: [[260, 92, -330, 1.8, 2], [-190, 80, 170, 1.5, 1], [-700, 84, -300, 1.7, 2]], giants: [[-428, -128, 92, 62]],
+  medals: [27.5, 29.5, 33, 40],
+  points: [
+    { x: 530, z: -20, y: 62, on: { surf: 'tarmac', w: 24 } },
+    { x: 498, z: -20, y: 62, start: 1 },
+    { x: 362, z: -20, y: 57, r: 80, bank: 1.4 },
+    { x: 362, z: -190, y: 52, r: 76, bank: 1.4 },
+    { x: 274, z: -190, y: 51, cp: 1 },
+    // two bounces
+    { x: 160, z: -190, y: 51, g: 0 },
+    { x: 148, z: -190, y: 51, g: 0, gap: 1 },
+    { x: 110, z: -190, y: 45.5, g: -0.06, gapEnd: 1, on: { surf: 'grass', w: 33, rail: 1 } },
+    { x: -60, z: -190, y: 41, g: 0 },
+    { x: -102, z: -190, y: 41, g: 0, on: { w: 30 } },
+    { x: -122, z: -190, y: 41, g: 0, gap: 1 },
+    { x: -152, z: -190, y: 36, g: -0.06, gapEnd: 1, on: { w: 36 } },
+    { x: -290, z: -190, y: 32, g: 0, on: { surf: 'tarmac', w: 31 } },
+    { x: -316, z: -190, y: 32, cp: 1 },
+    { x: -334, z: -190, y: 32, on: { lipR: 15 } },
+    // once round the giant, a lap down
+    { x: -490, z: -190, y: 30, r: 62, bank: 0 },
+    { x: -490, z: -66, y: 24.5, r: 62, bank: 0 },
+    { x: -428, z: -66, y: 20.5, on: { lipR: 13 }, cp: 1 },
+    { x: -366, z: -66, y: 16.5, r: 62, bank: 0 },
+    { x: -366, z: -190, y: 11, r: 62, bank: 0 },
+    { x: -460, z: -190, y: 9.8, on: { lipR: 0, w: 27 } },
+    { x: -530, z: -190, y: 9.5, cp: 1 },
+    // home through the moss
+    { x: -690, z: -190, y: 9, r: 105, bank: 1.7, on: { w: 29 } },
+    { x: -690, z: -60, y: 9 },
+    { x: -690, z: 70, y: 8.5, r: 105, bank: 1.7 },
+    { x: -560, z: 70, y: 8.5, on: { surf: 'grass', w: 29 }, cp: 1 },
+    { x: -500, z: 70, y: 8.5, on: { surf: 'tarmac', w: 26 } },
+    { x: -430, z: 70, y: 8.5, r: 120, bank: 1.4 },
+    { x: -330, z: 120, y: 9, r: 120, bank: 1.4 },
+    { x: -220, z: 120, y: 9, finish: 1 },
+    { x: -110, z: 120, y: 9 },
+  ],
+  pads: [
+    { x: 452, z: -20, u: 0, k: 1 },
+    { x: 156, z: -190, u: 0, k: 5, half: 13, up: 12 },
+    { x: -114, z: -190, u: 0, k: 5, half: 16, up: 12 },
+    { x: -540, z: 70, u: 0, k: 1 },
+  ],
+};
