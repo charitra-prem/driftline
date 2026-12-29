@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en" data-page="driftline-moved">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>Driftline</title>
+<style>body{margin:0;background:#070b14}</style>
+<script type="module">
+// Takes in what moved.js brings from the old address, then opens the game. Only from there: any other page could otherwise slip in its own player.
+const FROM = ['https://charitra-prem.github.io'], from = window.movedFrom || FROM, s = location.hash.slice(1); history.replaceState(null, '', location.pathname + location.search);
+const J = (t, d) => { try { return JSON.parse(t) ?? d; } catch { return d; } }, get = k => J(localStorage.getItem(k), null);
+try {
+  if (s && document.referrer && from.includes(new URL(document.referrer).origin)) {
+    const b = await (await fetch('data:application/octet-stream;base64,' + s.slice(1).replace(/-/g, '+').replace(/_/g, '/'))).blob(), old = JSON.parse(await new Response(s[0] === 'z' ? b.stream().pipeThrough(new DecompressionStream('gzip')) : b).text());
+    const here = get('driftline.net')?.key, then = J(old['driftline.net'], {})?.key, same = !here || here === then; // a player made at this address stays, with their name and settings
+    for (const [k, v] of Object.entries(old)) {
+      if (!k.startsWith('driftline.') || typeof v !== 'string') continue; const mine = localStorage.getItem(k); let put = v;
+      if (mine !== null) {
+        if (k.startsWith('driftline.best2.')) { if (!(J(v, {}).t < (get(k)?.t ?? Infinity))) continue; }
+        else if (k === 'driftline.maps') { const m = get(k) || [], ids = new Set(m.map(x => x.id)); put = JSON.stringify([...m, ...J(v, []).filter(x => !ids.has(x.id))].slice(0, 30)); }
+        else if (here) continue;
+      } else if (!same && (k === 'driftline.outbox' || k === 'driftline.net')) continue;
+      try { localStorage.setItem(k, put); } catch { /* no room left: the small and important things came first */ }
+    }
+  }
+} catch (e) { console.warn('could not take in the saved times', e); }
+location.replace('./' + location.search);
+</script>
+</html>

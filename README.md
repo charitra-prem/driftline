@@ -4,6 +4,8 @@ A time-trial racing game for Meta Quest, shown on one flat screen and played wit
 
 It is a plain static website with no build step. Any HTTPS web host can serve this folder as it is; `index.html` is the page to open in the Quest browser. To run it on a computer, start a local server in this folder (`npx serve`) and use the keyboard.
 
+It is online at https://charitraarora.com/driftline/, in Charitra's portfolio. GitHub Pages publishes `main`, and the small Cloudflare Worker in `site/` shows that at the portfolio's address, so a push to `main` is still all it takes. Only a change in `site/` needs publishing: `npx wrangler deploy` there. quiteacharacter.com/driftline/ leads to the same address, because a browser keeps names and times per address. Whoever opens the old github.io address is sent on with everything saved there (`moved.js`, `moved.html`). `node test/moved.mjs` checks all of it.
+
 - `js/tracks/` holds the tracks. `TRACKS.md` explains how to add one.
 - `js/physics.js` is the car. The tables at the top set the engine, turning, grip and drift. `node test/handling.mjs` prints how the car behaves next to numbers published for Trackmania's Stadium car (trackmania.wiki, and the notes in cheatoskar/trackmania-internals).
 - `js/themes.js` is the look of each place, `js/weather.js` the light, sky and air over it. `js/look.js` holds the materials of the new look, on for themes with `look: 1`, off when the address has `?old`. `js/world/lamps.js` puts up the floodlights, `js/world/air.js` is rain and snow. `node test/weather.mjs <folder> <track>` takes a picture in every weather.
