@@ -52,5 +52,5 @@ export function flags(group, g, at, cols) {
   if (!ix.length) return; const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); ge.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); ge.setAttribute('aF', new THREE.Float32BufferAttribute(q, 3)); ge.setIndex(ix);
   const m = new THREE.Mesh(ge, mat({ vertexColors: true, side: THREE.DoubleSide, vs: `attribute vec3 aF;uniform float uTime,uWind;varying vec3 vW,vC,vN;void main(){float t=aF.x,g=.35+.65*min(uWind,2.),s=uTime*3.4+aF.z-t*3.2+aF.y*1.8,w=sin(s)*.17*g*t;vec2 d=normalize(vec2(.92,.38)),e=vec2(-d.y,d.x);vec3 p=position;p.xz+=d*t+e*(w+.10*t*t);
     vec2 n=normalize(e+d*cos(s)*.55*g);vN=vec3(n.x,.08*sin(s),n.y);vC=color;vW=p;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`, fs: `varying vec3 vW,vC,vN;void main(){vec3 n=normalize(vN),v=cameraPosition-vW;if(dot(n,v)<0.)n=-n;float sh=shadowS(vW,n);gl_FragColor=vec4(enc(haze(lit(vC,n,vW,.2,.03,1.,sh)+vC*uSunCol*.28*sat(-dot(n,uSun))*sh,vW)),0.);}` }));
-  m.frustumCulled = false; m.renderOrder = 9; m.userData.noShadow = true; group.add(m);
+  m.frustumCulled = false; m.renderOrder = 9; m.userData.noShadow = true; m.userData.cloth = true; group.add(m);
 }

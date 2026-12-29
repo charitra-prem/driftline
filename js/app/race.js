@@ -4,13 +4,14 @@ import { lostTime, through } from '../track.js';
 import { camS } from './camera.js';
 import { cfg, g, input, snd, store } from './core.js';
 import { GR, lapDone, snap } from './ghosts.js';
+import { mend } from './knock.js';
 import { car, def, fx, land, medalOf, path, pilot, targetMedal, world } from './load.js';
 
 export const prev = { p: [0, 0, 0], q: [0, 0, 0, 1] }; export const sim = { acc: 0, ctl: { steer: 0, gas: 0, brake: 0 } }; // acc: time not simulated yet, ctl: what the player holds now
 export function place(c, i, v) { const o = path.S[i]; c.s = o.s; c.reset([o.x, o.y, o.z], o.f, o.u, v); }
 export function syncPrev() { prev.p = car.p.slice(); prev.q = car.q.slice(); }
-export function startRun(first) { g.intro = first; place(car, path.startI); syncPrev(); g.state = 'count'; g.count = first ? 3 : 1.5; g.lastBeep = 99; g.time = 0; g.cpDone = 0; g.splits = []; g.split = null; g.splitT = 0; g.goT = 0; g.rec2 = []; g.steps = 0; g.saved = null; g.savedT = 0; g.hint = null; g.lost = 0; g.maxV = 0; fx.clear(); sim.acc = 0; camS.init = false; input.flush(); g.result = null; }
-export function respawn(standing) { const s = g.saved; if (!s) { startRun(false); return; } if (standing) place(car, s.i); else { car.reset([0, 0, 0], [0, 0, -1], [0, 1, 0]); Object.assign(car, structuredClone(s.state)); car.axes(); } syncPrev(); fx.breakMarks(); g.lost = 0; g.hint = null; camS.init = false; g.lastResp = g.time; snd.ui(1); }
+export function startRun(first) { mend(); g.intro = first; place(car, path.startI); syncPrev(); g.state = 'count'; g.count = first ? 3 : 1.5; g.lastBeep = 99; g.time = 0; g.cpDone = 0; g.splits = []; g.split = null; g.splitT = 0; g.goT = 0; g.rec2 = []; g.steps = 0; g.saved = null; g.savedT = 0; g.hint = null; g.lost = 0; g.maxV = 0; fx.clear(); sim.acc = 0; camS.init = false; input.flush(); g.result = null; }
+export function respawn(standing) { const s = g.saved; if (!s) { startRun(false); return; } mend(); if (standing) place(car, s.i); else { car.reset([0, 0, 0], [0, 0, -1], [0, 1, 0]); Object.assign(car, structuredClone(s.state)); car.axes(); } syncPrev(); fx.breakMarks(); g.lost = 0; g.hint = null; camS.init = false; g.lastResp = g.time; snd.ui(1); }
 function saveState(i) { const { p, v, q, w, steer, drift, driftDir, driftT, slip, speed, surf, rpm, gear, s, u, load } = car; g.saved = { i, state: structuredClone({ p, v, q, w, steer, drift, driftDir, driftT, slip, speed, surf, rpm, gear, s, u, load, boost: 0, air: 0, offroad: 0, flipped: 0 }) }; }
 function passGate(k) {
   const last = k >= path.cps.length; g.cpDone = k + 1; g.splits.push(g.time); const ref = g.rec?.s?.[k], f = g.rival; g.split = { f: f?.s[k] != null ? { n: f.name, d: g.time - f.s[k] } : null, t: g.time, d: ref != null ? g.time - ref : null, n: last ? 'Finish' : `Checkpoint ${k + 1} of ${path.cps.length}` }; g.splitT = 2.6;

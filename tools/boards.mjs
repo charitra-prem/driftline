@@ -19,7 +19,9 @@ function handling() {
   }
   return hash(log.join());
 }
-const H = handling(), out = {};
+// Changes that leave a clean lap exactly as it was keep the boards: new handling -> the handling the boards were started with. Check first that the computer driver's laps in test/golden.mjs are unchanged.
+const SAME = { xhzjad1dbdhhr: '1thboz4crwpsw' }; // version 72: wheels over the edge of the road, and crashes
+const now = handling(), H = SAME[now] || now, out = {}; if (SAME[now]) console.log(`handling ${now} shares the boards of ${H}`);
 for (const id of TRACKS) {
   const path = buildPath((await import(`../js/tracks/${id}.js`)).default), { S } = path, road = buildRoad(path); void road;
   const shape = [path.startI, path.finishI, path.cps, path.pads.map(p => [p.i, p.u, p.k, p.half]), S.map(o => [o.x, o.y, o.z, ...o.u, o.w, o.bump].map(v => round(v)).concat(o.surf, +o.gap, o.lip ? [-1, 1].map(s => o.lip[s] ? round(o.lip[s].len) : 0) : 0)), ...(S.some(o => o.rail) ? [S.map(o => +!!o.rail).join('')] : [])];

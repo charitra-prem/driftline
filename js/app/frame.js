@@ -13,6 +13,7 @@ import { isPhone, watch } from './phone.js';
 import { WEATHER } from '../weather.js';
 import { watchInvite } from './invite.js';
 import { getReady, wait } from './ready.js';
+import { knocks } from './knock.js';
 import { respawn, sim, startRun, step, syncPrev, watchLost } from './race.js';
 import { ULTRA, isComputer } from '../quality.js';
 import { NearShadows } from '../ultra.js';
@@ -37,7 +38,7 @@ export function frame(now, xf) {
     const run = shown || g.state === 'race' || g.state === 'finish'; if (run && !(shown && g.state === 'title')) { sim.acc += dt; let n = 0; while (sim.acc >= DT && n++ < 24) { syncPrev(); step(); sim.acc -= DT; } if (n >= 24) sim.acc = 0; } if (g.state === 'race') { watchLost(dt); g.progress = frac(car.s); }
     else if (g.state === 'count') g.progress = 0;
     const al = run ? clamp(sim.acc / DT, 0, 1) : 1, P = poseCar(shown ? film.now.step : run ? dt : 0, shown ? 1 : al, shown), C = shown || car; if (g.state === 'race' || g.state === 'count') showGhost(g.time); else if (g.state !== 'pause') { ghostV.root.visible = false; if (!shown) hideField(); }
-    if (shown) shoot(); else if (g.state !== 'pause') camera(dt, P, carV.root.quaternion); carV.root.visible = cfg.cam !== 2 || !!shown || g.state === 'finish'; if (run) { const q = shown ? film.now.step : dt; fx.drive(C, q); if (g.state === 'race' && car.drift && !g.wasDrift) input.tap('drift'); g.wasDrift = car.drift; if (g.state === 'race' && car.gear > g.wasGear) input.tap('gear'); g.wasGear = car.gear; } fx.update(shown ? film.now.step : run ? dt : 0, run ? C.boost : 0, C.boostK);
+    if (shown) shoot(); else if (g.state !== 'pause') camera(dt, P, carV.root.quaternion); carV.root.visible = cfg.cam !== 2 || !!shown || g.state === 'finish'; if (run) { const q = shown ? film.now.step : dt; fx.drive(C, q); if (g.state === 'race' && car.drift && !g.wasDrift) input.tap('drift'); g.wasDrift = car.drift; if (g.state === 'race' && car.gear > g.wasGear) input.tap('gear'); g.wasGear = car.gear; } fx.update(shown ? film.now.step : run ? dt : 0, run ? C.boost : 0, C.boostK); if (run && !shown) knocks(dt);
     snd.car(C, shown ? !!film.show : g.state === 'race' || g.state === 'count' || g.state === 'finish'); snd.music(g.state === 'race' ? clamp(car.speed / 90, .15, 1) : .2); stepPace(g.state === 'title' ? 3 : g.state === 'count' ? 1.5 : .7);
     U.uTime.value = g.t; cam.updateMatrixWorld(); near?.update(r, world, cam.position, cam.getWorldDirection(v2).setY(0).normalize()); world.update(cam.position, g.t, cam);
     r.info.reset(); shC.fit(P, 4.2, 14); shScene.add(carV.root); carV.root.updateMatrixWorld(true); fx.flames.forEach(f => { f.userData.v = f.visible; f.visible = false; }); shC.render(r, shScene); fx.flames.forEach(f => { f.visible = f.userData.v; }); scene.add(carV.root);

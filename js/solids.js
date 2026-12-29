@@ -1,10 +1,22 @@
 // What the car can't pass through: posts, tree trunks, stands, boards, and raised roads from the side and from below.
 // js/world/ registers the shapes while it builds them. hit(car) runs after each step of physics.js and only acts when the car's body touches one,
 // so driving on the road is exactly what it is without this file. test/solid.mjs checks both.
-const SCRAPE = .45, CELL = 8, HALF = [1.02, .62, 2.2], LIFT = .3; // SCRAPE: friction along what it hits; half the car's body, and how far its middle is above car.p
+import { DT } from './physics.js';
+const CELL = 8, HALF = [1.02, .62, 2.2], LIFT = .3; // half the car's body, and how far its middle is above car.p
+// A crash: SCRAPE is friction along what it hits (less on thin things, the car slips round them), TURN how hard the car is to turn (for each kg, m²),
+// BACK the part of the speed that comes back from a wall, at most BACK_MAX m/s. DAZE: for how long the tyres have no grip after the hardest crash (s)
+const SCRAPE = .28, SCRAPE_THIN = .1, TURN = 1.95, BACK = .12, BACK_MAX = 4, DAZE = .55;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+// Light things give way when they are hit harder than GIVE m/s: the car goes on, that many m/s slower. js/app/knock.js throws them aside in the picture.
+const LIGHT = { 'corner board': 7, flag: 4, 'candy cane': 4, present: 3, snowman: 5 }, GIVE = 5;
+// Bushes: the car ploughs through, slowed by this much (m/s²). It takes about 80 km/h to come out on the other side of a bush
+const LEAVES = 90;
 export class Solids {
-  constructor() { this.list = []; this.grid = new Map(); }
+  constructor() { this.list = []; this.grid = new Map(); this.down = []; } // down: light things that were knocked over in this run
+  // everything stands again
+  mend() { for (const o of this.down) o.down = false; this.down.length = 0; }
+  // o and what belongs to it, like the legs of a board. knocked(parts, velocity of the car) shows it
+  knock(o, v) { const m = q => q.k === 0 ? [q.x, q.z] : q.k === 1 ? [(q.a[0] + q.b[0]) / 2, (q.a[2] + q.b[2]) / 2] : [q.c[0], q.c[2]], a = m(o), far = o.name === 'corner board' ? 4.3 : o.name === 'candy cane' ? 2 : .1, all = this.list.filter(q => q.name === o.name && Math.hypot(m(q)[0] - a[0], m(q)[1] - a[1]) < far); for (const q of all) { q.down = true; this.down.push(q); } this.knocked?.(all, v.slice()); }
   put(o, lo, hi) { // lo and hi: the shape's extent seen from above
     const e = 2.6; this.list.push(o); for (let x = Math.floor((lo[0] - e) / CELL); x <= Math.floor((hi[0] + e) / CELL); x++) for (let z = Math.floor((lo[1] - e) / CELL); z <= Math.floor((hi[1] + e) / CELL); z++) { const k = x * 8192 + z; let a = this.grid.get(k); if (!a) this.grid.set(k, a = []); a.push(o); } return o;
   }
@@ -28,7 +40,7 @@ export class Solids {
   // The deepest touch between the car and one shape: direction that frees the car, and how far. null when apart
   touch(o, C, A, v) {
     if (o.k === 2) {
-      let best = 1e9, n = null; const d = [C[0] - o.c[0], C[1] - o.c[1], C[2] - o.c[2]], s = o.slab; if (s && dot(d, o.ax[1]) > o.h[1] - (Math.abs(o.ax[1][1]) < .6 ? 0 : .45)) return null; // on or above the road: that is for physics.js
+      let best = 1e9, n = null; const d = [C[0] - o.c[0], C[1] - o.c[1], C[2] - o.c[2]], s = o.slab; if (s && dot(d, o.ax[1]) + LIFT * (1 - dot(A[1], o.ax[1])) > o.h[1] - (Math.abs(o.ax[1][1]) < .6 ? 0 : .2)) return null; // on or above the road: that is for physics.js
       for (let i = 0; i < 6; i++) {
         const own = i > 2, a = own ? A[i - 3] : o.ax[i], p = dot(d, a); let R = own ? HALF[i - 3] : o.h[i]; for (let k = 0; k < 3; k++) R += own ? Math.abs(dot(o.ax[k], a)) * o.h[k] : Math.abs(dot(A[k], a)) * HALF[k];
         const pen = R - Math.abs(p); if (pen <= 0) return null; if (own && s) continue; if (s && (i === 1 ? p > 0 : !s[(i === 0 ? 0 : 2) + (p > 0 ? 1 : 0)])) continue;
@@ -50,23 +62,39 @@ export class Solids {
   // a thin thing at (x, z) in the car's own frame: straight on it stops the car, off centre the nose slides round it
   away(x, z, u, w, r, vz) {
     if (u > 0 && w > 0) { const l = Math.hypot(u, w); return [-Math.sign(x) * u / l, -Math.sign(z) * w / l, r - l]; }
-    if (u > w) return [-Math.sign(x || 1), 0, r - u]; const k = r < .8 && Math.abs(vz) > 3 ? .35 * clamp(x / HALF[0], -1, 1) : 0, l = Math.hypot(k, 1); return [-k / l, -Math.sign(z || 1) / l, (r - w) * l];
+    if (u > w) return [-Math.sign(x || 1), 0, r - u]; const k = r < 1.4 && Math.abs(vz) > 3 ? (x < 0 ? -1 : 1) * (.45 + .35 * Math.min(1, Math.abs(x) / HALF[0])) : 0, l = Math.hypot(k, 1); return [-k / l, -Math.sign(z || 1) / l, (r - w) * l];
+  }
+  // Where on the car it was hit, sideways and lengthways from its middle
+  spot(o, n, C, A) {
+    return [0, 2].map(k => { const a = A[k], H = HALF[k], e = q => (q[0] - C[0]) * a[0] + (q[1] - C[1]) * a[1] + (q[2] - C[2]) * a[2]; let lo, hi;
+      if (o.k === 0) lo = hi = (o.x - C[0]) * a[0] + (o.z - C[2]) * a[2]; else if (o.k === 1) { lo = Math.min(e(o.a), e(o.b)); hi = Math.max(e(o.a), e(o.b)); } else { const m = e(o.c), w = Math.abs(dot(o.ax[0], a)) * o.h[0] + Math.abs(dot(o.ax[1], a)) * o.h[1] + Math.abs(dot(o.ax[2], a)) * o.h[2]; lo = m - w; hi = m + w; }
+      lo = clamp(lo, -H, H); hi = clamp(hi, -H, H); return (lo + hi) / 2 + clamp(-dot(n, a) / .2, -1, 1) * (hi - lo) / 2; });
+  }
+  // The crash itself. The thing stands still and the car is heavy: speed straight into it is lost, speed along it stays, less some friction. A hit off the middle
+  // turns the car instead of stopping it. Everything grows with the speed, and the car never comes back from a wall like a ball.
+  crash(car, o, n, C, A) {
+    const v = car.v, w = car.w, U = A[1], [x, z] = this.spot(o, n, C, A), r = A[0].map((t, k) => t * x + A[2][k] * z), spin = dot(w, U), arm = (r[1] * n[2] - r[2] * n[1]) * U[0] + (r[2] * n[0] - r[0] * n[2]) * U[1] + (r[0] * n[1] - r[1] * n[0]) * U[2];
+    const speed = Math.hypot(...v), vn = dot(v, n) + spin * arm; if (vn >= 0) return; const road = o.name === 'road', thin = o.k === 0 ? o.r < 1.4 : o.k === 1, back = road || vn > -4 ? 0 : Math.min(BACK * -vn, BACK_MAX);
+    const light = LIGHT[o.name], gives = light && vn < -GIVE, J = gives ? Math.min(light, -vn) : (back - vn) / (1 + arm * arm / TURN), t = v.map((q, k) => q - n[k] * dot(v, n)), slide = Math.hypot(...t), rub = slide > .01 ? Math.min(1, (thin || road ? SCRAPE_THIN : SCRAPE) * J / slide) : 0, up = v[1];
+    for (let k = 0; k < 3; k++) v[k] += n[k] * J - t[k] * rub; if (v[1] > 0) v[1] = Math.min(v[1], Math.max(0, up)); // never thrown up
+    const now = Math.hypot(...v); if (now > speed) for (let k = 0; k < 3; k++) v[k] *= speed / now;
+    const turn = clamp(spin + J * arm / TURN, -6, 6) - spin; for (let k = 0; k < 3; k++) w[k] += U[k] * turn; car.scrape = 1;
+    if (J > 2.5 || gives) { car.impact = Math.max(car.impact, Math.min(1, J / 22)); if (gives) { this.knock(o, v); return; } car.drift = false; if (!road && J > 5) car.stun = Math.max(car.stun, DAZE * Math.min(1, J / 45)); }
   }
   // wedged between several things: free it from each in turn, a few times over
-  hit(car, ground) { let n = 0; for (let i = 0; i < 4; i++) { const k = this.once(car, ground); n += k; if (k < 2) break; } return n; }
+  hit(car, ground) { let n = 0; for (let i = 0; i < 12; i++) { const k = this.once(car, ground); n += k; if (k < 2) break; } return n; }
   once(car, ground) {
     const near = this.grid.get(Math.floor(car.p[0] / CELL) * 8192 + Math.floor(car.p[2] / CELL)); if (!near) return 0; const R = car.R, A = [[R[0], R[1], R[2]], [R[3], R[4], R[5]], [R[6], R[7], R[8]]], p = car.p, v = car.v; let n = 0;
     for (const o of near) {
+      if (o.down) continue;
       const C = [p[0] + R[3] * LIFT, p[1] + R[4] * LIFT, p[2] + R[5] * LIFT]; if (C[1] - 2.4 > o.y1 || C[1] + 2.4 < o.y0) continue; const tall = Math.abs(R[1]) * HALF[0] + Math.abs(R[4]) * HALF[1] + Math.abs(R[7]) * HALF[2]; if (C[1] - tall > o.y1 || C[1] + tall < o.y0) continue;
       let q = this.touch(o, C, A, v); if (!q) continue;
+      if (o.name === 'bush') { const l = Math.hypot(v[0], v[2]), m = Math.max(0, 1 - LEAVES * DT / Math.max(l, .1)); if (l > 3) { v[0] *= m; v[2] *= m; car.scrape = 1; } continue; }
       if (o.k === 0 && v[1] < 0 && o.y1 - C[1] + tall < .4 && o.y1 > ground(p[0], p[2]) + .5) q = { n: [0, 1, 0], d: o.y1 - C[1] + tall }; // came down on top of it
       if (q.n[1] < -.5 && p[1] < ground(p[0], p[2]) + 1.1) { const l = Math.hypot(v[0], v[2]); if (l > .5) q = { n: [-v[0] / l, 0, -v[2] / l], d: Math.min(.5, l * .006) }; } // no room below: it is stuck under something and goes back
       if (Math.abs(q.n[1]) < .6) { const l = Math.hypot(q.n[0], q.n[2]); q = { n: [q.n[0] / l, 0, q.n[2] / l], d: q.d / l }; } // a leaning car is not lifted or pressed down
-      const up = v[1]; n++; const m = Math.min(q.d, .8); for (let k = 0; k < 3; k++) p[k] += q.n[k] * m; const vn = dot(v, q.n); if (vn >= 0) continue;
-      // Heavy, not springy: all speed into the thing is gone, and what is left scrapes along it. The harder the hit, the more of that goes too. The nose turns a little along the surface.
-      const speed = Math.hypot(...v), t = v.map((x, k) => x - q.n[k] * vn), slide = Math.hypot(...t), head = -vn / Math.max(speed, .1), left = slide > .01 ? Math.max(0, slide - SCRAPE * -vn) * (1 - .35 * head * head) / slide : 0; for (let k = 0; k < 3; k++) v[k] = t[k] * left; if (v[1] > 0) v[1] = Math.min(v[1], Math.max(0, up)); // never thrown up
-      const x = dot(q.n, A[0]), z = dot(q.n, A[2]), arm = z > .3 ? -1 : z < -.3 ? 1 : 0, spin = clamp(arm * x * -vn * .05, -.8, .8); // z > 0: pushed back, so the nose was hit
-      for (let k = 0; k < 3; k++) car.w[k] = car.w[k] * .8 + A[1][k] * spin; if (vn < -2.5) { car.impact = Math.max(car.impact, Math.min(1, -vn / 22)); car.drift = false; } car.scrape = 1;
+      const side = o.name === 'road'; n++; const m = Math.min(q.d, side ? .15 : .8); for (let k = 0; k < 3; k++) p[k] += q.n[k] * m; // beside a road the car is moved off gently
+      this.crash(car, o, q.n, C, A);
     }
     return n;
   }

@@ -4,6 +4,9 @@ export const DT = 1 / 200;
 const G = 25;
 export const WHEELS = [[-0.86, -1.42], [0.86, -1.42], [-0.9, 1.3], [0.9, 1.3]]; // x, z (front is -z): FL FR RL RR
 const TOP = 0.35, RIDE = 0.52, TRAVEL = 0.24;
+// Edges: a wheel that meets ground much higher than where it was, like the road beside the grass, climbs up to it in a moment instead of being thrown up.
+// STEP: what counts as an edge (m, more when fast), CLIMB: how fast it goes up (m/s), REACH: how far above itself a wheel beside the road finds the road. Higher edges are walls, see solids.js.
+const STEP = 0.1, CLIMB = 5, REACH = 0.3, SAG = 0.07, h2 = { hit: false }; // SAG: how much a side that hangs over the edge sinks (m)
 
 // Tuned against published measurements of Trackmania's Stadium car (test/handling.mjs prints both side by side).
 // Per surface: pull = engine multiplier, grip = share of the road's cornering limit, slide = cornering accel (m/s²) at full
@@ -46,7 +49,7 @@ export class Car {
   constructor(collider, terrainH) {
     this.col = collider; this.terrainH = terrainH || (() => -1e3);
     this.p = [0, 0, 0]; this.v = [0, 0, 0]; this.q = [0, 0, 0, 1]; this.w = [0, 0, 0];
-    this.R = new Float64Array(9); this.susp = [0, 0, 0, 0]; this.contact = [0, 0, 0, 0]; this.wsurf = [0, 0, 0, 0];
+    this.R = new Float64Array(9); this.susp = [0, 0, 0, 0]; this.contact = [0, 0, 0, 0]; this.wsurf = [0, 0, 0, 0]; this.last = [0, 0, 0, 0]; this.rise = [0, 0, 0, 0];
     this.wpos = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]; this.hit = { hit: false }; this.n = [0, 1, 0];
     this.reset([0, 0, 0], [0, 0, -1], [0, 1, 0]);
   }
@@ -55,7 +58,7 @@ export class Car {
     this.v = v ? v.slice() : [0, 0, 0]; this.w = [0, 0, 0];
     const r = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]];
     this.q = quatFromAxes(r, u, [-f[0], -f[1], -f[2]]);
-    Object.assign(this, { steer: 0, drift: false, hold: 0, glide: 0, steerT: 0, steerDir: 0, freeT: 1, armed: 0, pressed: false, pressT: 9, landT: 9, rev: false, caught: false, ease: 0, icy: 0, slip: 0, boost: 0, boostA: 0, boostK: 0, speed: 0, surf: 0, grounded: 0, air: 0, rpm: 0, gear: 1, shift: 0, s: this.s ?? 0, u: 0, offroad: 0, impact: 0, scrape: 0, landed: 0, brakeOn: 0, gas: 0, load: G, flipped: 0, padT: 0, fx: 0, fxT: 0, fxV: 0, slipPow: 0, throttle: 0 });
+    Object.assign(this, { steer: 0, drift: false, hold: 0, glide: 0, steerT: 0, steerDir: 0, freeT: 1, armed: 0, pressed: false, pressT: 9, landT: 9, rev: false, caught: false, ease: 0, icy: 0, slip: 0, boost: 0, boostA: 0, boostK: 0, speed: 0, surf: 0, grounded: 0, air: 0, rpm: 0, gear: 1, shift: 0, s: this.s ?? 0, u: 0, offroad: 0, impact: 0, scrape: 0, landed: 0, brakeOn: 0, gas: 0, load: G, flipped: 0, padT: 0, fx: 0, fxT: 0, fxV: 0, slipPow: 0, throttle: 0, stun: 0, edge: 0, tip: 0 }); this.last.fill(0); this.rise.fill(0);
     this.axes();
   }
   axes() {
@@ -86,7 +89,7 @@ export class Car {
     this.steer += clamp(st - this.steer, -rate * dt, rate * dt); this.gas = input.gas; this.brakeOn = input.brake;
     const rx = R[0], ry = R[1], rz = R[2], ux = R[3], uy = R[4], uz = R[5], bx = R[6], by = R[7], bz = R[8];
     let ax = 0, ay = -G, az = 0, tx = 0, ty = 0, tz = 0, hits = 0, nx = 0, ny = 0, nz = 0, surfVote = null, deep = 0, roadS = -1, roadU = 0, push = 0;
-    const K = 118, C = 9.5;
+    const K = 118, C = 9.5, step = STEP + 0.0015 * this.speed; // fast on a curved wall the ground also comes up quickly
     for (let i = 0; i < 4; i++) {
       const lx = WHEELS[i][0], lz = WHEELS[i][1];
       const ox = rx * lx + bx * lz, oy = ry * lx + by * lz, oz = rz * lx + bz * lz; // lever arm at body height
@@ -97,11 +100,14 @@ export class Car {
       else if (uy > 0.3) { // landscape height field
         const ty0 = this.terrainH(wx, wz), d = (wy - ty0) / uy;
         if (d < L) { t = d; const e = 0.8; hnx = (this.terrainH(wx - e, wz) - this.terrainH(wx + e, wz)) / (2 * e); hnz = (this.terrainH(wx, wz - e) - this.terrainH(wx, wz + e)) / (2 * e); const l = Math.hypot(hnx, 1, hnz); hnx /= l; hny = 1 / l; hnz /= l; sf = 6; }
+        if (sf === 6 && this.col.ray(wx + ux * REACH, wy + uy * REACH, wz + uz * REACH, -ux, -uy, -uz, REACH, this.hit).hit) { h.t -= REACH; t = h.t; hnx = h.nx; hny = h.ny; hnz = h.nz; sf = h.surf; } // the road beside it, just out of reach
       }
-      if (t > L) { this.contact[i] = 0; this.susp[i] += (-TRAVEL * 0.5 - this.susp[i]) * 0.06; this.wsurf[i] = -1; continue; }
-      const c = TOP + RIDE - t; // + compressed
+      if (t > L) { this.contact[i] = 0; this.susp[i] += (-TRAVEL * 0.5 - this.susp[i]) * 0.06; this.wsurf[i] = -1; this.last[i] = -TRAVEL * 0.5; this.rise[i] = 0; continue; }
+      let c = TOP + RIDE - t; // + compressed
       const vx = v[0] + w[1] * oz - w[2] * oy, vy = v[1] + w[2] * ox - w[0] * oz, vz = v[2] + w[0] * oy - w[1] * ox;
       const vn = vx * hnx + vy * hny + vz * hnz;
+      const jump = c - this.last[i] + vn * dt; this.last[i] = c; if (jump > step) { this.rise[i] += jump; this.edge = 0.25; } else if (jump < -step) this.rise[i] = 0;
+      if (this.rise[i] > 0) { this.rise[i] = Math.max(0, this.rise[i] - Math.min(CLIMB, this.rise[i] / 0.07 + 0.2) * dt); c -= this.rise[i]; }
       let F = G / 4 + K * c - C * vn; if (c > TRAVEL * 0.6) F += (c - TRAVEL * 0.6) * 900; if (F < 0) F = 0;
       ax += hnx * F; ay += hny * F; az += hnz * F;
       const fx = ux * F, fy = uy * F, fz = uz * F; tx += oy * fz - oz * fy; ty += oz * fx - ox * fz; tz += ox * fy - oy * fx;
@@ -110,6 +116,16 @@ export class Car {
       const wp = this.wpos[i], tt = Math.max(0, t); wp[0] = wx - ux * tt; wp[1] = wy - uy * tt; wp[2] = wz - uz * tt;
       if (surfVote === null || i >= 2) surfVote = sf; if (h.hit && sf < 6) { roadS = h.s; roadU = h.u; }
     }
+    // One side over the edge of a raised road. While the middle of the car is above the road it rests on its floor, a little tilted. Once the middle is past the edge it tips and slides off.
+    let tip = 0;
+    const side = this.col.path?.S[Math.round(roadS / 2)]; if (hits && hits < 4 && surfVote < 6 && (!side || Math.abs(roadU) > side.w / 2 - 3)) for (const a of [0, 2]) { // only at the sides, not at the end of a ramp
+      const l = this.contact[a], i = l ? a + 1 : a, j = l ? a : a + 1; if (this.contact[i] || !this.contact[j] || this.wsurf[j] > 5) continue;
+      const lx = WHEELS[i][0], lz = WHEELS[i][1], ox = rx * lx + bx * lz, oy = ry * lx + by * lz, oz = rz * lx + bz * lz, wx = p[0] + ox + ux * TOP, wy = p[1] + oy + uy * TOP, wz = p[2] + oz + uz * TOP; if (this.col.ray(wx, wy, wz, -ux, -uy, -uz, 3, h2).hit) continue; // just a wheel in the air
+      const g = this.col.ray(p[0] + bx * lz + ux * TOP, p[1] + by * lz + uy * TOP, p[2] + bz * lz + uz * TOP, -ux, -uy, -uz, 3, h2); if (!g.hit) { tip++; this.edge = 0.25; continue; }
+      const q = this.wpos[j], k = ux * g.nx + uy * g.ny + uz * g.nz, t = ((wx - q[0]) * g.nx + (wy - q[1]) * g.ny + (wz - q[2]) * g.nz) / Math.max(k, 0.3), c = TOP + RIDE - t - SAG, vx = v[0] + w[1] * oz - w[2] * oy, vy = v[1] + w[2] * ox - w[0] * oz, vz = v[2] + w[0] * oy - w[1] * ox, F = Math.min(120, Math.max(0, G / 4 + K * c - C * (vx * g.nx + vy * g.ny + vz * g.nz)));
+      ax += g.nx * F; ay += g.ny * F; az += g.nz * F; const fx = ux * F, fy = uy * F, fz = uz * F; tx += oy * fz - oz * fy; ty += oz * fx - ox * fz; tz += ox * fy - oy * fx; push += F; this.edge = 0.25;
+    }
+    if (tip) this.tip = Math.min(1, this.tip + dt * 5); else if (this.tip) this.tip = hits ? Math.max(0, this.tip - dt * 5) : this.tip;
     this.load += (push - this.load) * 0.1;
     // bump stop
     if (hits) {
@@ -129,8 +145,11 @@ export class Car {
 
     // --- tyres ---------------------------------------------------------------
     const T = TYRE[this.surf] || TYRE[0]; let vmag = Math.hypot(v[0], v[1], v[2]); this.throttle = 0;
-    if (hits >= 1) {
-      const load = clamp(this.load / G, 0, 3.2), tyres = this.surf === 2 ? (this.icy = 1) : (this.icy = this.surf === 3 ? 0 : Math.max(0, this.icy - dt)), cold = this.surf === 2 ? 1 : 1 - 0.45 * tyres, grip = cold * (0.35 + 0.65 * Math.min(load, 1)) * (1 + 0.42 * Math.max(0, load - 1)) * Math.min(1, hits / 2);
+    if (hits >= 1 && this.stun > 0) { // just after a crash: the tyres have let go, the car slides and turns the way the crash threw it
+      const sp = vmag, k = Math.max(0, 1 - 8 * dt / Math.max(sp, 0.1)); v[0] *= k; v[2] *= k; wu *= Math.exp(-1.5 * dt); const kd = Math.exp(-7 * dt); wr *= kd; wb *= kd; this.drift = false; this.glide = 0; this.slip = 0; this.speed = sp; this.vf = -(v[0] * bx + v[1] * by + v[2] * bz); this.slipPow = Math.min(1, sp / 20);
+      wr += ((uy * nz - uz * ny) * rx + (uz * nx - ux * nz) * ry + (ux * ny - uy * nx) * rz) * 46 * dt; wb += ((uy * nz - uz * ny) * bx + (uz * nx - ux * nz) * by + (ux * ny - uy * nx) * bz) * 46 * dt;
+    } else if (hits >= 1) {
+      const load = clamp(this.load / G, 0, 3.2), tyres = this.surf === 2 ? (this.icy = 1) : (this.icy = this.surf === 3 ? 0 : Math.max(0, this.icy - dt)), cold = this.surf === 2 ? 1 : 1 - 0.45 * tyres, grip = cold * (0.35 + 0.65 * Math.min(load, 1)) * (1 + 0.42 * Math.max(0, load - 1)) * Math.min(1, hits / 2) * (1 - 0.9 * this.tip);
       // axes in the contact plane
       let d = -(bx * nx + by * ny + bz * nz), fx = -bx - nx * d, fy = -by - ny * d, fz = -bz - nz * d, l = Math.hypot(fx, fy, fz) || 1; fx /= l; fy /= l; fz /= l;
       const sx = fy * nz - fz * ny, sy = fz * nx - fx * nz, sz = fx * ny - fy * nx; // right
@@ -202,7 +221,7 @@ export class Car {
       const gn = G * ny; ax += (nx * -gn + 0) * 0; ay += 0; const along = -G * fy; ax -= fx * along * 0.35; ay -= fy * along * 0.35; az -= fz * along * 0.35;
       // hold the body to the road
       const ex = uy * nz - uz * ny, ey = uz * nx - ux * nz, ez = ux * ny - uy * nx;
-      wr += (ex * rx + ey * ry + ez * rz) * 46 * dt; wb += (ex * bx + ey * by + ez * bz) * 46 * dt; const kd = Math.exp(-7 * dt); wr *= kd; wb *= kd;
+      wr += (ex * rx + ey * ry + ez * rz) * 46 * (1 - 0.6 * this.tip) * dt; wb += (ex * bx + ey * by + ez * bz) * 46 * (1 - 0.6 * this.tip) * dt; const kd = Math.exp(-7 * dt); wr *= kd; wb *= kd;
       // aero: presses on when fast (keeps crests and loops glued)
       const df = Math.min(9, sp * sp * 0.0016); ax -= nx * df; ay -= ny * df; az -= nz * df;
       this.slipPow = this.drift || ab > 0.15 ? Math.min(1, ab / 0.5) * Math.min(1, sp / 25) : input.brake > 0.3 && sp > 10 ? 0.5 * input.brake : 0;
@@ -223,16 +242,19 @@ export class Car {
     if (this.boost > 0) { this.boost -= dt; if (this.boostTo) { const a = clamp((this.boostTo - this.speed) / Math.max(this.boost, 0.08), 0, 320); ax -= bx * a; ay -= by * a; az -= bz * a; } } // a pad from a recorded drive brings the car to the speed it gave there
     if (this.boost > 0 && !this.boostTo) { const a = this.boostA * clamp(this.boost * 2.5, 0, 1) * clamp((135 - this.speed) / 40, 0, 1); if (hits) { ax -= bx * a; ay -= by * a; az -= bz * a; } }
 
+    if (this.stun > 0) this.stun -= dt;
     if (this.fx) { if (this.fx === 3) ay += FLOAT; this.fxT -= dt; if (this.fxT <= 0) this.fx = 0; }
     v[0] += ax * dt; v[1] += ay * dt; v[2] += az * dt;
     p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt;
+    if (this.edge > 0) this.edge -= dt;
     // body against walls and road
     this.scrape = Math.max(0, this.scrape - dt * 6);
     for (let i = 0; i < 6; i++) {
       const lx = i < 4 ? WHEELS[i][0] * 0.82 : 0, lz = i < 4 ? Math.sign(WHEELS[i][1]) * 1.75 : i === 4 ? 0.1 : 1.6, ly = i < 4 ? 0.3 : 0.62, r = i < 4 ? 0.34 : 0.3;
       const ox = rx * lx + ux * ly + bx * lz, oy = ry * lx + uy * ly + by * lz, oz = rz * lx + uz * ly + bz * lz;
       this.col.sphere(p[0] + ox, p[1] + oy, p[2] + oz, r, (cx, cy, cz, dep, wall) => {
-        const e = Math.min(dep, 0.5) * 0.7; p[0] += cx * e; p[1] += cy * e; p[2] += cz * e;
+        if (!wall && this.edge > 0 && dep > r + 0.1) return; // beside or under the road, not on it
+        const e = !wall && this.edge > 0 ? Math.min(dep * 0.7, CLIMB * dt) : Math.min(dep, 0.5) * 0.7; p[0] += cx * e; p[1] += cy * e; p[2] += cz * e;
         const vn = v[0] * cx + v[1] * cy + v[2] * cz; if (vn >= 0) return;
         const j = -vn * (wall ? 1.12 : 1.05); v[0] += cx * j; v[1] += cy * j; v[2] += cz * j;
         if (wall) { const t0 = Math.hypot(v[0], v[1], v[2]); if (t0 > 3) { const k = Math.sqrt(t0 * t0 + 0.4 * vn * vn) / t0; v[0] *= k; v[1] *= k; v[2] *= k; } } // a glancing wall turns you more than it stops you
