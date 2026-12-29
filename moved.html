@@ -5,7 +5,7 @@
 <style>body{margin:0;background:#070b14}</style>
 <script type="module">
 // Takes in what moved.js brings from the old address, then opens the game. Only from there: any other page could otherwise slip in its own player.
-const FROM = ['https://charitra-prem.github.io', 'https://chatiaro.github.io', 'https://quiteacharacter-dev.github.io'], from = window.movedFrom || FROM, s = location.hash.slice(1); history.replaceState(null, '', location.pathname + location.search);
+const FROM = ['https://charitra-prem.github.io', 'https://quiteacharacter-dev.github.io'], from = window.movedFrom || FROM, s = location.hash.slice(1); history.replaceState(null, '', location.pathname + location.search);
 const J = (t, d) => { try { return JSON.parse(t) ?? d; } catch { return d; } }, get = k => J(localStorage.getItem(k), null);
 try {
   if (s && document.referrer && from.includes(new URL(document.referrer).origin)) {

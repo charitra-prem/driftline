@@ -4,8 +4,8 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "observability": { "enabled": true },
-  // where GitHub Pages publishes the game. The account is about to be renamed: the second address answers from then on, and the first must go
-  "vars": { "FROM": ["https://chatiaro.github.io/driftline/", "https://quiteacharacter-dev.github.io/driftline/"] },
+  // where GitHub Pages publishes the game. A list of addresses works too: the next one is asked when the first has nothing, for a move without a gap
+  "vars": { "FROM": "https://quiteacharacter-dev.github.io/driftline/" },
   "routes": [
     { "pattern": "charitraarora.com/driftline*", "zone_name": "charitraarora.com" },
     { "pattern": "www.charitraarora.com/driftline*", "zone_name": "charitraarora.com" },
