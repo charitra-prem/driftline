@@ -1,4 +1,4 @@
-// The game moved from charitra-prem.github.io to charitraarora.com. A browser keeps names, times and maps per address, so whoever
+// The game moved from its first address on github.io to charitraarora.com. A browser keeps names, times and maps per address, so whoever
 // opens the old address is sent on with everything saved here, to the same place (invite, track). moved.html takes it in over there.
 // It travels behind the # of the address, which browsers never send to a server. The copy here stays, so nothing is lost if it goes wrong.
 const NEW = window.movedTo || 'https://charitraarora.com/driftline/', MOST = 1.4e6; // browsers refuse addresses above about 2 million letters
