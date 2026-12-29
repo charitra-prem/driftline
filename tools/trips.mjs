@@ -2,7 +2,7 @@
 // node tools/trips.mjs <name> <out.png> [width], then: python3 -c "from PIL import Image;Image.open('out.png').convert('RGB').save('assets/sky/<name>.webp',quality=90,method=6)"
 // Like tools/nebula.mjs: the upper half of the sky, stored as c = L / (1 + L). The sun stands at AT and at the height H, which js/weather.js repeats.
 import { createRequire } from 'module'; import fs from 'fs'; const { chromium } = createRequire('/opt/node-tools/node_modules/')('playwright');
-const [,, name = 'spores', out = name + '.png', W = 4096] = process.argv, AT = .5, TILE = 256, H = { spores: 16, prism: 20, poster: 17 }[name];
+const [,, name = 'spores', out = name + '.png', W = 4096] = process.argv, AT = .5, TILE = 256, H = { spores: 16, prism: 20, poster: 17, op: 24, city: 11, deep: 52, eyes: 21 }[name];
 const HEAD = `#version 300 es
 precision highp float;out vec4 o;uniform vec2 off,size;const float PI=3.14159265;
 float h3(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
@@ -61,6 +61,32 @@ const SKY = {
    for(int l=0;l<3;l++){float fl=float(l),F=(5.+fl*3.),u=az/(2.*PI)*F*2.+fl*3.7,top=0.;for(int j=-1;j<=1;j++){float i=floor(u)+float(j),m=mod(i,F*2.);float h=h3(vec3(m,fl,3.)),q=h3(vec3(m,fl,9.));vec2 g=vec2((u-i-.5-.5*(q-.5))/(.62+.35*h),0.);float ht=(.05+.15*h)*(1.1-.25*fl);top=max(top,ht*sqrt(max(0.,1.-g.x*g.x)));}
     top+=.022*(2.-fl)+.010;float in_=top-el;if(in_>-.002){float n=in_/.017;vec3 cc=n<1.?L(255.,244.,220.):n<2.?mix(L(255.,170.,120.),L(120.,205.,200.),fl*.5):n<3.?mix(L(242.,100.,100.),L(60.,160.,176.),fl*.5):n<4.?mix(L(200.,70.,130.),L(52.,110.,160.),fl*.5):mix(L(120.,70.,160.),L(70.,78.,150.),fl*.5);c=mix(c,cc,smoothstep(-.001,.001,in_));}}
    c*=.96+.08*n3(d*420.);return c;}`,
+  // black and white: a spiral that turns into waves, with a yellow sun in its eye
+  op: `vec3 sky(vec3 d,float az,float el){vec3 sc=dirOf(0.,${(24 * Math.PI / 180).toFixed(4)});float an=acos(clamp(dot(d,sc),-1.,1.));vec3 x=normalize(cross(vec3(0,1,0),sc)),y=cross(sc,x);float th=atan(dot(d,y),dot(d,x));
+   float px=2.*PI/4096.;float ph=7.*th+15.*log(an+.03)+1.3*sin(an*6.);float gr=sqrt(49./pow(max(sin(an),.02),2.)+pow(15./(an+.03)+7.8,2.))*px/PI;float v=sin(ph),w=clamp(gr*PI*.9,.004,.08);float k=smoothstep(-w,w,v);
+   // a second set of waves turns the pattern over where it crosses, like two sheets laid on each other
+   float ph2=cos(an*9.)*3.+3.*th,g2=sin(ph2)*.5+.62*sin(an*4.2+1.),k2=smoothstep(-1.,1.,g2/clamp(fwidth(g2),.0004,.03));k=mix(k,1.-k,k2);vec3 c=mix(vec3(.012),vec3(.92,.91,.88),k);
+   float R=.135,q=an/R;c=mix(vec3(.92,.91,.88)*1.05,c,smoothstep(1.55,1.56,q));c=mix(vec3(.012),c,smoothstep(1.30,1.31,q));vec3 ye=vec3(1.7,.95,.03);c=mix(ye,c,smoothstep(1.,1.012,q));return c;}`,
+  // the strip of dusk that shows between the two cities; higher up the other city hides it
+  city: `vec3 sky(vec3 d,float az,float el){float f=pow(.5+.5*cos(az),2.);vec3 c=mix(vec3(1.5,.42,.16),vec3(.85,.10,.30),smoothstep(.0,.16,el))*(.25+.95*f);c=mix(c,vec3(.16,.035,.28),smoothstep(.10,.42,el));c=mix(c,vec3(.02,.012,.06),smoothstep(.4,1.1,el));
+   float cl=fbm(vec3(cos(az)*5.,el*38.,sin(az)*5.),6);c+=mix(vec3(1.4,.36,.14),vec3(.5,.06,.36),smoothstep(.05,.3,el))*smoothstep(.50,.72,cl)*.7*(.2+f)*smoothstep(.5,.1,el);vec3 sc=dirOf(0.,${(11 * Math.PI / 180).toFixed(4)});float an=acos(clamp(dot(d,sc),-1.,1.));
+   c+=vec3(1.6,.55,.20)*exp(-an*5.)*.9;float bars=smoothstep(.0,.012,abs(fract((el-.10)*26.)-.5)-mix(.02,.42,smoothstep(.31,.08,el)));c=mix(c,mix(vec3(6.,2.6,.7),vec3(5.,.7,.8),smoothstep(.27,.10,el)),smoothstep(.1405,.139,an)*max(bars,.0));return c;}`,
+  // looking up from the sea floor: the surface as a round window full of ripples, and rays that come down from it
+  deep: `vec3 sky(vec3 d,float az,float el){float up=smoothstep(.0,1.45,el);vec3 c=mix(vec3(.004,.040,.095),vec3(.020,.24,.42),pow(up,1.5));vec3 p=vec3(d.xz/max(d.y,.12)*2.6,0.);vec3 w=warp(p*.8,.9);float r=0.,a=.6;for(int i=0;i<4;i++){r+=a*pow(1.-abs(2.*fbm(w*(1.+float(i)*.9)+float(i)*5.,4)-1.),7.);a*=.62;}
+   float win=smoothstep(.75,1.12,el+.05*fbm(p*2.,3));c+=vec3(.20,.85,1.05)*r*(.05+.95*win)*smoothstep(.25,.9,el);c=mix(c,c+vec3(.18,.55,.70),win);
+   float ray=0.;for(int i=0;i<3;i++){float k=float(i);ray+=pow(max(0.,fbm(vec3(cos(az+k)*3.2+k*4.,sin(az+k)*3.2,1.+k),4)-.32)*2.2,2.2);}c+=vec3(.05,.34,.48)*ray*smoothstep(1.35,.15,el)*smoothstep(-.1,.35,el)*.75;
+   vec3 sc=dirOf(0.,${(52 * Math.PI / 180).toFixed(4)});float an=acos(clamp(dot(d,sc),-1.,1.));c+=vec3(.55,1.05,1.1)*exp(-an*4.6)*1.4;c+=vec3(.20,.75,.95)*pow(max(h3(floor(d*210.))-.9965,0.)*285.,2.)*.30;return c;}`,
+  // evening colours round an eye as large as a mountain
+  eyes: `vec3 sky(vec3 d,float az,float el){vec3 c=mix(vec3(1.05,.52,.26),vec3(.95,.30,.28),smoothstep(.0,.22,el));c=mix(c,vec3(.52,.24,.42),smoothstep(.18,.50,el));c=mix(c,vec3(.06,.27,.36),smoothstep(.42,.95,el));c=mix(c,vec3(.015,.09,.16),smoothstep(.9,1.5,el));
+   vec3 w=warp(vec3(cos(az)*2.,el*7.,sin(az)*2.),.7);float cl=smoothstep(.46,.66,fbm(w*vec3(1.3,1.5,1.3),6))*smoothstep(.02,.12,el)*smoothstep(1.1,.55,el);vec3 cc=mix(vec3(1.25,.62,.40),vec3(.75,.30,.44),smoothstep(.2,.7,el));c=mix(c,cc,cl*.75);
+   vec3 sc=dirOf(0.,${(21 * Math.PI / 180).toFixed(4)});vec2 q=disc(d,sc,.185);float lx=q.x/3.3;float f=.012;
+   if(dot(d,sc)>0.){float tp=1.62*(1.-lx*lx)*(1.+.12*q.x*.2),lo=-1.18*(1.-lx*lx);float in_=min(tp-q.y,q.y-lo);
+    // lashes and folds of the lid
+    float a2=atan(q.y+1.4,q.x);float out_=q.y-tp;if(abs(lx)<1.05&&out_>0.){float ls=sin(q.x*11.-q.y*q.x*1.6),lh=(1.1-.5*lx*lx)*(.75+.25*sin(q.x*3.7+1.));float lw=.62+.38*clamp(out_/lh,0.,1.);if(out_<lh)c=mix(c,vec3(.035,.012,.05),smoothstep(lw-.06,lw,ls));float fold=abs(out_-.42*(1.-lx*lx)-.05);c=mix(c,vec3(.42,.12,.22),smoothstep(.05,.02,fold)*.8);}
+    if(in_>0.){float r=length(q),a=atan(q.y,q.x);vec3 wh=mix(vec3(1.35,1.18,1.02),vec3(.95,.45,.40),smoothstep(1.2,3.4,abs(q.x)));wh*=.62+.38*smoothstep(0.,.55,in_);float ve=pow(1.-abs(2.*fbm(vec3(q*1.7,4.),5)-1.),14.)*smoothstep(1.2,2.8,abs(q.x));wh=mix(wh,vec3(.9,.10,.08),ve*.7);
+     float fib=fbm(vec3(cos(a)*7.,sin(a)*7.,r*1.3),5),f2=pow(1.-abs(sin(a*38.+fib*9.)),3.);vec3 I=mix(vec3(.95,.58,.10),mix(vec3(.02,.55,.55),vec3(.02,.16,.42),smoothstep(.62,1.05,r)),smoothstep(.42,.72,r+.25*(fib-.5)));I*=.45+1.1*fib+.5*f2;I*=smoothstep(1.13,.98,r)*.95+.05;vec3 e=mix(I,wh,smoothstep(1.10,1.14,r));e=mix(vec3(.004),e,smoothstep(.40,.43,r));e+=vec3(3.2)*smoothstep(.17,.13,length(q-vec2(-.42,.50)))+vec3(1.)*smoothstep(.09,.06,length(q-vec2(.40,-.42)));c=mix(vec3(.05,.015,.05),e,smoothstep(.0,.07,in_));}
+    c+=vec3(1.,.45,.18)*.35*exp(-max(length(q*vec2(.45,.8))-1.2,0.)*1.6)*step(in_,0.);}
+   return c*.92;}`,
 }[name];
 const FS = HEAD + SKY + `void main(){vec2 q=(gl_FragCoord.xy+off)/size;float az=(q.x-${AT.toFixed(3)})*2.*PI,el=q.y*PI*.5;vec3 c=max(sky(dirOf(az,el),az,el),0.);o=vec4(c/(1.+c)+(h3(vec3(gl_FragCoord.xy+off,1.))-.5)/255.,1.);}`;
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage(); p.on('console', m => console.log(m.text()));

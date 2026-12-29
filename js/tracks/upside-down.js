@@ -1,0 +1,38 @@
+// Upside Down: another world. The road hangs between two cities, climbs in a spiral towards the one overhead, falls back and goes through a loop.
+export default {
+  id: 'upside-down', name: 'Upside Down', theme: 'city', weather: 'city', seed: 17, tufts: false, sky: 215, blurb: 'Another world: between two cities, one of them hanging from the sky',
+  medals: [33, 35, 39, 48],
+  points: [
+    { x: 0, z: 560, y: 72, on: { surf: 'neon', w: 25, rail: 1 } },
+    { x: 0, z: 530, y: 72, start: 1 },
+    { x: 0, z: 400, y: 70 },
+    { x: 0, z: 230, y: 70, r: 95, bank: 1.5 },
+    { x: 130, z: 230, y: 71, cp: 1 },
+    { x: 160, z: 230, y: 71, on: { lipL: 14 } },
+    // up the spiral
+    { x: 390, z: 230, y: 74, r: 66, bank: 0 },
+    { x: 390, z: 362, y: 82, r: 66, bank: 0 },
+    { x: 258, z: 362, y: 91, r: 66, bank: 0 },
+    { x: 258, z: 230, y: 100, r: 66, bank: 0 },
+    { x: 400, z: 230, y: 107, on: { lipL: 0 } },
+    { x: 470, z: 230, y: 109, cp: 1 },
+    { x: 610, z: 230, y: 112, r: 95, bank: 1.5 },
+    { x: 610, z: 80, y: 114, g: 0 },
+    // the fall
+    { x: 610, z: 30, y: 116, g: .08, gap: 1 },
+    { x: 610, z: -60, y: 106, g: -.16, gapEnd: 1, on: { w: 32 } },
+    { x: 610, z: -210, y: 84, g: -.12 },
+    { x: 610, z: -290, y: 78, on: { w: 25 }, cp: 1 },
+    { x: 610, z: -420, y: 74, r: 95, bank: 1.6 },
+    { x: 480, z: -420, y: 73, g: 0, cp: 1 },
+    { x: 350, z: -420, y: 73, g: 0, loop: { shift: 27, r: 18 } },
+    { x: 270, z: -447, y: 73, g: 0, cp: 1 },
+    { x: 130, z: -447, y: 72, r: 95, bank: 1.6 },
+    { x: 130, z: -310, y: 71 },
+    { x: 130, z: -210, y: 70, r: 130, bank: 1.3 },
+    { x: 60, z: -100, y: 70, r: 130, bank: 1.3 },
+    { x: 60, z: 20, y: 70, finish: 1 },
+    { x: 60, z: 130, y: 70 },
+  ],
+  pads: [{ x: 445, z: -420, u: 0, k: 2, half: 9 }, { x: 610, z: 105, u: 0, k: 1, half: 8 }],
+};

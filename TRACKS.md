@@ -13,7 +13,7 @@ export default {
   id: 'my-track',            // same as the file name
   name: 'My Track',
   weather: 'sunset',         // the weather it starts with, one of the theme's `weathers`
-  theme: 'coast',            // coast, redisland, whiteshore, christmas, snowday, mela, otherworld, bloom, prism or poster (see js/themes.js)
+  theme: 'coast',            // coast, redisland, whiteshore, christmas, snowday, mela, otherworld, bloom, prism, poster, op, city, deep or eyes (see js/themes.js)
   seed: 5,                   // a different number gives different hills and trees
   blurb: 'One line for the menu',
   medals: [30, 32, 36, 45],  // seconds: author, gold, silver, bronze
@@ -117,6 +117,13 @@ Add an entry to `js/themes.js`. It holds the sun, sky, haze, ground colours, sea
 
 - `giants: [[x, z, radius, height of the rim]]`: a mushroom big enough to drive round (`bloom`).
 - `arches: [metres, ...]`: rainbows over the road at these distances (`poster`).
+- `giants: [[x, z, scale], ...]`: very large daisies, lollipops and balls (`poster`).
+- `portals: [[metres, radius], ...]`: a great disc across the road with a hole to drive through, a spiral in `op`, an eye in `eyes`.
+- `frames: [[from, to, every, radius], ...]`: a tunnel of square frames, each turned a little further (`op`).
+- `ribs: [[from, to, every], ...]` and `jellies: [[x, z, scale, height], ...]`: a ribcage over the road and large jellyfish (`deep`).
+- `sky`: how high the hanging city's streets are, in metres (`city`).
+
+Four more places are built in `js/world/wonders.js`: `op` (Hypnosis), `city` (Upside Down), `deep` (Deep Dream) and `eyes` (Wide Awake). In a theme, `road.paint` and `ground.paint` are GLSL that repaints the road or the land, and `head` holds the functions they use. The car runs into the shapes of a kit as they are: `slices()` measures them.
 
 `node tools/trips.mjs` paints the skies.
 

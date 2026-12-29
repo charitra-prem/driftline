@@ -40,14 +40,14 @@
   "last": "-143.767,67.875,-222.876 12.894"
  },
  "daydream driver": {
-  "hash": "e3dfe1df",
-  "end": 15.73,
-  "last": "168.361,19.501,-594.919 121.622"
+  "hash": "d1bceb38",
+  "end": 28.65,
+  "last": "-382.111,27.775,-146.069 134.466"
  },
  "daydream script": {
-  "hash": "45220ba8",
+  "hash": "3ebae02c",
   "end": null,
-  "last": "-12.006,29.533,317.748 22.458"
+  "last": "-12.118,38.789,376.355 15.786"
  },
  "tidebreaker driver": {
   "hash": "83458a2e",
@@ -138,6 +138,46 @@
   "hash": "107d569b",
   "end": null,
   "last": "-11.118,56.937,349.243 19.114"
+ },
+ "deep-dream driver": {
+  "hash": "c51656d4",
+  "end": 35.26,
+  "last": "850.096,20.494,-21.237 109.427"
+ },
+ "deep-dream script": {
+  "hash": "90a51b56",
+  "end": null,
+  "last": "402.532,21.953,-427.295 20.909"
+ },
+ "wide-awake driver": {
+  "hash": "af277c5a",
+  "end": 27.12,
+  "last": "-149.969,25.571,-608.857 117.471"
+ },
+ "wide-awake script": {
+  "hash": "b3a817ff",
+  "end": null,
+  "last": "201.337,28.167,-484.211 45.080"
+ },
+ "hypnosis driver": {
+  "hash": "8d9e2828",
+  "end": 28.06,
+  "last": "-228.397,25.500,-634.260 124.645"
+ },
+ "hypnosis script": {
+  "hash": "a2b5e369",
+  "end": null,
+  "last": "242.118,40.310,-428.204 25.575"
+ },
+ "upside-down driver": {
+  "hash": "51d1d82c",
+  "end": 39.56,
+  "last": "64.277,70.513,14.993 124.886"
+ },
+ "upside-down script": {
+  "hash": "52a044d6",
+  "end": null,
+  "last": "-10.334,70.931,351.916 10.263"
  },
  "skyhook driver": {
   "hash": "b3151956",

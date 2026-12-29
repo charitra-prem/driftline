@@ -9,13 +9,13 @@ import { mix } from './util.js';
 
 const TAU = 6.2831853;
 // A curved sheet given by at(a, v) -> [x, y, z], both 0 to 1. Its light comes from the sheet itself; `part` tells the material what it is
-function sheet(s, at, na, nv, part, flip = false) {
+export function sheet(s, at, na, nv, part, flip = false) {
   const g = [], e = 1e-3; for (let i = 0; i <= nv; i++) { const row = []; for (let j = 0; j <= na; j++) { const a = j / na, v = i / nv, p = at(a, v), q = at(a + e, v), w = at(a - e, v), x = at(a, Math.min(1, v + e)), y = at(a, Math.max(0, v - e)), f = q.map((k, n) => k - w[n]), h = x.map((k, n) => k - y[n]); let n = [f[1] * h[2] - f[2] * h[1], f[2] * h[0] - f[0] * h[2], f[0] * h[1] - f[1] * h[0]], l = Math.hypot(...n); if (l < 1e-12) { n = [0, flip ? 1 : -1, 0]; l = 1; } row.push(s.v(p, n.map(k => k / l * (flip ? -1 : 1)), a, v, part)); } g.push(row); }
   for (let i = 0; i < nv; i++) for (let j = 0; j < na; j++) { const a = g[i][j], b = g[i][j + 1], c = g[i + 1][j], d = g[i + 1][j + 1]; if (flip) s.i.push(a, c, b, b, c, d); else s.i.push(a, b, c, b, d, c); }
 }
 // two shapes of one material as one, so that they are drawn together
-const join = (...gs) => { const s = new Shape(); for (const g of gs) { const n = s.a.length, A = g.attributes; for (const [k, l] of [['position', s.p], ['normal', s.n], ['uv', s.u], ['aAo', s.a]]) for (const v of A[k].array) l.push(v); for (const i of g.index.array) s.i.push(i + n); } return s.build(); };
-const turn = (r, y, a, x = 0) => [Math.cos(a * TAU) * r + x, y, Math.sin(a * TAU) * r];
+export const join = (...gs) => { const s = new Shape(); for (const g of gs) { const n = s.a.length, A = g.attributes; for (const [k, l] of [['position', s.p], ['normal', s.n], ['uv', s.u], ['aAo', s.a]]) for (const v of A[k].array) l.push(v); for (const i of g.index.array) s.i.push(i + n); } return s.build(); };
+export const turn = (r, y, a, x = 0) => [Math.cos(a * TAU) * r + x, y, Math.sin(a * TAU) * r];
 
 // ---- mushrooms ----
 // H: height of the rim, R: how wide, rs: stem, dome: how high the cap rises, sharp: 1 round, more is pointed, lean: how far the stem bends
@@ -50,14 +50,15 @@ export function bloomKit() {
 }
 
 // ---- trees and flowers of the poster ----
-const posterMat = () => mat({ side: THREE.DoubleSide, vs: `attribute float aAo;attribute vec4 aTint;varying vec3 vW,vN,vC;varying vec2 vU;varying float vP,vF,vI;uniform float uTime;
-  void main(){vec4 p=vec4(position,1.);vec3 o=instanceMatrix[3].xyz;vI=fract(sin(dot(o.xz,vec2(12.9898,78.233)))*43758.5453);float k=p.y*p.y*.0011;p.x+=k*sin(uTime*1.1+o.x*.05);p.z+=k*cos(uTime*.9+o.z*.05);p=instanceMatrix*p;vW=p.xyz;vN=mat3(instanceMatrix)*normal;vU=uv;vP=aAo;vC=aTint.rgb;vF=aTint.a;gl_Position=projectionMatrix*viewMatrix*p;}`, fs: POSTER + /* glsl */`
+const posterMat = float => mat({ side: THREE.DoubleSide, vs: `attribute float aAo;attribute vec4 aTint;varying vec3 vW,vN,vC;varying vec2 vU;varying float vP,vF,vI;uniform float uTime;
+  void main(){vec4 p=vec4(position,1.);vec3 o=instanceMatrix[3].xyz;vI=fract(sin(dot(o.xz,vec2(12.9898,78.233)))*43758.5453);float k=p.y*p.y*.0011;p.x+=k*sin(uTime*1.1+o.x*.05);p.z+=k*cos(uTime*.9+o.z*.05);p=instanceMatrix*p;${float ? 'p.y+=3.*sin(uTime*.4+vI*40.);' : ''}vW=p.xyz;vN=mat3(instanceMatrix)*normal;vU=uv;vP=aAo;vC=aTint.rgb;vF=aTint.a;gl_Position=projectionMatrix*viewMatrix*p;}`, fs: POSTER + /* glsl */`
   varying vec3 vW,vN,vC;varying vec2 vU;varying float vP,vF,vI;
   void main(){float dz=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));if(vF>0.?vF<dz:dz<1.+vF)discard;vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;float u=vU.x,v=vU.y,id=floor(vI*6.);vec3 cream=vec3(1.,.86,.62),c;float gl=.42;
    if(vP<.5)c=mix(cream,poster(id+3.),.12);
    else if(vP<1.5){float q=v*7.+u*2.-uTime*.16,f=fract(q),w=clamp(fwidth(v)*9.+.004,.004,.5),i=mod(floor(q),2.);c=mix(poster(id+i*2.),cream,smoothstep(.16+w,.16,min(f,1.-f)*2.)*(1.-smoothstep(.12,.5,w)));}
    else if(vP<2.5){float w=fwidth(v)*1.2+.004;c=mix(poster(id),cream,.0);c=mix(c,poster(id+1.),smoothstep(.62+w,.62-w,v));c=mix(c,cream,smoothstep(.045+w,.045,abs(v-.62)));gl=.25;}
-   else c=poster(id<.5||id>4.5?2.:0.)*.95;
+   else if(vP<3.5)c=poster(id<.5||id>4.5?2.:0.)*.95;
+   else{float q=u*2.+v*3.-uTime*.10,f=fract(q),w=clamp(fwidth(v)*3.+.006/(v+.05),.004,.5);c=mix(poster(id),cream,smoothstep(.5-w,.5+w,f)*(1.-smoothstep(1.-w,1.,f)));gl=.65;}
    vec3 o=lit(c*.80*vC,n,vW,gl,.04,.9,shadowS(vW,n));o+=c*uSunCol*.035*pow(sat(dot(normalize(vW-cameraPosition),uSun)*.5+.5),2.);gl_FragColor=vec4(enc(haze(o,vW)),0.);}` });
 export function posterKit() {
   return painted ??= (() => {
@@ -65,6 +66,7 @@ export function posterKit() {
     add('ball', 9.6, 3.15, 3.5, (a, b, far) => { pole(a, 4, .24, far); sheet(b, (q, v) => turn(3.05 * Math.sin(v * Math.PI), 6.55 - 3.05 * Math.cos(v * Math.PI), q), far ? 10 : 24, far ? 6 : 14, 1, true); });
     add('drop', 12.4, 2.3, 1.3, (a, b, far) => { pole(a, 2, .26, far); sheet(b, (q, v) => turn(2.2 * Math.sin(Math.PI * v ** .62) ** .9 * (1 - .18 * v) || 0, 1.3 + 11 * v, q), far ? 9 : 22, far ? 7 : 16, 1, true); });
     add('daisy', 9.0, 3.3, 5.0, (a, b, far) => { pole(a, 7, .17, far); const N = 9, T = 1.12, c = Math.cos(T), s = Math.sin(T), lay = ([x, y, z]) => [x * c + y * s, 7 - x * s + y * c, z]; for (let i = 0; i < N; i++) { const w = i / N * TAU; sheet(b, (q, v) => { const d = .55 + 2.5 * v, h = (q - .5) * 1.75 * Math.sin(Math.min(1, v * .92 + .10) * Math.PI) ** .55, y = .25 + .55 * v * v - .22 * (q - .5) ** 2; return lay([Math.cos(w) * d - Math.sin(w) * h, y, Math.sin(w) * d + Math.cos(w) * h]); }, far ? 1 : 3, far ? 2 : 5, 2, true); } sheet(b, (q, v) => lay(turn(.95 * Math.sin(v * 1.57), .15 + .55 * Math.cos(v * 1.57), q)), far ? 7 : 14, far ? 2 : 4, 3, true); });
+    add('lolly', 10.4, 3.4, 3.6, (a, b, far) => { pole(a, 7, .22, far); for (const z of [-1, 1]) sheet(b, (q, v) => [Math.cos(q * TAU) * 3.3 * (v + .001), 7 + Math.sin(q * TAU) * 3.3 * (v + .001), z * (.55 * Math.sqrt(1 - v * v * .98))], far ? 12 : 28, far ? 2 : 5, 4, z > 0); });
     return out;
   })();
 }
@@ -110,8 +112,13 @@ export function trip(path, land, th, def, group, place, kit, surf) {
       place.take('tree', x, z, rs * 1.75, h - 2, h + H, { set: 'giant' }); place.take('tree', x, z, R * 1.08, y - R * .08, y + R * .42, { set: 'giant' }); for (let k = 0; k < 9; k++) { const w = k / 9 * TAU; shine.push([x + Math.cos(w) * R * .55, y - 4, z + Math.sin(w) * R * .55, R * .42, [.42, .13, .03, .30]]); } }
     const out = jungle(path, land, th, def, group, place, kit, surf); glows(group, shine); for (const g of G) g.build(group, 11); out.scat.push(...G); return out;
   }
-  const scat = [];
+  const scat = [], extra = [];
   if (th.scenery === 'poster') {
+    // giants beside the road: { x, z, how many times the size of a common one }, flowers and lollipops by turns
+    (def.giants || []).forEach(([x, z, s], i) => { const k = ['daisy', 'lolly', 'daisy', 'ball'][i % 4], t = kit.trees[k], h = land.h(x, z) - .4, top = h + t.height * s, R = t.wide * s; if (!place.try('tree', x, z, .9 * s, h - 1, h + t.low * s, { set: 'giant' + i }) || !place.try('tree', x, z, R, h + t.low * s, top, { set: 'giant' + i })) return; const o = S.reduce((b, q) => Math.hypot(q.x - x, q.z - z) < Math.hypot(b.x - x, b.z - z) ? q : b); extra.push([k, x, h, z, Math.atan2(o.x - x, o.z - z), s]); place.solids.post(x, z, .30 * s, h - 2, h + t.low * s, 'tree'); place.solids.post(x, z, k === 'ball' ? R * .86 : R * .5, h + t.low * s, top - R * .2, 'tree'); });
+    // striped balloons in the air
+    const m = posterMat(true), ball = new Shape(); sheet(ball, (q, v) => turn(Math.sin(v * Math.PI) * (v < .5 ? .75 + .25 * Math.sin(v * Math.PI) : 1), -1.15 * Math.cos(v * Math.PI), q), LITE ? 16 : 24, 14, 1, true); const geo = ball.build(), air = new Grove('balloon', [1, 2].map(() => [{ geo, mat: m }]), [240], 2600, 1);
+    for (let n = 0, t = 0; n < (LITE ? 40 : 70) && t < 900; t++) { const s = 2.2 + r() ** 2.2 * 15, w = r() * TAU, d = land.half * (.05 + r() * 1.6), x = land.cx + Math.cos(w) * d, z = land.cz + Math.sin(w) * d; if (S.some((o, i) => i % 6 === 0 && Math.hypot(o.x - x, o.z - z) < 28 + s * 1.3)) continue; air.add(x, land.h(x, z) + 22 + s + r() * 75, z, r() * TAU, s, s, [1, 1, 1]); n++; } for (const q of air.items) q.h = 2.4 * q.m[5]; air.build(group, 11); scat.push(air);
     const g = new Geo(); for (const s of def.arches || []) rainbow(g, S[path.startI + s / 2 | 0], land, place); if (g.count) { const o = new THREE.Mesh(g.build(), mat({ vertexColors: true, vs: 'attribute vec3 aMat;varying vec3 vW,vN,vC;void main(){vW=position;vN=normal;vC=color;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fs: 'varying vec3 vW,vN,vC;void main(){vec3 n=normalize(vN);gl_FragColor=vec4(enc(haze(lit(vC,n,vW,.5,.045,1.,shadowS(vW,n)),vW)),0.);}' })); o.renderOrder = 8; o.userData.solid = 'gate or board'; o.frustumCulled = false; group.add(o); }
   }
   if (th.scenery === 'prism') {
@@ -121,5 +128,5 @@ export function trip(path, land, th, def, group, place, kit, surf) {
     for (let n = 0; n < 34; n++) { const s = 34 + r() * 60, p = spot(.1, 2.6, 60 + s * .5); if (p) { const k = (r() * 3) | 0; pillars[k].add(p[0], r() * 12, p[1], r() * TAU, s, s * (1.1 + r() * 1.3), [1, 1, 1]); } }
     for (const g of [...floats, ...pillars]) { for (const q of g.items) q.h = 2 * Math.hypot(q.m[4], q.m[5], q.m[6]); g.build(group, 11); scat.push(g); }
   }
-  return { scat, extra: [], tick: spores(group, th.hue.spore) };
+  return { scat, extra, tick: spores(group, th.hue.spore) };
 }
