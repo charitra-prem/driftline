@@ -105,4 +105,10 @@ export function loading(h, d) {
   h.text(d.name, 110, 860, 110, { f: 0 }); h.text(d.blurb, 114, 916, 42, { c: P.dim }); h.rect(114, 968, 1692, 12, P.white, .2, 6); h.rect(114, 968, Math.max(12, 1692 * d.p), 12, P.hot, 1, 6); h.text(d.tip, 114, 1030, 36, { c: P.dim, sh: 0 });
 }
 
+// the keys, over the first few races on a computer
+export function keyLine(h, a) {
+  const L = [['\u2191', 'Gas'], ['\u2190 \u2192', 'Steer'], ['\u2193', 'Brake'], ['R', 'Checkpoint'], ['Backspace', 'Restart'], ['Esc', 'Pause']], bw = t => Math.max(48, h.width(t, 32) + 26), all = L.reduce((w, [k, t]) => w + bw(k) + 12 + h.width(t, 36) + 40, -40); let x = 960 - all / 2;
+  h.rect(x - 32, 176, all + 64, 72, P.ink, .72 * a, 4); for (const [k, t] of L) { const w = bw(k); h.rect(x, 189, w, 46, P.white, .95 * a, 8); h.text(k, x + w / 2, 223, 32, { al: 'c', c: P.ink, a, sh: 0 }); x += w + 12; x += h.text(t, x, 225, 36, { a, sh: 0 }) + 40; }
+}
+
 export function starting(h, d) { h.k = d.a; h.fade(0, 560, 1920, 520, P.ink, 0, .8, true); h.text(d.def.name, 90, 760, 110, { f: 0 }); h.text(d.def.blurb, 94, 816, 40, {}); if (!d.group) medalRow(h, d.def, 0, 94, 838, 170); h.k = 1; } // with friends to race, their times are on the left instead

@@ -1,6 +1,7 @@
 // The web page around the game: track cards, map files, dialogs.
 import { fmt } from '../hud.js';
 import { addMap } from '../mymaps.js';
+import { isComputer } from '../quality.js';
 import * as report from '../report.js';
 import { $, canvas, cfg, g, input, snd, tv } from './core.js';
 import { drawFilms } from './filmspage.js';
@@ -8,17 +9,18 @@ import { drawFriends } from './friendspage.js';
 import { pacing, startPace } from './ghosts.js';
 import { drawInvite } from './invite.js';
 import { openPad } from './padsetup.js';
-import { fill, playing } from './phone.js';
+import { offerFast } from './laptop.js';
+import { fill, isPhone, playing } from './phone.js';
 import { cardList, cardPic, dropMap, forgetCards, openSettings, openTrack, watchBest, watchRun } from './pages.js';
 import { race as start, whenReady } from './ready.js';
 import { drawWelcome } from './welcome.js';
 
-export const status = t => { $('status').textContent = t; }, dialog = (id, about) => { const d = $(id); if (!d.open) d.showModal(); if (id === 'help') showReport(); if (id === 'maps') drawMaps(); if (id === 'pad') openPad(); if (id === 'films') drawFilms(); if (id === 'friends') drawFriends(true); if (id === 'invite') drawInvite(about); if (id === 'welcome') drawWelcome(); };
+export const status = t => { $('status').textContent = t; }, dialog = (id, about) => { const d = $(id); if (!d.open) d.showModal(); if (id === 'tracks' && isComputer) $('cards').querySelector('[aria-pressed=true]')?.focus(); /* the arrow keys go on from there */ if (id === 'help') showReport(); if (id === 'maps') drawMaps(); if (id === 'pad') openPad(); if (id === 'films') drawFilms(); if (id === 'friends') drawFriends(true); if (id === 'invite') drawInvite(about); if (id === 'welcome') drawWelcome(); };
 const showReport = () => { $('log').textContent = report.text(); $('send').href = report.link(); };
 export const failed = t => { status(t + ' '); const b = document.createElement('button'); b.className = 'link'; b.textContent = 'See the report'; b.onclick = () => dialog('help'); $('status').append(b); };
 const busy = on => { document.body.classList.toggle('busy', on); document.querySelectorAll('#menu button, #where, #cards button, #maps button:not(.close)').forEach(b => { b.disabled = on; }); };
-export function startPage(open) { g.openNext = open; if (tv.session) tv.session.end().catch(() => {}); else { $('intro').hidden = false; playing(false); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); atStart(); } }
-export function atStart() { drawCards(); if (g.openNext) dialog(g.openNext); g.openNext = null; }
+export function startPage(open) { g.openNext = open; if (tv.session) tv.session.end().catch(() => {}); else { $('intro').hidden = false; playing(false); if (isPhone && document.fullscreenElement) document.exitFullscreen().catch(() => {}); atStart(); } }
+export function atStart() { drawCards(); offerFast(); if (g.openNext) dialog(g.openNext); g.openNext = null; }
 const medalName = m => ['author', 'gold', 'silver', 'bronze'][m];
 export function drawCards() {
   forgetCards(); const add = document.createElement('button'), plus = document.createElement('div'), what = document.createElement('b'); add.className = 'card'; add.id = 'map'; plus.className = 'none'; plus.textContent = '+'; what.textContent = 'Trackmania map'; add.append(plus, what); add.onclick = () => dialog('maps');

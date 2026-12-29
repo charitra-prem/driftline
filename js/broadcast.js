@@ -5,7 +5,7 @@ const ease = t => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3, SK = .28; // SK: h
 
 // 0 to 1: closes over the picture from the left. 1 to 2: leaves it to the right
 export function wipe(h, k) {
-  if (!k) return; const L = 2700, x = -3300 + 2750 * k; h.rect(x - 150, -20, 90, 1120, P.white, 1, 0, SK); h.rect(x - 40, -20, L, 1120, P.ink, 1, 0, SK); h.rect(x + L - 20, -20, 130, 1120, P.hot, 1, 0, SK); h.rect(x + L + 130, -20, 40, 1120, P.white, 1, 0, SK);
+  if (!k) return; const L = 2700, Y = -20 - 540 * (h.tall - 1), T = 1080 - 2 * Y, x = -3300 + 2750 * k + SK * (Y + 20); h.rect(x - 150, Y, 90, T, P.white, 1, 0, SK); h.rect(x - 40, Y, L, T, P.ink, 1, 0, SK); h.rect(x + L - 20, Y, 130, T, P.hot, 1, 0, SK); h.rect(x + L + 130, Y, 40, T, P.white, 1, 0, SK);
 }
 // what the clip shows: the number in the colour block, what it is and whose lap next to it. k 0 to 1 slides it in
 export function caption(h, c, x, y, k, s = 1) {

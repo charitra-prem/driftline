@@ -2,6 +2,7 @@
 import { isPhone } from '../quality.js';
 import * as report from '../report.js';
 import { $, canvas, cfg, g, input, save, snd } from './core.js';
+import { nextTo, things } from './laptop.js';
 import { pause, point } from './pages.js';
 
 export { isPhone };
@@ -84,9 +85,9 @@ export async function fill() { if (!isPhone) return; try { await document.docume
 const upright = () => isPhone && innerHeight > innerWidth;
 // a controller on the page before the game: the stick moves over the buttons, the bottom button presses, the right one closes
 function padNav() {
-  if ($('pad').open || $('go').hidden) return; const D = [...document.querySelectorAll('dialog[open]')].pop(), at = document.activeElement, L = [...(D || $('intro')).querySelectorAll('button,a[href],input,select,summary')].filter(e => !e.disabled && e.offsetParent && e.type !== 'file'), i = L.indexOf(at);
-  const go = d => { const e = i < 0 ? D ? L[0] : $('flat') : L[(i + d + L.length) % L.length]; e?.focus({ focusVisible: true }); e?.scrollIntoView({ block: 'nearest' }); }; document.body.classList.toggle('bypad', true);
-  if (input.take('up') | input.take('left')) go(-1); else if (input.take('down') | input.take('right')) go(1); else if (input.take('ok')) (i < 0 ? D ? null : $('flat') : at)?.click(); else if (input.take('back')) D?.close();
+  if ($('pad').open || $('go').hidden) return; const D = [...document.querySelectorAll('dialog[open]')].pop(), at = document.activeElement, L = things(D || $('intro')), i = L.indexOf(at);
+  const go = (dir, d) => { const e = i < 0 ? D ? L[0] : $('flat') : nextTo(L, at, dir) || L[(i + d + L.length) % L.length]; e?.focus({ focusVisible: true }); e?.scrollIntoView({ block: 'nearest' }); }; document.body.classList.toggle('bypad', true);
+  if (input.take('up')) go('up', -1); else if (input.take('left')) go('left', -1); else if (input.take('down')) go('down', 1); else if (input.take('right')) go('right', 1); else if (input.take('ok')) (i < 0 ? D ? null : $('flat') : at)?.click(); else if (input.take('back')) D?.close();
 }
 export function watch() { // once per picture
   const inGame = $('intro').hidden, live = inGame && (g.state === 'race' || g.state === 'count');
@@ -95,7 +96,8 @@ export function watch() { // once per picture
   const n = input.pads().length, p = isPhone && input.padReady; if (p) { if (n > pads || performance.now() - input.used < 300) aside = false; if (input.mode === 'touch' && !aside && live && (!was || n > pads || performance.now() - input.used < 300)) { input.mode = 'pad'; input.padId = p.id; } } if (live && cfg.by === 'tilt') wheel(!was || (g.state === 'count' && !counting)); counting = live && g.state === 'count'; was = live;
   const show = live && input.mode === 'touch' && !upright(); if (show !== shown) { shown = show; box.hidden = !show; box.dataset.steer = cfg.by; letGo(); } if (show) { steer(); pedal(); } swipe(inGame); $('turn').hidden = !(inGame && upright() && (turn || $('sheet').hidden)); $('noturn').hidden = !turn;
   if (!inGame) { // the page before the game: a gamepad's bottom button presses Race
-    if (input.mode === 'pad') { padNav(); input.flush(); }
+    if (input.mode === 'pad') padNav();
+    input.flush(); // the menu below must not hear the keys that press buttons on the page
   }
   if (n !== pads) { if (n < pads && input.mode === 'pad') { pause(); if (isPhone) input.mode = 'touch'; } pads = n; padNote(); }
 }

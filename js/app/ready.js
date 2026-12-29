@@ -1,7 +1,7 @@
 // Gets a built track ready to be drawn. The first picture of a new track makes the graphics chip translate every shader and take in every
 // texture and shape, which takes seconds on a phone. This does it in small steps behind the menu, or behind the loading screen for a player who is faster.
 import { THREE } from '../gfx.js';
-import { $, g, post, r, tv } from './core.js';
+import { $, cfg, g, post, r, save, tv } from './core.js';
 import { path, scene, world } from './load.js';
 import { startRun } from './race.js';
 
@@ -34,4 +34,4 @@ export function whenReady(go, from = 0) {
 let from0 = 0, shown = false; const progress = () => { g.loadP = from0 + (1 - from0) * readiness(); };
 // once per picture of the loading screen. The first one only shows it
 export function wait() { if (!next) return; if (shown) getReady(40); shown = true; if (next) progress(); }
-export const race = from => whenReady(() => startRun(true), from);
+export const race = from => whenReady(() => { if ((cfg.drives || 0) < 4) { cfg.drives = (cfg.drives || 0) + 1; save(); } startRun(true); }, from);

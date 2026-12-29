@@ -20,6 +20,8 @@ import * as friends from './friends.js';
 import { pacing, startPace } from './ghosts.js';
 import { openInvite } from './invite.js';
 import { isPhone, touchRows } from './phone.js';
+import { pictureRows } from './laptop.js';
+import { isComputer } from '../quality.js';
 import { car, changeWeather, def, frac, fx, load, path } from './load.js';
 import { place, startRun, syncPrev } from './race.js';
 import { race as start, ready, whenReady } from './ready.js';
@@ -34,8 +36,8 @@ const go = (page, sel = 0) => { g.page = page; g.menuSel = sel; g.pt = 0; g.sure
 export const openSettings = () => { g.home = true; go('settings'); };
 const openTracks = () => { cards = null; go('tracks', Math.max(0, allTracks().indexOf(cfg.track))); g.top = Math.max(0, Math.floor(g.menuSel / screens.COLS) - 1); };
 const openFriends = () => go('friends', friends.open());
-// phones have one main menu, the start page; elsewhere it is drawn in the game too, for the headset
-const home = open => { toTitle(); if (isPhone && !inVR()) startPage(open); };
+// phones and computers have one main menu, the start page; in the headset it is drawn in the game
+const flat = () => (isPhone || isComputer) && !inVR(), home = open => { toTitle(); if (flat()) startPage(open); };
 const TABS = {
   Driving: () => [
     ...weatherRow(),
@@ -47,10 +49,11 @@ const TABS = {
   Sound: () => [
     { label: 'Music', value: pct(cfg.music), bar: cfg.music / 100, adj: d => { adj('music', d, 0, 100, 5); snd.setVol('music', cfg.music / 100); } }, { label: 'Sound effects', value: pct(cfg.sfx), bar: cfg.sfx / 100, adj: d => { adj('sfx', d, 0, 100, 5); snd.setVol('sfx', cfg.sfx / 100); } },
     ...(inVR() || input.mode === 'pad' || input.buzz ? [{ label: 'Vibration', value: pct(cfg.haptic), bar: cfg.haptic / 100, adj: d => { adj('haptic', d, 0, 100, 25); input.haptic = cfg.haptic / 100; if (input.buzz) input.tap('go'); } }] : [])],
+  Picture: () => pictureRows(),
   Screen: () => [{ label: 'Size', value: cfg.size.toFixed(1) + ' m', adj: d => { adj('size', d, 1, 8, .2); tv.size = cfg.size; tv.place(); } }, { label: 'Distance', value: cfg.dist.toFixed(1) + ' m', adj: d => { adj('dist', d, .6, 9, .2); tv.dist = cfg.dist; tv.place(); } }, { label: 'Centre it in front of me', go: () => { cfg.lift = tv.lift = 0; save(); g.recenter = true; } }],
   Help: () => [{ label: 'How to drive', go: () => go('controls') }, { label: 'Report a problem', value: 'On the start page', go: () => startPage('help') }, { label: 'Version', value: String(report.VERSION), info: 1 }],
 };
-const tabs = () => Object.keys(TABS).filter(t => t === 'Screen' ? inVR() : t !== 'Touch' || isPhone);
+const tabs = () => Object.keys(TABS).filter(t => t === 'Screen' ? inVR() : t === 'Picture' ? isComputer && !inVR() : t !== 'Touch' || isPhone);
 // Weather: the track's own, one that the player picks for every track, or a new one each time a track loads
 const skies = () => ['track', ...(THEMES[def.theme].weathers || []), 'surprise'], skyName = () => { const w = WEATHER[g.weather].name; return cfg.weather === 'surprise' ? 'Surprise me' : skies().includes(cfg.weather) && cfg.weather !== 'track' ? w : `Auto: ${w}`; };
 const weatherRow = () => THEMES[def?.theme]?.weathers && g.weather ? [{ label: 'Weather', value: skyName(), adj: d => { const L = skies(), i = Math.max(0, L.indexOf(cfg.weather)); changeWeather(L[(i + d + L.length) % L.length]); } }] : [];
@@ -60,7 +63,7 @@ const PAGES = {
   settings: () => [{ adj: d => { g.tab = (g.tab + d + tabs().length) % tabs().length; }, go: () => { g.menuSel = 1; } }, ...TABS[tabs()[Math.min(g.tab, tabs().length - 1)]](), { label: 'Back', go: back }],
   controls: () => [{ label: 'Back', go: back }],
   pause: () => [{ label: 'Resume', go: resume }, { label: 'Restart', go: () => { g.pausedPage = null; startRun(false); } }, ...inviteRow(), { label: 'Settings', go: () => go('settings') }, { label: 'How to drive', go: () => go('controls') }, { label: 'Quit to menu', go: () => home() }],
-  finish: () => [{ label: 'Race again', go: () => startRun(false) }, ...inviteRow(), { label: 'Next track', value: info(nextTrack())?.name, go: () => race(nextTrack()) }, { label: 'All tracks', go: () => { if (isPhone) home('tracks'); else { toTitle(); openTracks(); } } }, { label: 'Main menu', go: () => home() }],
+  finish: () => [{ label: 'Race again', go: () => startRun(false) }, ...inviteRow(), { label: 'Next track', value: info(nextTrack())?.name, go: () => race(nextTrack()) }, { label: 'All tracks', go: () => { if (flat()) home('tracks'); else { toTitle(); openTracks(); } } }, { label: 'Main menu', go: () => home() }],
 };
 export function pause() { if (g.state !== 'race' && g.state !== 'count') return; g.resumeTo = g.state; g.state = 'pause'; g.pausedPage = 'pause'; go('pause'); input.settle(); }
 function resume() { g.state = g.resumeTo; g.pausedPage = null; input.flush(); }
@@ -106,7 +109,7 @@ function spot(e) { if (tv.session || !$('intro').hidden) return null; const b = 
 export function point(e) { const t = spot(e); if (!t) return; if (t.k) input.pressed.add(t.k); else if (t.tab != null) { g.tab = t.tab; g.menuSel = 0; uiTick(1); } else { g.menuSel = t.i; input.pressed.add(t.d ? t.d < 0 ? 'left' : 'right' : 'ok'); } }
 export function hover(e) { const t = spot(e); canvas.style.cursor = t ? 'pointer' : ''; if (t?.i != null && e.pointerType === 'mouse' && t.i !== g.menuSel) { g.menuSel = t.i; g.sure = null; } }
 
-const KEYS = [['Left and right arrows', 'Steer'], ['Up arrow', 'Accelerate'], ['Down arrow or Shift', 'Brake'], ['Tap brake while turning', 'Drift. On tarmac this needs 190 km/h'], ['R', 'Back to checkpoint. Twice: from standstill'], ['Backspace', 'Restart the run'], ['C', 'Change camera'], ['Escape', 'Pause']];
+const KEYS = [['Arrow keys or W A S D', 'Steer, accelerate and brake'], ['Space or Shift', 'Brake as well, for drifting with your thumb'], ['Tap brake while turning', 'Drift. On tarmac this needs 190 km/h'], ['R', 'Back to checkpoint. Twice: from standstill'], ['Backspace', 'Restart the run'], ['C', 'Change camera'], ['F', 'Full screen'], ['Escape or P', 'Pause']];
 const touchKeys = () => [[{ stick: 'Joystick', arrows: 'Left and right arrows', tilt: 'Tilt the phone' }[cfg.by], cfg.by === 'tilt' ? 'Steer. How you hold it at the start is straight ahead' : 'Steer'], ['Right pedal', 'Accelerate'], ['Left pedal', 'Brake'], ['Tap brake while turning', 'Drift. On tarmac this needs 190 km/h'], ['Thumb between both', 'Gas and brake together'], ['Flag', 'Back to checkpoint. Twice: from standstill'], ['Round arrow', 'Restart the run']];
 const padKeys = () => { const s = input.names.ok === 'X', n = input.names; return [['Left stick', 'Steer'], [s ? 'R2' : 'Right trigger', 'Accelerate'], [s ? 'L2' : 'Left trigger', 'Brake'], ['Tap brake while turning', 'Drift. On tarmac this needs 190 km/h'], [n.ok, 'Back to checkpoint. Twice: from standstill'], [n.back, 'Restart the run'], [n.cam, 'Change camera'], [s ? 'Options' : 'Menu', 'Pause']]; };
 const TIPS = ['Steer first, then tap the brake: the car slides and keeps its speed.', 'Dirt, grass and ice slide by themselves. Just steer.', 'Go back to a checkpoint twice in a row to start from standstill.', 'The see-through cars are ghosts: the best laps of your friends, or your own. Drive right through them.'];
@@ -126,6 +129,7 @@ export function drawUi() {
   const vr = inVR(), OK = input.names.ok, NO = input.names.back, both = [[OK, 'Select', 'ok'], [NO, 'Back', 'menu']], base = { def, best: g.best, sel: g.menuSel, pt: g.pt };
   if (g.state === 'count' && g.intro) screens.starting(h, { def, group: !!g.standing, a: clamp(g.count * 2, 0, 1) });
   if (g.state === 'race' || g.state === 'count' || (g.state === 'pause' && g.page === 'pause')) raceHud(h, g, input.mode === 'touch' && !vr);
+  if ((g.state === 'race' || g.state === 'count') && !g.hint && !(g.splitT > 0) && isComputer && !vr && input.mode === 'keys' && !g.bot && (cfg.drives || 0) <= 3 && g.time < 5) screens.keyLine(h, clamp((5 - g.time) * 2, 0, 1));
   if (g.state === 'finish') wipe(h, film.film.wipe); if (g.state === 'finish' && !isPhone) screens.results(h, { ...base, result: g.result, friends: friends.finish(def.id, g.result.t), t: g.finT, items: PAGES.finish(), hints: [[input.names.cam, 'Highlights', 'cam'], both[0]] });
   else if (!onSheet && (g.state === 'title' || g.state === 'pause')) {
     if (g.page === 'main') screens.title(h, { ...base, items: PAGES.main() });
